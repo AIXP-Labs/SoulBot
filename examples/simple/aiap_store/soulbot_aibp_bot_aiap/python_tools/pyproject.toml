@@ -33,7 +33,7 @@ dependencies = [
 test = [
     "pytest>=9.1.1,<10",
     "pytest-mock>=3.15.1,<4",
-    "ruff>=0.16.0,<0.17",
+    "ruff>=0.16.0,<0.18",
 ]
 outlook = ["msal>=1.37.0,<2", "PyJWT>=2.15.0,<3"]
 parser = ["mail-parser-reply>=1.36,<2"]
