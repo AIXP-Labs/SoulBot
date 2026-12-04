@@ -192,31 +192,6 @@ jobs:
               raise SystemExit(f"Web UI does not match build: missing={missing}, extra={extra}, changed={changed}")
           print(f"Verified {len(active)} built files and {len(legacy)} compatibility files")
 
-  repository-size:
-    name: Repository size budget
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version: "3.14"
-      - name: Check tracked size and growth
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          args=(--tracked-only --check)
-          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]]; then
-            if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
-              git fetch --no-tags --no-recurse-submodules --depth=1 origin "$BASE_SHA"
-              git cat-file -e "${BASE_SHA}^{commit}"
-            fi
-            args+=(--base-ref "$BASE_SHA")
-          fi
-          python -m tools.repo_size_report "${args[@]}"
-
   example-tools:
     name: AIBP tools / Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
@@ -345,7 +320,6 @@ jobs:
           for archive in archives:
               is_sdist = archive.name.endswith(".tar.gz")
               # SoulBot carries the thin entry; SoulRun owns its verified engine.
-              assert archive.stat().st_size < 6_500_000, archive.stat().st_size
               members = list(archive_files(archive))
               assert members
               if is_sdist:

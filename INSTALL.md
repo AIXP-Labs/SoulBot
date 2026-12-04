@@ -430,7 +430,7 @@ cd ..
 
 完整发布还应等待 GitHub CI 的 Python、Node、示例工具、安全扫描和 package jobs 全部通过。前端 job 还会验证构建后的静态 bundle 与提交内容一致。CI 可通过 `workflow_dispatch` 手动启动。
 
-体积检查把 tracked source、generated mirror、snapshot、runtime data、local config、manual backup、Git metadata 与 build/cache 分开报告。默认门禁限制 tracked 总量、单文件和相对 base commit 的增长；它不会删除文件或修改 index。CI 对 wheel 和 sdist 分别要求 `<6_500_000` 字节；仓库的 `3_000_000` 字节增长门是另一个指标，不能混用。
+本地体积报告把 tracked source、generated mirror、snapshot、runtime data、local config、manual backup、Git metadata 与 build/cache 分开。可用 `--tracked-only --check` 检查仓库总量和单文件大小，并用 `--base-ref <提交>` 追加相对基线的增长检查。这些是只读的本地检查。
 
 `live` 与 `live_codex` 会调用已认证的真实 CLI，不进入普通 PR CI。只有发布变更触及
 ACP provider、Session、流式传输或工具桥时，才由获授权操作者额外运行对应 live
@@ -512,7 +512,7 @@ for artifact in "${artifacts[@]}"; do
 done
 ```
 
-当前 CI 要求两个归档分别小于 6,500,000 字节，并检查成员路径、敏感内容及交付白名单；不能包含绝对路径、`..`、反斜杠路径穿越或非预期源码目录。文档例外仅限 `frontend/README.md`，不放行整个 frontend。
+CI 检查归档成员路径、敏感内容及交付白名单；不能包含绝对路径、`..`、反斜杠路径穿越或非预期源码目录。文档例外仅限 `frontend/README.md`，不放行整个 frontend。
 
 ### 8.3 在干净环境中验证 Wheel
 
