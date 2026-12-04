@@ -1,0 +1,187 @@
+{
+  "schema": "ainp.v1.0.0.generation",
+  "generation": {
+    "id": "unit_converter",
+    "version": "1.1.0",
+    "title": "unit_converter - offline CLI unit converter",
+    "summary": "An offline, deterministic Python command-line unit converter for length, weight and temperature. Length and weight use exact 1959-definition ratio tables anchored to the metre and kilogram; temperature uses affine (offset) formulas. Ships tool source, a README usage guide, and standard-library unittest tests. Standard library only, no network.",
+    "status": "draft",
+    "source": "agent",
+    "artifact_type": "code",
+    "brief": {
+      "goal": "Produce a low-risk, plain-text AINP project package: a Python 3 command-line unit converter supporting length, weight and temperature conversion, with tool source code, a README usage guide, and basic automated tests.",
+      "tone": "clear, technical, reference-quality",
+      "requirements": [
+        "Length and weight conversions use exact ratio tables anchored to metre / kilogram.",
+        "Temperature conversion uses affine (offset) formulas, never naive ratio scaling.",
+        "argparse command-line interface accepting value + from-unit + to-unit.",
+        "Reject unknown units and cross-category conversions with clear error messages and a non-zero exit code.",
+        "README documents usage with real, verified command-line examples.",
+        "Standard-library unittest tests cover all three categories including temperature offset edge cases."
+      ]
+    },
+    "content_architecture": {
+      "root": "unit_converter",
+      "files": [
+        {
+          "id": "F1",
+          "path": "unit_converter/unit_converter.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "tool_source",
+          "required": true,
+          "summary": "The command-line unit converter: argparse CLI, exact ratio tables for length/weight, affine temperature formulas, and cross-category/unknown-unit rejection.",
+          "points": [
+            {
+              "id": "P1",
+              "order": 1,
+              "title": "Ratio unit tables",
+              "requirements": [
+                "Define length units (mm/cm/m/km/in/ft/yd/mi) as exact factors relative to the metre, with the international inch = 0.0254 m exactly.",
+                "Define weight units (mg/g/kg/t/oz/lb) as exact factors relative to the kilogram, with the avoirdupois pound = 0.45359237 kg exactly."
+              ],
+              "acceptance_refs": ["AC1"]
+            },
+            {
+              "id": "P2",
+              "order": 2,
+              "title": "Affine temperature conversion",
+              "requirements": [
+                "Convert temperature with affine formulas via a Kelvin anchor (C->F=C*9/5+32, C->K=C+273.15, F->K=(F-32)*5/9+273.15).",
+                "Do not use a naive multiplicative ratio for temperature."
+              ],
+              "acceptance_refs": ["AC1"]
+            },
+            {
+              "id": "P3",
+              "order": 3,
+              "title": "argparse CLI and error handling",
+              "requirements": [
+                "Provide an argparse CLI taking value, from_unit, to_unit and an optional -p/--precision flag.",
+                "Reject unknown units and cross-category conversions with a clear stderr message and exit code 1 (application error), distinct from argparse's own usage-error exit code 2; successful conversion exits 0."
+              ],
+              "acceptance_refs": ["AC1"]
+            }
+          ]
+        },
+        {
+          "id": "F2",
+          "path": "unit_converter/README.md",
+          "type": "markdown",
+          "mime": "text/markdown",
+          "role": "documentation",
+          "required": true,
+          "summary": "Usage guide documenting installation, command-line usage for all three categories, how conversions work, error behaviour, and how to run the tests.",
+          "points": [
+            {
+              "id": "P4",
+              "order": 1,
+              "title": "Usage and examples",
+              "requirements": [
+                "Include a Usage section with real command-line examples for length, weight and temperature that match unit_converter.py's actual output.",
+                "Document the -p/--precision flag and the -- separator for negative values."
+              ],
+              "acceptance_refs": ["AC2"]
+            },
+            {
+              "id": "P5",
+              "order": 2,
+              "title": "Behaviour and errors documentation",
+              "requirements": [
+                "Explain the ratio-vs-affine distinction between length/weight and temperature.",
+                "Document the Errors behaviour (unknown unit and cross-category rejection) and a Tests section describing how to run the unittest suite."
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        },
+        {
+          "id": "F3",
+          "path": "unit_converter/test_unit_converter.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "test",
+          "required": true,
+          "summary": "Standard-library unittest suite covering length, weight and temperature conversions including the exact inch/pound definitions and the temperature affine edge cases, plus error-handling tests, and (v1.1.0) CLI-layer main(argv) exit-code tests for the three documented process exit codes.",
+          "points": [
+            {
+              "id": "P6",
+              "order": 1,
+              "title": "Category coverage tests",
+              "requirements": [
+                "Test length, weight and temperature conversions against the convert() function imported from unit_converter.py.",
+                "Assert the exact 1959 definitions (1 in = 25.4 mm, 1 lb = 0.45359237 kg)."
+              ],
+              "acceptance_refs": ["AC3"]
+            },
+            {
+              "id": "P7",
+              "order": 2,
+              "title": "Temperature edge cases and error handling",
+              "requirements": [
+                "Assert the temperature offset edge cases 0 C = 32 F = 273.15 K and -40 C = -40 F.",
+                "Assert that unknown units and cross-category conversions raise ConversionError."
+              ],
+              "acceptance_refs": ["AC3"]
+            },
+            {
+              "id": "P8",
+              "order": 3,
+              "title": "CLI main(argv) exit-code tests",
+              "requirements": [
+                "Drive the main(argv) CLI entry point in-process (stdlib io.StringIO + contextlib.redirect_stdout/redirect_stderr, no subprocess) and assert the three documented process exit codes.",
+                "Assert exit code 0 on a successful conversion (main(['100','cm','m'])==0 with '1.0' on stdout and empty stderr) including the -p/--precision variant (main(['1','mi','km','-p','3'])==0 with '1.609' on stdout), exit code 1 on a refused conversion (unknown unit and cross-category, each with an 'error:' message on stderr and empty stdout), and exit code 2 on a malformed command line covering both a missing argument and a non-numeric value (argparse raises SystemExit with a 'usage' message on stderr)."
+              ],
+              "acceptance_refs": ["AC3"]
+            }
+          ]
+        }
+      ]
+    },
+    "risk_profile": {
+      "risk_level": "low",
+      "risk_tags": [],
+      "deployment_scope": "internal_draft",
+      "intended_audience": "Developers, students, and terminal users needing offline unit conversions.",
+      "rationale": "Offline, deterministic, standard-library-only arithmetic tool: no personal data, no network, no automated decision-making, no synthetic media. No high-risk domain applies."
+    },
+    "acceptance_criteria": [
+      {
+        "id": "AC1",
+        "description": "unit_converter.py provides an argparse CLI, a convert() function, and affine temperature handling (uses the 273.15 Kelvin offset), i.e. the required structural elements are present and non-empty.",
+        "severity": "fail",
+        "verification": { "method": "static", "check_id": "structure.sections_nonempty" }
+      },
+      {
+        "id": "AC2",
+        "description": "README.md contains the required documentation sections (Usage, Errors, Tests), present and non-empty.",
+        "severity": "fail",
+        "verification": { "method": "static", "check_id": "structure.sections_nonempty" }
+      },
+      {
+        "id": "AC3",
+        "description": "test_unit_converter.py defines a non-trivial number of test_ methods (test suite is present and non-empty), covering all three categories.",
+        "severity": "fail",
+        "verification": { "method": "static", "check_id": "structure.sections_nonempty" }
+      },
+      {
+        "id": "AC4",
+        "description": "The disclosure_policy object is present and its required boolean field ai_generated_disclosure_required is set.",
+        "severity": "warn",
+        "verification": { "method": "static", "check_id": "disclosure.policy_declared" }
+      }
+    ],
+    "governance": {
+      "status": "draft",
+      "risk_level": "low",
+      "review_required": false,
+      "approval_required": false,
+      "created_by": "soulbot_ainp_creator_evolution_aiap"
+    },
+    "disclosure_policy": {
+      "ai_generated_disclosure_required": true,
+      "human_visible_label_required": false,
+      "machine_readable_metadata_required": true
+    }
+  }
+}

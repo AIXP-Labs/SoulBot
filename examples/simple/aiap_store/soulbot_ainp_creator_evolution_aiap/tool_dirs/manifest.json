@@ -1,0 +1,509 @@
+{
+  "schema_version": "mcp-1.0-prep",
+  "manifest_type": "aiap_tool_directory",
+  "aiap_id": "soulbot_ainp_creator_evolution_aiap",
+  "aiap_version": "0.2.0",
+  "aiap_pattern": "D",
+  "trust_level": 4,
+  "governance": {
+    "protocol": "AIAP V1.0.0",
+    "governance_hash": "runtime_computed_by_governance_hash_py",
+    "governance_hash_note": "Value computed at runtime by governance_hash.py (canonical v1.0). Not stored here statically; authoritative values reside in AIAP.md, agent_card.json, and quality_baseline.json after TRI-SYNC write.",
+    "governance_hash_canonical_version": "1.0"
+  },
+  "mcp_server": {
+    "enabled": false,
+    "note": "MCP Server support is prepared but not yet implemented. This manifest serves as schema definition for future activation.",
+    "server_id": "aiap_creator_tools",
+    "transport": "stdio",
+    "runtime": "tbd",
+    "entry_point": "tbd"
+  },
+  "tools": [
+    {
+      "name": "snapshot_audit",
+      "description": "Audit version snapshot integrity — verifies completeness against hard-coded SNAPSHOT_MANIFEST, validates SHA-256 hashes of snapshot files against source originals, checks meta.json canonical fields (including created_at truthfulness validation: rejects 00:00:00 placeholder, out-of-range year, non-ISO strings). Provides --emit-created-at subcommand to emit Python-computed UTC ISO 8601 timestamp to stdout for meta.json created_at field (emit path is output-only, does not write files). Audit main path: READ-ONLY, never writes or modifies any file.",
+      "path": "tool_dirs/snapshot_audit.py",
+      "language": "python",
+      "runtime": "python3",
+      "annotations": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "snapshot_dir": {
+            "type": "string",
+            "description": "Path to the snapshot directory (.version_history/{version}/)"
+          },
+          "version": {
+            "type": "string",
+            "description": "Expected semver version string"
+          },
+          "aiap_dir": {
+            "type": "string",
+            "description": "Path to the source AIAP directory"
+          }
+        },
+        "required": [
+          "snapshot_dir",
+          "version",
+          "aiap_dir"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "PASS",
+              "FAIL"
+            ]
+          },
+          "files_expected": {
+            "type": "integer"
+          },
+          "files_found": {
+            "type": "integer"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "extra": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hash_mismatches": {
+            "type": "array"
+          },
+          "meta_valid": {
+            "type": "boolean"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
+      },
+      "exit_codes": {
+        "0": "PASS — all checks passed",
+        "1": "FAIL — one or more checks failed"
+      },
+      "invocation": "python tool_dirs/snapshot_audit.py --snapshot_dir=<path> --version=<semver> --aiap_dir=<path> | python tool_dirs/snapshot_audit.py --emit-created-at",
+      "added_in_version": "2.27.0",
+      "consumed_by": "review.aisop.json Finalize.step5_5 (mandatory post-snapshot audit)"
+    },
+    {
+      "name": "governance_hash",
+      "description": "Deterministic governance_hash computation (canonical v1.0) and ATOMIC TRI-SYNC write. SOLE AUTHORITY for governance_hash values — LLM/ReviewFinalize MUST NOT compute or fill hash values directly. Algorithm: enumerate *.aisop.json sorted ASCII, JCS canonicalize each (json.dumps sort_keys=True, separators=(',',':'), ensure_ascii=False), UTF-8 encode, join with 0x1E Record Separator, sha256.hexdigest(). Writes to AIAP.md, AIAP_cn.md (if exists), agent_card.json, quality_baseline.json (top-level governance_hash only — attestation_chain advancement is delegated to attestation_advance.py SOLE AUTHORITY, since the on-disk attestation_chain is a dict the list-only update branch here silently no-ops on). Post-write read-back verification for byte-identical assertion.",
+      "path": "tool_dirs/governance_hash.py",
+      "language": "python",
+      "runtime": "python3",
+      "annotations": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "program_dir": {
+            "type": "string",
+            "description": "Absolute path to the AIAP program directory containing *.aisop.json files"
+          }
+        },
+        "required": [
+          "program_dir"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "SUCCESS",
+              "FAILURE"
+            ]
+          },
+          "hash": {
+            "type": "string",
+            "description": "64-char SHA-256 hex digest"
+          },
+          "algorithm": {
+            "type": "string",
+            "enum": [
+              "canonical_v1.0"
+            ]
+          },
+          "files_hashed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tri_sync_targets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "verification": {
+            "type": "array"
+          }
+        }
+      },
+      "exit_codes": {
+        "0": "SUCCESS — hash computed and TRI-SYNC verified",
+        "1": "FAILURE — computation error or read-back mismatch"
+      },
+      "invocation": "python tool_dirs/governance_hash.py --program_dir=<path> [--verify-only]",
+      "added_in_version": "2.36.0",
+      "consumed_by": "main.aisop.json ReviewFinalize.step1, review.aisop.json Finalize.step3 (SOLE AUTHORITY for governance_hash)"
+    },
+    {
+      "name": "resolve_target",
+      "description": "Deterministic evolution-target resolution + sovereignty guard (target != runner operand integrity). Replaces the LLM-inferred AUTHORITATIVE TARGET RESOLUTION prose rule (PipelineStart step1(b), B1 v2.30.0) that the sub-agent repeatedly ignored (cache/105). READ-ONLY of all inputs except the _index.json target fields it writes under the v6 engine. Engine-aware (Engine v7 docs 13/14): under the v7 engine (cache carries _run_input.json and _index.json engine_version 7.x) it reads _run_input.json user_message (authoritative operand source) + routed.dir (runner/executor) + registry_roots, searches the registry roots first and then the store found from the runner (--store-name; a registry-root hit wins over its store twin, twins reported), drops the runner when the message names it and exactly one other program by bare name (D6), and writes NOTHING (report index_written=false; the node carries target_aiap_dir in its node-commit payload); under the v6 engine it reads _index.user_message + _index.target + workspace_dir; deterministically extracts the explicit target (absolute-path regex first, then '{name}_aiap' name scan); resolves to the actual AISOP directory; runs SOVEREIGNTY GUARD (exit 1 OPERAND_AMBIGUITY when the user named a different explicit target yet it collapses onto the runner; ALLOW when the user explicitly named the runner itself = legitimate engine-style self-evolution); on success under v6 atomically writes authoritative _index.target_aiap_dir + pipeline_context.target_aiap_dir + creator_directory (v7: print only). Report creator_directory = the creator running the tool. One implementation shared by the AIAP / AINP / AISP creators (three constants differ: NAME_SUFFIX, STORE_NAME_DEFAULT, CHOSEN_OUTSIDE_CODE). Pure stdlib (argparse/json/os/re/sys); never touches *.aisop.json / AIAP.md / agent_card.json / quality_baseline.json / governance files.",
+      "path": "tool_dirs/resolve_target.py",
+      "language": "python",
+      "runtime": "python3",
+      "annotations": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "cache_dir": {
+            "type": "string",
+            "description": "Absolute path to the execution cache directory containing _index.json"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "--dry-run: resolve + run sovereignty guard and print result, but do NOT write _index.json (read-only verification mode)"
+          }
+        },
+        "required": [
+          "cache_dir"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "SUCCESS",
+              "OPERAND_AMBIGUITY",
+              "NO_TARGET_IN_MESSAGE",
+              "NO_MATCH",
+              "INDEX_NOT_FOUND",
+              "FAILURE"
+            ]
+          },
+          "target_aiap_dir": {
+            "type": "string"
+          },
+          "creator_directory": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "explicit_abs_path",
+              "name_scan"
+            ]
+          },
+          "runner": {
+            "type": "string"
+          },
+          "lands_on_runner": {
+            "type": "boolean"
+          },
+          "user_named_runner": {
+            "type": "boolean"
+          }
+        }
+      },
+      "exit_codes": {
+        "0": "SUCCESS — target resolved + sovereignty guard passed; _index written unless --dry-run",
+        "1": "FAILURE — OPERAND_AMBIGUITY / NO_TARGET_IN_MESSAGE / NO_MATCH / INDEX_NOT_FOUND"
+      },
+      "invocation": "python tool_dirs/resolve_target.py --cache_dir=<path> [--dry-run] [--store-name=<dir>] [--chosen=<dir>]",
+      "added_in_version": "2.41.0",
+      "consumed_by": "main.aisop.json PipelineStart.step1(b) Evolve branch (SOLE AUTHORITY for evolution target resolution; HARD_FAIL HALT on TOOL-MISSING or exit 1)"
+    },
+    {
+      "name": "attestation_advance",
+      "description": "Deterministic SOLE-AUTHORITY advancement of quality_baseline.json attestation_chain (dict-aware) + final_adjusted_reconciliation to the current version + current governance_hash. Root-fixes ATTESTATION_CHAIN_STALE (band-out E1 SG-10): the on-disk attestation_chain is a version-keyed DICT, which governance_hash.py's isinstance(chain,list) branch silently no-ops on, freezing the chain several versions behind. SIBLING tool to governance_hash.py — CONSUMES the canonical top-level governance_hash, NEVER recomputes it. Mirrors governance_hash.py pattern: read top-level version+governance_hash -> DICT-AWARE APPEND-ONLY INSERT 'v{current}' entry {version, from=immediately-prior semver-max key no-skip, governance_hash=current, prev pointer} leaving existing entries untouched -> advance top-level attestation_chain_length -> sync evolution_history.{current} final_adjusted/deferred_reconciled note to cite current version+hash (no stale 'synced; <old hash>') -> for flat chains, deterministically recompute integrity_hash and chain_integrity_hash when complete declared material exists -> ATOMIC .tmp+os.replace -> read-back verify. LLM/ReviewFinalize MUST NOT fill these provenance fields directly. --verify-only emits ATTESTATION_CHAIN_STALE (read-only detector). Explicit --maintenance-evidence mode appends a separately scoped metadata-maintenance record bound to current package bytes and real local reports. It records all_pass=false, pipeline_run_id=null, full_evaluation=NOT_PERFORMED, full_pipeline_completed=false and quality_claim=NOT_REASSESSED; old scores and sealed entries are preserved. --verify-only rechecks retained maintenance evidence and reports verification_scope; exit 0 in this mode certifies the declared metadata/evidence consistency only.",
+      "path": "tool_dirs/attestation_advance.py",
+      "language": "python",
+      "runtime": "python3",
+      "annotations": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "program_dir": {
+            "type": "string",
+            "description": "Absolute path to the AIAP program directory containing quality_baseline.json"
+          },
+          "verify_only": {
+            "type": "boolean",
+            "description": "--verify-only: READ-ONLY ATTESTATION_CHAIN_STALE detector (no writes), reused by ValidateStep.step3 MF29 QUAD-SYNC"
+          },
+          "maintenance_evidence": {
+            "type": "string",
+            "description": "--maintenance-evidence: package-relative JSON path containing current version/hash, raw file receipts and real governance_hash/code_trust/targeted_regression reports; optional, used for explicit maintenance instead of a full Creator evaluation."
+          }
+        },
+        "required": [
+          "program_dir"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "SUCCESS",
+              "FAILURE",
+              "ATTESTATION_CHAIN_STALE",
+              "MAINTENANCE_EVIDENCE_INVALID"
+            ]
+          },
+          "current_version": {
+            "type": "string"
+          },
+          "current_governance_hash": {
+            "type": "string",
+            "description": "64-char SHA-256 hex digest (consumed from governance_hash.py, not recomputed)"
+          },
+          "attestation_chain_length": {
+            "type": "integer"
+          },
+          "semver_max_key": {
+            "type": "string"
+          },
+          "verify_failures": {
+            "type": "array"
+          },
+          "verification_scope": {
+            "type": "string",
+            "description": "governance_metadata_alignment for a verified maintenance record; structural/evidence scope, not a new quality assessment."
+          },
+          "full_evaluation": {
+            "type": "string",
+            "description": "NOT_PERFORMED for maintenance records; existing quality measurements retain their original provenance."
+          }
+        }
+      },
+      "exit_codes": {
+        "0": "SUCCESS — requested chain or maintenance-evidence consistency verified; inspect verification_scope/full_evaluation. Maintenance success does not claim a complete Creator evaluation.",
+        "1": "FAILURE / ATTESTATION_CHAIN_STALE / MAINTENANCE_EVIDENCE_INVALID — read-back mismatch, missing file, stale chain, or invalid/changed maintenance evidence"
+      },
+      "invocation": "python -B tool_dirs/attestation_advance.py --program_dir=<path> [--verify-only | --maintenance-evidence=<package-relative-json>]",
+      "added_in_version": "2.47.0",
+      "consumed_by": "review.aisop.json Finalize.step3 (after governance_hash TRI-SYNC AND P23 deferred-score reconciliation; SOLE AUTHORITY for attestation_chain advancement; HARD_FAIL on TOOL-MISSING or exit 1); ValidateStep.step3 MF29 QUAD-SYNC (--verify-only ATTESTATION_CHAIN_STALE detector)"
+    },
+    {
+      "name": "ainp_project_check",
+      "description": "EMBEDDED READ-ONLY AINP V1.0.0 VALIDATION SUITE (added 0.1.0) -- used to validate the creator's PRODUCT (a complete <name>_ainp/ project package), NOT the creator's own AIAP governance. Fully self-contained embedded copy at tool_dirs/ (ainp_project_check.py, ainp_validate.py, ainp_report_check.py, ainp_release_check.py, ainp_public.py -- the last is a shared dependency module imported by the other four, not an independently invoked tool) + creator-root schemas/ (7 real AINP v1.0.0 JSON Schemas, sibling of tool_dirs/ to match each tool's own '../schemas' lookup); the pipeline never reads, fetches, or depends on any external repository at runtime. ainp_project_check.py is the PRIMARY entry point: checks a complete <name>_ainp/ package (AINP.md + ainp/ plan folder + <name>/ content folder) and internally delegates to ainp_validate.py (plan-side G1-G9/G11-G16 + FB1 + SP1-SP2 + P11 rules), ainp_report_check.py (report-side R1-R10 rules), and ainp_release_check.py (bundled JSON-Schema gate + release-mode wrapper). DISTINCT from the four creator-own AIAP governance tools above (snapshot_audit/governance_hash/resolve_target/attestation_advance) which remain the FROZEN sovereignty/governance toolset.",
+      "path": "tool_dirs/ainp_project_check.py",
+      "language": "python",
+      "runtime": "python3",
+      "annotations": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "project_root": {
+            "type": "string",
+            "description": "<name>_ainp/ project package directory (containing AINP.md) of the PRODUCT to validate -- POSITIONAL argument, not a named flag"
+          },
+          "json": {
+            "type": "boolean",
+            "description": "--json flag: emit machine-readable JSON report to stdout"
+          }
+        },
+        "required": [
+          "project_root"
+        ]
+      },
+      "exit_codes": {
+        "0": "no FAIL findings (read PASS/FAIL detail from JSON report)",
+        "1": "FAIL finding(s) present",
+        "2": "argument/usage error"
+      },
+      "invocation": "python tool_dirs/ainp_project_check.py --json <project_root>",
+      "added_in_version": "0.1.0",
+      "consumed_by": "main.aisop.json NihilDensityStep.step1 / ValidateStep.step3/step8/step10 (PRODUCT-SCOPE GUARD -- authoritative G/R/P conformance via exit code); generate.aisop.json GeneratePackage.step1-step8 (SCHEMA_PRECHECK product-shape design)",
+      "boundary": "PRODUCT-validation only; self-contained embedded copy; NOT a creator-self governance tool; never reads or depends on any external repository at runtime"
+    },
+    {
+      "name": "compute_sha256",
+      "description": "Deterministic file SHA-256 computation (added 0.1.0) -- SOLE AUTHORITY for artifact/plan hash values written into generationreport.json (artifacts[].sha256, plan_ref.sha256). An LLM cannot compute a cryptographic hash by reasoning; this tool computes it so Generate never fabricates a hash. Used for FINE-GRAINED, single-file hashing DURING package assembly, before AINP.md exists -- distinct from ainp_rehash (below), which requires a complete, already-assembled package.",
+      "path": "tool_dirs/compute_sha256.py",
+      "language": "python",
+      "runtime": "python3",
+      "annotations": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "single file path to hash"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "multiple file paths to hash"
+          }
+        },
+        "required": []
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "sha256": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SUCCESS",
+              "FAILURE"
+            ]
+          }
+        }
+      },
+      "exit_codes": {
+        "0": "SUCCESS",
+        "1": "FAILURE (file not found/unreadable)"
+      },
+      "invocation": "python tool_dirs/compute_sha256.py --file <path>",
+      "added_in_version": "0.1.0",
+      "consumed_by": "generate.aisop.json GeneratePackage.step4 (per-file real hash) / SaveDraft.step2 (plan_ref.sha256 patch after plan write)",
+      "boundary": "read-only; pure stdlib hashlib; never writes/modifies the hashed file(s)"
+    },
+    {
+      "name": "ainp_rehash",
+      "description": "Official AINP-Protocol whole-package hash-refresh/audit tool (added 0.1.0, byte-identical copy). Requires a COMPLETE, already-assembled <name>_ainp/ package (valid AINP.md with plan/report/content_dir resolved) -- unlike compute_sha256 (above), it cannot be used mid-assembly before AINP.md exists. Recomputes generationreport.plan_ref.sha256, artifacts[].sha256, and (if present) generation-space/reference-manifest hashes; three modes: dry-run (default, report only), --check (exit 1 if any hash is stale), --write (recompute + write in place). Adopted as an INDEPENDENT CROSS-CHECK after SaveDraft has written the complete package -- it does not replace compute_sha256, which is needed for the earlier, file-by-file hashing during assembly.",
+      "path": "tool_dirs/ainp_rehash.py",
+      "language": "python",
+      "runtime": "python3",
+      "annotations": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "project_root": {
+            "type": "string",
+            "description": "complete <name>_ainp project package root -- POSITIONAL argument"
+          },
+          "check": {
+            "type": "boolean",
+            "description": "--check: exit 1 if any hash is stale, do not write"
+          },
+          "write": {
+            "type": "boolean",
+            "description": "--write: recompute and write refreshed hashes in place"
+          },
+          "json": {
+            "type": "boolean",
+            "description": "--json: emit JSON report"
+          }
+        },
+        "required": [
+          "project_root"
+        ]
+      },
+      "exit_codes": {
+        "0": "all hashes current (dry-run/--check) or write succeeded (--write)",
+        "1": "stale hash(es) found (--check mode)",
+        "2": "usage/IO error (e.g. AINP.md missing -- package not yet fully assembled)"
+      },
+      "invocation": "python tool_dirs/ainp_rehash.py --check <project_root>",
+      "added_in_version": "0.1.0",
+      "consumed_by": "generate.aisop.json SaveDraft.step3 (post-write independent hash-integrity cross-check)",
+      "boundary": "operates ONLY on a complete, already-written <name>_ainp/ package; not a trust proof (per its own docstring); official AINP-Protocol tool, byte-identical copy"
+    }
+  ],
+  "tool_metadata": {
+    "total_tools": 7,
+    "languages": [
+      "python"
+    ],
+    "dependencies": [],
+    "tool_classes": {
+      "creator_aiap_governance_frozen": [
+        "snapshot_audit",
+        "governance_hash",
+        "resolve_target",
+        "attestation_advance"
+      ],
+      "embedded_product_validation_readonly": [
+        "ainp_project_check",
+        "ainp_rehash"
+      ],
+      "embedded_product_hash_computation": [
+        "compute_sha256"
+      ]
+    }
+  },
+  "security": {
+    "file_scope": "tool_dirs/",
+    "network_access": "none",
+    "dependency_pinning": "strict",
+    "audit_triggers": [
+      "dependency_change",
+      "network_declaration",
+      "permission_escalation"
+    ]
+  },
+  "compatibility": {
+    "min_aiap_version": "1.0.0",
+    "mcp_version_target": "1.0",
+    "runtime_requirements": "none"
+  },
+  "notes": [
+    "Pattern G preparation - directory structure and manifest created in v2.23.0",
+    "Tool implementations will be added in future versions based on ecosystem adoption",
+    "MCP integration will be activated when MCP Server support is fully specified",
+    "This manifest follows I13 compliance requirements for future tool security"
+  ]
+}

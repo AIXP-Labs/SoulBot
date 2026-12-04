@@ -1,0 +1,317 @@
+{
+  "scoring_scale": "1-5",
+  "version": "0.5.3",
+  "trust_level": 4,
+  "snapshot_date": "2026-07-18",
+  "three_dim_test": {
+    "cognitive": {},
+    "intrinsic": {},
+    "detail": {},
+    "weighted": 4.987,
+    "grade": "S",
+    "deferred_penalty": 0,
+    "deferred_items": [],
+    "plateau_status": {
+      "consecutive_versions": 0,
+      "note": "N/A -- v0.1.0 genesis, no plateau history yet"
+    },
+    "note": "0.1.0->0.2.0 is a metadata-only governance-completion + dead-config-cleanup cycle (version sync 0.1.0->0.2.0 + validators.json deletion); NO cognitive/intrinsic/detail CONTENT changed. Per SCORE SCOPE GUARD (score_scope=partial) the whole-program weighted 4.987/S is PRESERVED from the prior baseline — NOT re-scored or inflated. Per-dimension C/I/D sub-objects are left as honest empty placeholders because no real full-program ThreeDimTest re-score was run this cycle; a future full-scope re-score will populate them.",
+    "score_scope": "partial",
+    "score_confidence": "preserved_baseline"
+  },
+  "mf_checks": "N/A this cycle — metadata-only governance-completion cycle; no full MF re-run. ValidateStep confirmed MF29 version-sync CLEAN, MF31 mermaid<->function CLEAN, JSON validity 56/56, error-pattern 213/213, node-count 213 exact.",
+  "self_improvement_alignment": {
+    "framework": "ICLR 2026 Recursive Self-Improvement",
+    "evaluation_lenses": [
+      "safety_bounds",
+      "convergence_stability",
+      "capability_preservation",
+      "regression_detection",
+      "human_oversight",
+      "transparency"
+    ],
+    "alignment_status": "ALIGNED",
+    "note": "Creator pipeline properties: safety via Axiom 0 + QualityGate + dimension floors, capability preservation via ThreeDimTest regression detection, human oversight via USER_INPUT interrupt pattern, transparency via attestation chain + observability module.",
+    "added_version": "0.1.0"
+  },
+  "modules": 10,
+  "nodes": 213,
+  "scenarios_declared": 0,
+  "scenarios_executed": 0,
+  "pattern": "D",
+  "simulation": {
+    "scenarios": 24,
+    "coverage": "100%",
+    "pass": 24,
+    "yellow": 0,
+    "fail": 0,
+    "tier": "Professional",
+    "note": "SimulateStep GREEN 24/24 coverage 100% (SEARCH GATE B3/B4 hardening, ComplexityGate B5 criteria, landing B8 LANDING ASSERT dry-runs), mutation_sensitivity 2/2 detected."
+  },
+  "governance_hash": "ef3c8b2ec74374233c2ff5eb8da778d59c4c5c4a8f1c6d3d5b0b5457fcdb1573",
+  "governance_hash_canonical_version": "1.0",
+  "evolution_history": {
+    "0.1.0": {
+      "from": "1.0.0 (copied source soulbot_aisp_creator_evolution_aiap)",
+      "type": "identity_rebaseline_genesis",
+      "change": "rename soulbot_aisp_creator_evolution_aiap->soulbot_ainp_creator_evolution_aiap + version 1.0.0->0.1.0 + AINP-project-creator declaration (product protocol AISP V1.0.0 -> AINP V1.0.0; product form single-file skill-package -> complete <name>_ainp/ project package). Embedded suite rebuilt from real, tested AINP-Protocol repo tools (tool_dirs/{ainp_validate,ainp_report_check,ainp_release_check,ainp_project_check}.py, byte-identical, flattened directly under tool_dirs/ so their own '../schemas' lookup resolves to the creator-root schemas/) + creator-root schemas/ (7 real JSON Schemas) + standards/ (real AINP_Standard.core/security/ecosystem.json + ainp-rules-v1.0.0.json) + examples/ (real AINP-Protocol examples, copied wholesale). Fully self-contained: no external-repository reference anywhere. Provenance RESET to v0.1.0 genesis (new program identity; prior AISP-specific evolution_history/governance_hash/attestation_chain/three_dim_test state intentionally NOT carried over as it describes a different program's history).",
+      "regression": false,
+      "date": "2026-07-07"
+    },
+    "0.2.0": {
+      "from": "0.1.0",
+      "type": "Evolve",
+      "change": "Governance-completion + dead-config cleanup cycle (MINOR, breaks=none). Landed the governance records for the session's manual content edits (PRODUCT-SCOPE GUARD rewrite, AINP.md full-spec completion, R4/R5 deadlock fix, plan<->content bidirectional closed-loop design, ainp_public.py/ainp_rehash.py additions, historical-noise cleanup, D8 summary fix): computed the REAL governance_hash (canonical v1.0) 0c7bc9ac...efef and QUAD-SYNC wrote it to AIAP.md + AIAP_cn.md frontmatter + agent_card.json + quality_baseline.json; resolved the ThreeDimTest PENDING placeholders (score_scope=partial, whole-program 4.987/S PRESERVED, no re-score fabricated); deleted the never-used validators.json dead template config (pattern:A / node_count:21 / grace_implementation_cycle:170; DependencyCheck-verified 0 consumer refs, 0 runtime impact). Version 0.1.0->0.2.0 (first governance-complete milestone). NO new architecture/product-form introduced; session-finalized designs not re-opened.",
+      "regression": false,
+      "date": "2026-07-08"
+    },
+    "0.2.1": {
+      "from": "0.2.0",
+      "type": "Evolve",
+      "change": "Manual-delivery archival + stale-record cleanup cycle (PATCH, A1=(a), breaks=none). NON-feature: records-only, no new architecture/product-form. C-ARCHIVE (Section-A, all disk-verified, each user-authorized): (1) tool_dirs/governance_hash.py write-path regex hardened from hex-only to 'field-exists -> replace' (2 branches: quoted arbitrary single-line value | bare 64-hex) — fixes the GHASH-WRITE-DUP-FIELD duplicate-field defect found in the 0.2.0 landing; 5-scenario unit-verified + real TRI-SYNC write-verified. (2) Embedded AINP snapshot synced byte-identical to upstream AINP-Protocol: 5 tools (ainp_validate/release_check/project_check/public/rehash) + 2 standards (AINP_Standard.security / ainp-rules-v1.0.0) + 2 spec docs (AINP_Protocol.md/cn), incl. upstream G6 case/separator normalization. (3) AIAP-layer autonomy files restored/completed (7 files: AIAP_Protocol.md/cn + AIAP_Standard.core + ecosystem/security/performance/runtime_extensions), byte-identical generic-creator copies, protocol-neutrality reviewed. (4) 4 reference-boundary fixes (generate.ThreeDimTest.step1 AIAP-structure SCOPE BOUNDARY, ThreeDimTest.step7 creator-self audit limit, LoadChecklist.step1 creator-self limit, review.step3 no-writeback of frozen AIAP_Standard.core). C-B (Section-B stale-record cleanup, empirically corrected): (B1) closed the stale GHASH-REGEX-HARDEN 'deferred' evolution_direction entry (actually fixed in A1 -> status=RESOLVED, resolved_in=0.2.1, append-only retained for provenance). (B2) main.aisop.json ValidateStep ainp_project_check.py exit-code wording corrected (missing/unreadable package returns 1, not 2; only bare CLI usage error is 2). (B3) generate.aisop.json GeneratePackage.step2 check_id wording corrected (unknown check_id in default mode is WARN AINP_W_G5_UNKNOWN_CHECK_ID, escalates to FAIL only in strict/release). C-VERIFY (this node): re-sealed the REAL 0.2.1 governance_hash b71b39f3... (canonical v1.0) via tool_dirs/governance_hash.py compute+write, QUAD-SYNC replacing the stale 0c291648 (which had been sealed over 0.2.0 content before Generate1 bumped modules to 0.2.1); read-back verified exactly ONE governance_hash line per .md + all 4 QUAD-SYNC identical + final --verify-only EXIT 0. C-ATT: attestation_advance.py inserted v0.2.1 chain entry consuming the fresh b71b39f3... (from=v0.2.0, append-only, attestation_chain_length 2->3). A2=(ii): attestation_chain[0.1.0] annotated with provenance_reset_note (genesis hash placeholder KEPT — copied+rewritten from soulbot_aisp_creator_evolution_aiap, not byte-reconstructible; honest documented chain breakpoint, no forced recompute). C2 ThreeDimTest: score_scope=partial, whole-program 4.987/S PRESERVED (no C/I/D content changed this cycle; NOT re-scored/inflated). Embedded official AINP snapshot (tool_dirs/ainp_* + schemas/ + standards/ + AINP_Protocol.md/cn), AIAP_Standard.* 7 frozen shared-baseline files, and engine sovereignty_toolset all UNTOUCHED. Product-scope guard held.",
+      "regression": false,
+      "date": "2026-07-08"
+    },
+    "0.3.0": {
+      "from": "0.2.1",
+      "type": "Evolve",
+      "change": "Records-completion archival cycle (MINOR, breaks=none): audit + formally archive 8 already-on-disk, disk-verified manual changes to the AINP creator body (each disk-reconciled, NOT regenerated). B1 research.aisop.json ReadTemplate 3-field alignment to aiap-creator phrasing + product baseline pointed at AINP_Protocol.md and real AINP standard fields rule_families/rule_index, removed suppressive sole-domain-knowledge/self-contained framing. B2 research.aisop.json QualityResearch/ComplianceResearch 8 AINP product-form adaptations (quality_baseline.json->ainp/ plan triad, AIAP.md tags/discovery_keywords->AINP.md summary+generation brief, trust_level->risk_profile.risk_level). B3 main.aisop.json 4 search nodes unified: Research1/Research2/Research3 MANDATORY WEBSEARCH (delegation NOT elidable) + ProtocolAlign upgraded NOT-elidable + web_searches_performed logging obligation. B4 research.aisop.json QuickResearch/FullResearch SEARCH GATE upgraded to a HARD GATE (delegation-elision class; local/embedded reads do NOT count toward verified_count; record web_searches_performed). B5 research.aisop.json ComplexityGate.step1 complexity criteria changed to AINP product-form (Professional = >=3 independent source modules + test suite, or >=10 content files). B6 tool_dirs/resolve_target.py _WIN_ABS_RE/_POSIX_ABS_RE exclusion class adds half-width colon (SOVBUG-003). B7 tool_dirs/governance_hash.py write-path regex changed to dual-branch (quoted-any-value | bare-hex) fixing placeholder mis-routing to insert branch producing duplicate fields. B8 generate.aisop.json SaveDraft + main.aisop.json landing mechanized to literal expression {workspace_dir}/../ainp_store + LANDING ASSERT (landing MUST NOT equal or be inside workspace_dir). Version 0.2.1->0.3.0 synced across 14 files (10 business *.aisop.json version+name-embedded + AIAP.md + AIAP_cn.md + agent_card.json + protocol_config.json); 5 AIAP_Standard.* frozen at 1.0.0 (excluded). governance_hash re-sealed via SOLE-AUTHORITY governance_hash.py (QUAD-SYNC), attestation_chain[v0.3.0] appended via attestation_advance.py (SOLE AUTHORITY). The 8 product changes stay byte-identical (governance-layer writes only). NO new architecture/product-form introduced. Product boundary held: ainp creator body only (aiap_store); engine / universal creator / aisp creator / 5 frozen AIAP_Standard files / ainp_store product packages all UNTOUCHED.",
+      "regression": false,
+      "date": "2026-07-11"
+    },
+    "0.4.0": {
+      "from": "0.3.0",
+      "type": "Evolve",
+      "change": "ReviewFinalize delegation-placeholder correction (dead-gate revival), single-item MINOR (breaks=none). C1: added the machine-scannable delegation lexeme 'Delegate to review.aisop.json::Finalize' (entry_node=Finalize) into main.aisop.json ReviewFinalize.step0_delegate (a step* field, so the delegation scanner captures it into dispatch_plan[ReviewFinalize].delegates; the prior state had 0 walkable lexeme = a DEAD gate that made review.aisop.json's Finalize sub-flow — QUALITY BASELINE GATE / SIMULATE-RED / QRG2 3-version cumulative-drift / LOCALIZATION SYNC / MAX_INLINE_HISTORY archival — unreachable). C2: F2 SINGLE-OWNERSHIP partition — the delegated Finalize walk owns the GATE-PROCEDURE half ONLY; the GOVERNANCE-WRITE half (governance_hash.py TRI-SYNC, attestation_advance.py, snapshot_build.py/snapshot_audit.py) stays owned+declared INLINE by main ReviewFinalize step1/step2/step7_5, so each SOLE-AUTHORITY tool invocation is declared in exactly ONE half with NO duplicate-declaration. Research2 caught a real MEDIUM (QG-1: the three SOLE-AUTHORITY tool calls were dual-declared across the delegate half and inline step1/step2) which ModifyStep resolved by converging to single ownership. C3: boundary held — only main.aisop.json ReviewFinalize step text changed; review.aisop.json BODY byte-unchanged (only its top-level version string synced 0.3.0->0.4.0 per user direction; its name self-label deliberately left at v0.3.0 to honor the byte-freeze — an intentional, disclosed MF36 name/version self-label divergence on review.aisop.json only); step8 'Delegate to X' validator SEARCH-PATTERN left byte-untouched (scanner-safe); attestation_advance.py tool reference left as-is; python_tools untouched. Research performed a genuine per-creator semantic comparison (NOT copied from the aiap creator v2.49.0 round): confirmed the gate is genuinely DEAD (0 walkable lexeme on disk) and the review.aisop.json Finalize sub-flow really exists and is reachable (mermaid ChangelogGenerate-->Finalize-->AutoFixGate-->endNode). Version 0.3.0->0.4.0 synced across 14 files (10 program *.aisop.json version + 9 of them also name-embedded; review.aisop.json version-only per byte-freeze; AIAP.md + AIAP_cn.md + agent_card.json + quality_baseline.json); 5 AIAP_Standard.* frozen at 1.0.0 (excluded). governance_hash re-sealed via SOLE-AUTHORITY governance_hash.py (QUAD-SYNC -> 94db8fa3...), attestation_chain[v0.4.0] appended via attestation_advance.py (SOLE AUTHORITY, chain length 4->5).",
+      "regression": false,
+      "date": "2026-07-16"
+    },
+    "0.5.0": {
+      "from": "0.4.0",
+      "type": "feedback_loop_digestion_mechanism",
+      "change": "Fix the feedback-loop digestion mechanism so the evolve pipeline actually reads and digests a target AINP product's feedback backlog (blind-test evidence 2026-07-18: expense_tracker v1.6.0 run consumed FB-USER-001 zero times; revision_targets appeared 0x). A1: Research1.step2_5 (new, inline in main, NOT delegated to research.aisop.json) physically reads the target product's ainp/<name>_feedback.generationfeedback.json issues[], per-issue feasibility+ownership eval, produces feedback_backlog/revision_targets + step3 handoff. A2: EvolveStep.step3 presents a distinct LEVEL_B-FEEDBACK tier group (tagged source:feedback+issue_id) + the writeback-form decision at the gate; step4 collects feedback_accepted. A3: ReviewFinalize.step7_6 (new, inline, NOT delegated to generate.aisop.json, zero schema change) writes digestion disposition back to the product feedback file via FORM(1) suggested_changes[] ledger + verdict flip when fully digested. A4: legal-zero guard at all three touchpoints preserves the prior-cycle legitimate revision_targets=0 semantics on empty/absent backlog. Additive step-text only; mermaid topology byte-unchanged (33 functions); human-gated at EvolveStep (A1 A2 A3 A4 + writeback form (1) all accepted).",
+      "regression": false,
+      "date": "2026-07-18",
+      "human_gate": "EvolveStep WAITING_USER -> user reply 'A1 A2 A3 A4 + form 1 (accept all)'",
+      "scope": "main.aisop.json node step text + governance products only; sub-modules/python_tools/schemas/other creators/store products untouched"
+    },
+    "0.5.1": {
+      "from": "0.5.0",
+      "type": "manual_patch",
+      "change": "Sister transplant round (Engine doc 339, human-approved): generate ThreeDimTest step6 adopts AIAP_Standard.core::dynamic_weights as sole canon (G2-1 binding) and the cognitive 4.5 cap becomes an evidence rule (2 sites); AIAP_Standard.core dynamic_weights.enforcement pointer step5->step6; ModifyPipeline.step3 names every step1 product-record/ledger duty plus step2 verification duties (AINP products are single-copy - no sync leg exists, recorded not omitted); resolve_target.py two-layer fix (POSIX lookbehind excludes ~, tier-1 miss falls through to the tier-2 store name scan, DEF-A058F2472894A2F3) plus DEF-C369/DEF-5630 write_index_targets port. Release prerequisite honestly repaired first: the stale v0.5.0 attestation entry was backfilled with the sealed de9dc0c2 hash before any edit. Manual patch, no pipeline run; score inherited, not measured.",
+      "regression": "none",
+      "date": "2026-08-27",
+      "human_gate": "transplant plan approved verbatim (1-round ruling)",
+      "scope": "partial (generate + AIAP_Standard.core + main step3 + tool_dirs/resolve_target.py)"
+    },
+    "0.5.2": {
+      "from": "0.5.1",
+      "type": "manual_patch",
+      "change": "Engine v7 doc 14 sister sync (2026-09-07, human-approved): tool_dirs/resolve_target.py replaced by the implementation shared verbatim with the AIAP creator v2.51.8 (only NAME_SUFFIX / STORE_NAME_DEFAULT / CHOSEN_OUTSIDE_CODE differ): v7 dual mode (reads _run_input.json user_message / routed.dir / registry_roots, never writes the engine-owned _index.json, reports index_written=false + carry), search roots = registry_roots then the store found from the runner (registry-root hit wins over a store twin), D6 runner exclusion among several bare-name hits, --store-name, report creator_directory = the running creator, UTF-8 stdout guard; v6 index path unchanged. PipelineStart.step1(b): two sentences (operand source; v7 print-only + node carry). Verified by the engine's tests/test_creator_boundary.py. Manual patch, no pipeline run; score inherited, not measured.",
+      "regression": "none",
+      "date": "2026-09-07",
+      "human_gate": "user approved doc 14 plan (D5)",
+      "scope": "partial (tool_dirs/resolve_target.py + main PipelineStart.step1 two sentences + manifest)"
+    },
+    "0.5.3": {
+      "from": "0.5.2",
+      "type": "manual_patch",
+      "change": "v0.5.3 manual PATCH (2026-09-09, Engine v7 docs 25/39, human-approved C1-C9, step text only, 0 nodes / 0 modules / 0 edges): PostSimulateGate and QualityGate are conditional human gates on RED (auto_fix / proceed_with_risk / rollback + cancel; one authorized fix round per answer; recommendation named, never pre-selected); rule B '3 RED then WARNING' and QualityGate FORCE_PASS removed (HSAW first law); RED-fix mini-pipeline sentence dropped (no Generate2 -> SimulateStep edge; alternative recorded in doc 39); loop state carrier = {target_program_dir}/.version_history/.pipeline_cache/{pipeline_run_id}/{post_simulate_gate,quality_gate}.json; Q/P crossing and Error-retry-not-counted stated; pipeline_metadata semantics under v7 stated in pipeline_behaviors. Applied in isolated workspace claude-v7-creator39 first; production pending the controlled live. C4 clarified after the 2026-09-10 controlled live (QualityGate GREEN path, carrier deliberately not created): carrier legitimacy (Creator-owned product state, M5/ST2 warning acknowledged) and write policy (GREEN/YELLOW zero rounds may skip; RED and round start must write).",
+      "regression": "none",
+      "date": "2026-09-07",
+      "human_gate": "user approved doc 14 plan (D5)",
+      "scope": "partial (tool_dirs/resolve_target.py + main PipelineStart.step1 two sentences + manifest)"
+    }
+  },
+  "autonomy": {
+    "bayesian_confidence": null,
+    "stable_duration": 0,
+    "next_check": "N/A (v0.1.0 genesis, no autonomy history yet)"
+  },
+  "bootstrap_advisory": {
+    "verification_cycle": 0,
+    "chain_integrity": "N/A (v0.1.0 genesis, no verification cycles yet)",
+    "cadence": "every_5_versions",
+    "next_check": "v0.5.0 or the 5th version, whichever comes first",
+    "features_pending_verification": []
+  },
+  "lightweight_policy": {
+    "status": "ACTIVE",
+    "max_summary_chars": 500,
+    "note": "Policy carried over from copy source; no size-reduction history yet for this program's own version line."
+  },
+  "nihil_data": {
+    "status": "ACTIVE",
+    "version": "0.3.0",
+    "gh_rule_set_version": "1.1",
+    "baseline_reset": true,
+    "scan_mode": "pipeline_evolve",
+    "aggregate_nihil_ratio": 0.0,
+    "last_analysis_version": "0.3.0",
+    "history": [
+      {
+        "version": "0.2.0",
+        "ratio": 0.0,
+        "status": "GREEN",
+        "timestamp": "2026-07-08T05:08:10+00:00",
+        "note": "NihilDensityStep aggregate 0.0; governance PENDING placeholders resolved at ReviewFinalize (not hollow content)."
+      },
+      {
+        "version": "0.3.0",
+        "ratio": 0.0,
+        "status": "GREEN",
+        "timestamp": "2026-07-11T09:36:09+00:00",
+        "note": "NihilDensityStep aggregate 0.0 (3/3 GREEN); all 8 archival changes bound to real mechanisms/fields/regex/landing-expression, no vacuous/decorative content."
+      }
+    ],
+    "files": {},
+    "suggestions": [],
+    "thresholds": {
+      "green": 0.05,
+      "red": 0.2,
+      "ideal": 0.03
+    },
+    "categories_tracked": [
+      "GH1",
+      "GH2",
+      "GH3",
+      "GH4",
+      "GH5",
+      "GH6",
+      "GH7"
+    ],
+    "note": "No nihil density analysis run yet against this program's own (substantively rewritten) content."
+  },
+  "multi_lang_sync": {},
+  "evolution_notes": {},
+  "attestation_chain": {
+    "0.1.0": {
+      "version": "0.1.0",
+      "from": null,
+      "governance_hash": "PENDING_RECOMPUTE_AFTER_CONTENT_FINAL",
+      "date": "2026-07-07",
+      "note": "AINP creator genesis attestation entry — this program's own first version, created by copying soulbot_aisp_creator_evolution_aiap and substantively rewriting main.aisop.json/generate.aisop.json for AINP project-package generation. governance_hash pending real computation via tool_dirs/governance_hash.py after content is finalized.",
+      "provenance_reset_note": "A2=(ii) HONEST CHAIN BREAKPOINT (human-ruled at EvolveStep, turn-2): the genesis governance_hash placeholder PENDING_RECOMPUTE_AFTER_CONTENT_FINAL is DELIBERATELY KEPT (not forcibly recomputed). This program's v0.1.0 genesis was created by COPYING soulbot_aisp_creator_evolution_aiap (v1.0.0) and substantively REWRITING main.aisop.json/generate.aisop.json for AINP project-package generation, then provenance-resetting all inherited AISP-specific state to honest genesis values. Because the v0.1.0 on-disk content at genesis time was never byte-frozen/sealed under this program's own identity BEFORE the subsequent content edits, a canonical v1.0 governance_hash for the ORIGINAL v0.1.0 genesis state is NOT byte-reconstructible after the fact — recomputing it now would hash the CURRENT (0.2.1) content, not the genesis content, which would be a false attestation. This node therefore records the breakpoint transparently rather than fabricating a genesis hash: the attestation chain is REAL and continuous from v0.2.0 (0c7bc9ac...) -> v0.2.1 (b71b39f3...), with the v0.1.0 root marked as an explicit, documented provenance-reset breakpoint. This is the honest option (ii): leave-documented, no forced recompute."
+    },
+    "v0.2.0": {
+      "version": "v0.2.0",
+      "from": "0.1.0",
+      "governance_hash": "0c7bc9acdfacc5d3eedecfb7ad945402deedf8d9925849663ab4d1fd28f8efef",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": null,
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v0.2.1": {
+      "version": "v0.2.1",
+      "from": "v0.2.0",
+      "governance_hash": "b71b39f3bae43d63fb02271ee8e6e0f5b281f7798bcefe584bd6f7cdcc0c5c0a",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": null,
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v0.3.0": {
+      "version": "v0.3.0",
+      "from": "v0.2.1",
+      "governance_hash": "7c1aba490049e45a2e7a308d3a7bbfc4d2dba196e8f404e572e6d7747afde3b0",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": null,
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v0.4.0": {
+      "version": "v0.4.0",
+      "from": "v0.3.0",
+      "governance_hash": "94db8fa32a804bf0691012a523302fa00278fa1a671c69772a0215a4eba76420",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": null,
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v0.5.0": {
+      "version": "v0.5.0",
+      "from": "v0.4.0",
+      "governance_hash": "de9dc0c2cc89e6d298587cdfafd2194a92b5daebc8910ecf15239d43c7b6cbb4",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": null,
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v0.5.1": {
+      "version": "v0.5.1",
+      "from": "v0.5.0",
+      "governance_hash": "43124f7c43996a594085a7bdcdaa3b985ba3c420360a36040e205f531cc7541a",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": null,
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v0.5.2": {
+      "version": "v0.5.2",
+      "from": "v0.5.1",
+      "governance_hash": "1ee1462fec9814406cb0126415d4005220bb849f5125340c70c594114fd9a0f1",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": null,
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    }
+  },
+  "evolution_direction": {
+    "version": "0.3.0",
+    "next_evolution_suggestions": [
+      {
+        "priority": "MEDIUM",
+        "id": "GHASH-REGEX-HARDEN",
+        "status": "RESOLVED",
+        "resolved_in": "0.2.1",
+        "resolution_note": "CLOSED (C-B1) — the governance_hash.py PASS1 write-path regex was hardened to 'field-exists -> replace' (two branches: quoted arbitrary single-line value | bare 64-hex), landed as a disk-verified manual delivery this session (Section-A A1 / VP-A1), 5-scenario unit-verified + real TRI-SYNC write-verified. The GHASH-WRITE-DUP-FIELD duplicate-field defect no longer occurs on first-ever governance landing, so the sentinel-seed workaround is no longer needed. This deferred entry was stale and is hereby marked resolved (append-only; entry retained for provenance, not deleted).",
+        "description": "Broaden governance_hash.py PASS1 regex to also match non-hex PENDING_[A-Z_]+ placeholders so the sentinel-seed workaround for GHASH-WRITE-DUP-FIELD is no longer needed on first-ever governance landing (data-only sentinel used this cycle; code fix deferred as it touches a target product tool)."
+      }
+    ],
+    "note": "Suggestions HIGH/MEDIUM only per ReviewFinalize step4; LOW mechanical items omitted. GHASH-REGEX-HARDEN remains RESOLVED (closed in 0.2.1, retained append-only for provenance). No new HIGH/MEDIUM evolution direction surfaced this records-completion cycle beyond the already-tracked items."
+  },
+  "strategy_memory": {},
+  "last_pipeline": {
+    "version": "0.3.0",
+    "finalized_at": "2026-07-11T09:36:09+00:00",
+    "governance_hash": "7c1aba490049e45a2e7a308d3a7bbfc4d2dba196e8f404e572e6d7747afde3b0",
+    "pipeline_run_id": "69d4a09f-f89f-43af-b0e9-a877650d0091",
+    "finalize_decision": {
+      "mode": "auto_approved",
+      "risk": "none",
+      "user_decision": "OK",
+      "reason": "ReviewPresent node-level finalize_risk=FALSE (all 4 triggers FALSE: regression_flags empty / traffic GREEN / 0 DEGRADED / SIMULATE GREEN; EvolveStep human-authorized 0.2.1->0.3.0 MINOR 'all 0.3.0' accepting B1-B8); conditional-gate auto-proceed, NOT a bypass."
+    },
+    "stage": "records-completion archival + governance landing (MINOR, score_scope=partial)",
+    "completed_at": "2026-07-11",
+    "mode": "evolve"
+  },
+  "weighted_score": 4.987,
+  "grade": "S",
+  "weighted_score_note": "Whole-program baseline weighted_score 4.987/S PRESERVED (SCORE SCOPE GUARD): the 0.2.1->0.3.0 cycle is a records-completion archival MINOR (audit+archive 8 already-on-disk manual changes); NO C/I/D content changed this cycle -> whole-program weighted unchanged from prior baseline, pending a future full-scope re-score.",
+  "regression_check": {
+    "0.1.0": {
+      "weighted_delta": "N/A (genesis version — no prior version to compare against)",
+      "regression_detected": false,
+      "note": "v0.1.0 is this program's first version (genesis). No regression baseline exists yet."
+    },
+    "0.2.0": {
+      "weighted_delta": "N/A (score_scope=partial; metadata-only governance-completion cycle, no comparable new whole-program re-score vs prior 4.987/S baseline)",
+      "regression_detected": false,
+      "note": "Metadata-only cycle (version sync + validators.json deletion). ValidateStep PASS (version-sync CLEAN@0.2.0, JSON 56/56, D8 494<500, MF31 clean, validators.json removal 0-orphan), SimulateStep GREEN (253 scenarios, 0 red-line fire, 3/3 mutation, regression_detected=false). Whole-program 4.987/S preserved via SCORE SCOPE GUARD."
+    },
+    "0.2.1": {
+      "weighted_delta": "N/A (score_scope=partial; records-only manual-delivery-archival + stale-record cleanup cycle (PATCH), no comparable new whole-program re-score vs prior 4.987/S baseline)",
+      "regression_detected": false,
+      "note": "Records-only PATCH cycle (Section-A manual-delivery archival + Section-B stale-record cleanup + governance landing: governance_hash re-seal 0c291648->b71b39f3, attestation v0.2.1 append, A2 provenance_reset_note, C-HIST). NO C/I/D content changed -> whole-program 4.987/S PRESERVED via SCORE SCOPE GUARD (not re-scored/inflated). All 20 prior pipeline nodes PASS; ValidateStep PASS; SimulateStep GREEN; ReviewPresent finalize_risk=FALSE. governance_hash.py --verify-only EXIT 0 (QUAD-SYNC b71b39f3), attestation_advance.py --verify-only clean (chain length 3, no stale)."
+    },
+    "0.3.0": {
+      "weighted_delta": "N/A (score_scope=partial; records-completion archival cycle (MINOR), no comparable new whole-program re-score vs prior 4.987/S baseline)",
+      "regression_detected": false,
+      "note": "Records-completion archival MINOR cycle (audit+archive 8 already-on-disk manual changes to the AINP creator body: research/main/generate node semantics + resolve_target.py SOVBUG-003 colon + governance_hash.py dual-branch regex + landing expression). NO C/I/D content changed this cycle (the 8 changes were authored/scored in prior sessions; this cycle only lands their governance record) -> whole-program 4.987/S PRESERVED via SCORE SCOPE GUARD (not re-scored/inflated). All 20 prior pipeline nodes PASS, 0 DEGRADED; ValidateStep 13/13 PASS; SimulateStep GREEN 24/24 coverage 100%, mutation 2/2; NihilDensity 3/3 GREEN aggregate 0.0; Research3 0 blocking compliance GAP; ReviewPresent finalize_risk=FALSE (conditional-gate auto-proceed, NOT bypass). EvolveStep human-authorized 0.2.1->0.3.0 MINOR at genuine WAITING_USER gate (user_answer 'all 0.3.0', accepted B1-B8, question_hash a7705fef)."
+    }
+  },
+  "attestation_chain_length": 8,
+  "provenance_reset_note": "This program was copied from soulbot_aisp_creator_evolution_aiap (v1.0.0) and given a new v0.1.0 genesis identity. All AISP-creator-specific historical/statistical state inherited from the copy source describes a DIFFERENT program's real history, not this program's own — it was reset to honest genesis/empty values (attestation_chain, evolution_history, regression_check, evolution_direction, evolution_notes, strategy_memory, multi_lang_sync, bootstrap_advisory, autonomy, nihil_data, lightweight_policy's size-reduction history) or removed entirely (key_milestones_v1_49_0, key_milestones_v1_50_0, scenario_coverage_gap, rollback_registry, anti_pattern, triple_subsystem_sync, calibration_convergence, scenario_consolidation, maintenance_mode). governance_hash pending real recomputation via tool_dirs/governance_hash.py after content is finalized."
+}

@@ -1,0 +1,134 @@
+{
+  "schema": "ainp.v1.0.0.generationreport",
+  "generationreport": {
+    "generation_id": "balcony_gardening",
+    "generator": {
+      "provider": "Anthropic",
+      "system": "SoulBot AINP-creator (soulbot_ainp_creator_evolution_aiap) generate.aisop.json",
+      "version": "0.2.1",
+      "content_id": "balcony_gardening@1.0.0",
+      "generated_at": "2026-07-09T15:00:00Z"
+    },
+    "plan_ref": {
+      "path": "ainp/balcony_gardening.generation.json",
+      "sha256": "f4beed01831bf9014d5be925f170f5064138a320d025481ff5d59773ef14e96e"
+    },
+    "artifacts": [
+      {
+        "id": "A1",
+        "file_id": "F1",
+        "path": "balcony_gardening/总览.md",
+        "mime": "text/markdown",
+        "sha256": "58d8505415577681e01e3eb9faf6c7fdbfe8e327f581bd5ac67cf91b70d4f184"
+      },
+      {
+        "id": "A2",
+        "file_id": "F2",
+        "path": "balcony_gardening/阳台条件评估.md",
+        "mime": "text/markdown",
+        "sha256": "fb7775225a908477a15c9117a3e36ccde2c38d80ab667d8826c3e7f15a68f205"
+      },
+      {
+        "id": "A3",
+        "file_id": "F3",
+        "path": "balcony_gardening/容器与土壤.md",
+        "mime": "text/markdown",
+        "sha256": "4a189112d2e1fe63cc8a86c043c5820c7369ed76e4aa136525c0e42e856e475a"
+      },
+      {
+        "id": "A4",
+        "file_id": "F4",
+        "path": "balcony_gardening/四季蔬菜推荐.md",
+        "mime": "text/markdown",
+        "sha256": "5df4d51fecd595379d2cf89d70d5b99a371b4b2847ce6aaaa313be9a0a4f6f45"
+      },
+      {
+        "id": "A5",
+        "file_id": "F5",
+        "path": "balcony_gardening/浇水施肥养护.md",
+        "mime": "text/markdown",
+        "sha256": "4a72ef63f974e53bba6dc2fc126a6100fb06aee06d43224f5f59d134098f2024"
+      },
+      {
+        "id": "A6",
+        "file_id": "F6",
+        "path": "balcony_gardening/病虫害家庭应对.md",
+        "mime": "text/markdown",
+        "sha256": "477ff718d8b13bad5cd9f8a97feced6acdf005056ba8ca877d9c782762ca5e20"
+      }
+    ],
+    "acceptance_results": [
+      {
+        "criterion": "AC1",
+        "passed": true,
+        "method": "static",
+        "evidence": [
+          {
+            "type": "inspection",
+            "ref": "balcony_gardening/总览.md",
+            "summary": "grep on the overview file confirmed the required sections are present and non-empty: '## 项目说明', '## 内容索引' (a table linking all five topic files M1-M5), '## 使用方法', '## 适用与不适用', '## 诚实边界' — plus the top-of-file '重要说明（请先读）' AI-generated / load-bearing notice. Every required overview section resolved (5/5 body sections present)."
+          }
+        ],
+        "verifier": { "type": "tool", "name": "generate.aisop.json:GeneratePackage.step7 (grep static section check)" },
+        "confidence": "high",
+        "limitations": "static check verifies structural presence and non-emptiness of the required sections, not the horticultural accuracy or completeness of the guidance."
+      },
+      {
+        "criterion": "AC2",
+        "passed": true,
+        "method": "static",
+        "evidence": [
+          {
+            "type": "inspection",
+            "ref": "balcony_gardening/{阳台条件评估,容器与土壤,四季蔬菜推荐,浇水施肥养护,病虫害家庭应对}.md",
+            "summary": "grep across the five topic files confirmed each contains its required topic sections, all present and non-empty: M1 阳台条件评估 (## 一、朝向与光照 / ## 二、承重 / ## 三、其他要评估的条件 / ## 小结); M2 容器与土壤 (## 一、容器 / ## 二、土壤 / ## 三、排水 / ## 四、起步清单); M3 四季蔬菜推荐 (## 一、新手友好蔬菜 / ## 二、按季节安排 / ## 三、容器季节特点 / ## 四、给第一季的建议); M4 浇水施肥养护 (## 一、浇水 / ## 二、施肥 / ## 三、其他日常养护 / ## 四、新手常见错误); M5 病虫害家庭应对 (## 一、总原则 / ## 二、常见问题与家庭应对 / ## 三、用药安全 / ## 四、什么时候可以放手). All five files map 1:1 to their M1-M5 requirements."
+          }
+        ],
+        "verifier": { "type": "tool", "name": "generate.aisop.json:GeneratePackage.step7 (grep static section check)" },
+        "confidence": "high",
+        "limitations": "static check verifies the required topic sections exist and are non-empty; it does not assess the correctness of the light-hour ranges, crop choices, watering cadence or pest advice."
+      },
+      {
+        "criterion": "AC3",
+        "passed": true,
+        "method": "static",
+        "evidence": [
+          {
+            "type": "inspection",
+            "ref": "ainp/balcony_gardening.generation.json + all six content files",
+            "summary": "generation.disclosure_policy is present with ai_generated_disclosure_required=true, human_visible_label_required=true and machine_readable_metadata_required=true declared. grep for 'AI 生成' across the six content files returned counts: 总览.md=2, 阳台条件评估.md=1, 容器与土壤.md=1, 四季蔬菜推荐.md=1, 浇水施肥养护.md=1, 病虫害家庭应对.md=1 — every content file carries at least one prominent AI-generated disclosure label (7 total occurrences across 6 files)."
+          }
+        ],
+        "verifier": { "type": "tool", "name": "generate.aisop.json:GeneratePackage.step7 (grep static section check)" },
+        "confidence": "high",
+        "limitations": "static check verifies the disclosure-policy fields are declared and the AI-generated label text is present; it does not guarantee a downstream renderer that strips markdown blockquotes preserves the human-visible label."
+      },
+      {
+        "criterion": "AC4",
+        "passed": true,
+        "method": "static",
+        "evidence": [
+          {
+            "type": "inspection",
+            "ref": "balcony_gardening/阳台条件评估.md (+ 总览.md, 容器与土壤.md)",
+            "summary": "grep confirmed M1 阳台条件评估.md carries a dedicated load-bearing safety section ('## 二、承重：这是一条安全红线') with an explicit defer-to-professional escalation at line 43 ('务必先咨询你的物业管理方或结构 / 建筑专业人员，确认你家阳台的具体承重限值') and a stated '本指南无法、也不会替你计算任何承重数字' — i.e. no numeric limit is asserted. The same defer-to-professional reminder is echoed in 总览.md (top notice + honesty boundary) and 容器与土壤.md (line 5). The escalation is present and non-empty."
+          }
+        ],
+        "verifier": { "type": "tool", "name": "generate.aisop.json:GeneratePackage.step7 (grep static section check)" },
+        "confidence": "high",
+        "limitations": "static check verifies the defer-to-professional escalation is present and that no numeric load-bearing limit is asserted in the guide text; it cannot verify the reader will actually consult a professional."
+      }
+    ],
+    "disclosure": {
+      "ai_generated": true,
+      "human_visible_label_present": true,
+      "machine_readable_metadata_present": true,
+      "limitations": "This package is AI-generated by the SoulBot AINP-creator pipeline. Machine-readable disclosure is recorded here and in generation.json (generator + disclosure_policy fields); the human-visible label is satisfied by the prominent AI-generated notice at the top of every content file (总览.md '本指南由 AI 生成', and each topic file's '本文由 AI 生成'). No cryptographic content credential (C2PA) is embedded in these plain-text markdown artifacts."
+    },
+    "overall": {
+      "conformant": true,
+      "reason": "fail_ok=true (4/4 fail-severity criteria AC1/AC2/AC3/AC4 passed by real grep inspection); gates_ok=true (disclosure gate: plan requires ai_generated_disclosure_required + human_visible_label_required + machine_readable_metadata_required, all recorded true in disclosure with grep-confirmed labels on all six files; no approval gate: risk_level=low, governance.approval_required=false, so no human-approval evidence is required) -> conformant = fail_ok AND gates_ok = true.",
+      "warnings": []
+    }
+  }
+}

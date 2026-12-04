@@ -1,0 +1,23 @@
+{
+  "schema": "ainp.v1.0.0.generationfeedback",
+  "generationfeedback": {
+    "generation_id": "flashcards",
+    "source": "agent",
+    "verdict": "accept",
+    "issues": [],
+    "suggested_changes": [
+      {
+        "field": "content_architecture.files",
+        "change": "v1.0.0 首版落地：五模块分层(card_model/scheduler/storage/statistics/cli)的 SM-2 类间隔重复记忆卡片 CLI。scheduler 实现规范 SM-2：ease factor EF'=EF+(0.1-(5-q)*(0.08+(5-q)*0.02)) 夹到下限 1.3，q<3 重置 repetitions=0/间隔=1 天但保留(不重置回 2.5)更新后的 EF，q>=3 时 n=1->1 天、n=2->6 天、n>2->ceil(prev*EF')。storage 崩溃安全原子写(tempfile+fsync+os.replace)，每卡组持久化单调 next_card_id(删除不复用 id、旧账本向后兼容)。statistics 提供今日到期/连续学习天数(含宽限)/掌握度四档分布。cli 七个子命令 new-deck/decks/add/delete/review/grade/stats，退出码 0/1/2。测试 79 个(承重 test_scheduler 覆盖 EF 下限/q<3 保留 EF/失败间隔 1/n=1,2 固定/n>2 向上取整/q2-q3 通过线；test_storage delete-no-reuse 回归；test_cli 进程内三退出路径)真实运行通过(Ran 79 tests, OK)。overall.conformant=true，无阻塞未决项，故 verdict=accept。"
+      },
+      {
+        "field": "content_architecture.files",
+        "change": "撰写过程中的一处诚实修复(记录供审阅)：test_cli.test_no_subcommand 原先对 io.StringIO 对象本身而非其 .getvalue() 做 assertIn，是测试自身的 bug(CLI 代码已正确返回退出码 2 并向 stderr 写 'error: 缺少子命令')，已订正为 err.getvalue()——非对 CLI 逻辑的改动。此为 content_architecture_revisions 之外的测试断言修正，未新增/删除任何设计点。"
+      },
+      {
+        "field": "content_architecture.files",
+        "change": "未来演进(非本轮范围、非阻塞 backlog)：(1) 可加卡片 edit 子命令(改正面/背面)与 next_card_id 语义配套的编辑校验；(2) 可加复习历史日志与更细的学习曲线统计；(3) review 交互目前用 stdin 逐行读取，可后续加 --answer 一次性评分或 TUI；(4) 可加导入/导出(CSV/Anki)。均记录为待办，不在本次 v1.0.0 范围内。"
+      }
+    ]
+  }
+}

@@ -1,0 +1,711 @@
+{
+  "schema": "ainp.v1.0.0.generation",
+  "generation": {
+    "id": "expense_tracker",
+    "version": "1.7.0",
+    "title": "expense_tracker - offline multi-module CLI accounting tool",
+    "summary": "面向个人/家庭的离线命令行记账工具（Python 3，仅标准库）。支持记录支出/收入（金额、分类、日期、备注）、按 id 删除（delete）与按 id 修改金额/分类/日期/备注（edit）、按月份与分类查询汇总统计、组合搜索过滤（search：备注/分类子串关键词、金额区间、日期区间与既有 list 过滤叠加）、月度报表（monthly：收支结余 + 环比 MoM/同比 YoY + 分类支出排行）、月度/分类预算与非阻断超支提醒（budget）、把交易导出为 CSV/JSON（export）、定期交易模板与幂等结算（recurring，按月周期跨年翻转，同月重跑零重复）、分类注册表管理（categories：自定义增删、改名重写历史、内置停用/启用、停用拦截新交易），数据保存在本地 JSON 文件。分层架构（model/budget/recurring/category/storage/stats/export/cli 各自独立模块），金额以整数分/Decimal 表示严禁二进制浮点（区间比较与环比/同比汇总全程整数分）、超支判定用 STRICT `>`，next_id 与 next_template_id 双单调计数器（删除后不复用 id），崩溃安全原子写，账本 schema 逐版演进至 v5（v1.5.0 v3→v4 多账本、v1.6.0 v4→v5 归档登记）向后兼容旧账本，v1.5.0 新增多账本（ledger create/switch/list/delete）与迁移（migrate），v1.6.0 新增账单提醒（recurring reminders：纯只读离线 as-of 到期查询）、图表数据序列（chart monthly/category：整数分收支/分类序列）、按年/账本归档（archive year/list：不可变归档文件 + WORM 可查不可改 + storage schema v4→v5 归档登记），v1.7.0 新增 `--version` 全局标志（版本号单源自 __init__::__version__、解析期即退出先于必需子命令校验）与 search 结果末尾合计行（收入合计/支出合计/收支净额，整数分口径，仅 search 不改 list），全部追加、向后兼容，覆盖各模块的 unittest 测试与中文 README，完全离线不联网。",
+    "status": "draft",
+    "source": "agent",
+    "artifact_type": "code",
+    "brief": {
+      "goal": "生成一个低风险、纯文本的 AINP 项目包：一个面向个人/家庭的 Python 3 命令行记账工具，支持添加支出/收入、按月份和分类查询与汇总统计、本地 JSON 文件持久化；代码按数据模型/存储/统计/CLI 四个独立模块分层组织，提供覆盖各模块的自动化测试和中文 README，完全离线不联网。",
+      "tone": "清晰、技术性、参考质量的中文文档 + 惯用 Python 代码",
+      "requirements": [
+        "四模块分层架构，依赖方向由外向内 cli -> stats -> storage -> model；model 为无 I/O 的纯领域层。",
+        "金额一律以整数分表示，解析/展示经 Decimal(字符串) 并按 ROUND_HALF_UP 量化 2 位小数；严禁使用二进制浮点 float 作为金额权威表示（A2 金额精度红线）。",
+        "add/list/report/categories/delete/edit + budget/export 八个 argparse 子命令，进程退出码 0=成功/1=应用级拒绝/2=用法错误；含 __main__.py 支持 python -m。",
+        "预算/超支（budget，v1.2.0）：BudgetConfig 月度总预算与按分类预算上限（正整数分，经 Decimal，禁 float，键经 normalize_category 归一化 RF-1）；check_overspend 用 STRICT `>`（is_over := spent_cents > cap_cents，恰好等于上限不算超支）判定，收入不计入支出预算；budget set 设置、budget status 查看已花/剩余/超支；add 后非阻断超支告警（仍退出 0），report 带出预算状态。budget.py 纯领域层只依赖 model、无 I/O。",
+        "导出（export，v1.2.0）：export csv|json 复用 stats.filter_transactions 做 month/category/type 组合过滤（RF-1 大小写不敏感）；CSV amount 为 2 位小数字符串、JSON amount 为整数分（无损）；--out 用同款崩溃安全原子写落盘、否则打印到标准输出；行序按 (date,id) 确定。export.py 依赖 model+stats、不 import cli。",
+        "账本 schema_version 1->2（v1.2.0）：顶层新增可选 budget 对象，向后兼容缺 budget 键的 v1 旧账本（视为 DEFAULT_BUDGET、绝不丢失既有交易与 next_id）；storage 依赖 model+budget，依赖图保持无环单向（cli->stats/export->storage->budget/model）。",
+        "delete <id> 按 id 删除一笔交易；edit <id> 按 id 修改金额/分类/日期/备注（--amount/--category/--date/--note，至少一个），编辑路径经 model 校验器重跑领域校验，金额精度红线在编辑时被重新强制、无法绕过；id 不存在为应用级拒绝（退出码 1）。",
+        "next_id 是持久化的单调递增计数器：add 消费 next_id 并前进，delete 不回退 next_id（删除当前最大 id 后再新增也不复用已发放过的 id）；load 向后兼容旧账本（缺失/非法 next_id 时回退到 max(id)+1）。",
+        "本地 JSON 持久化采用崩溃安全原子写：同目录临时文件 + fsync + os.replace（同文件系统原子性）。",
+        "每个源模块对应一个 unittest 测试模块，storage 测试用 tempfile 隔离真实磁盘；main(argv) 各子命令的三条退出路径（含 delete/edit）在进程内被测试覆盖。",
+        "中文 README 说明安装/命令示例（含 --month + --category 组合过滤、delete/edit 用法与退出码）/数据文件位置/金额精度/退出码/如何运行测试。",
+        "完全离线：仅依赖 Python 标准库，无任何网络访问。"
+      ]
+    },
+    "content_architecture": {
+      "root": "expense_tracker",
+      "files": [
+        {
+          "id": "F1",
+          "path": "expense_tracker/expense_tracker/model.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "domain_model",
+          "required": true,
+          "summary": "纯领域模型层：Transaction 值对象、金额精度红线（整数分/Decimal，禁 float，ROUND_HALF_UP 量化 2 位）、日期(ISO 8601)/分类/类型校验、build_transaction 工厂、DEFAULT_CATEGORIES 分类基线。无任何 I/O。",
+          "points": [
+            {
+              "id": "P1",
+              "order": 1,
+              "title": "金额精度红线（整数分 + Decimal）",
+              "requirements": [
+                "parse_amount_to_cents 以 Decimal(字符串) 构造金额、按 ROUND_HALF_UP 量化到 2 位小数后转为整数分，绝不经由 float。",
+                "cents_to_display 用 Decimal 把整数分转回 2 位小数字符串；金额必须严格为正（B1）。"
+              ],
+              "acceptance_refs": ["AC1"]
+            },
+            {
+              "id": "P2",
+              "order": 2,
+              "title": "Transaction 值对象与校验",
+              "requirements": [
+                "定义不可变 Transaction{id,type(expense|income),amount_cents,category,date,note}，提供 signed_cents/month 属性与 to_dict/from_dict 序列化。",
+                "日期用 ISO 8601 校验（拒绝 2026-02-30 等非法日历日）、类型限定 expense/income、分类非空校验（B1/B2）。"
+              ],
+              "acceptance_refs": ["AC1"]
+            }
+          ]
+        },
+        {
+          "id": "F2",
+          "path": "expense_tracker/expense_tracker/storage.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "persistence",
+          "required": true,
+          "summary": "存储层：本地 JSON 持久化 + 崩溃安全原子写（同目录临时文件 + flush + os.fsync + os.replace）。load/add/delete/edit/save_all，next_id 持久化单调递增计数器（删除后不复用 id、向后兼容旧账本），损坏文件显式报错。v1.2.0：STORE_SCHEMA_VERSION 1->2，顶层新增可选 budget 对象、load_budget/save_budget。v1.3.0：STORE_SCHEMA_VERSION 2->3，顶层再新增可选 recurring(next_template_id 第二单调计数器/templates/applied)与 categories(custom/disabled)两对象、load_recurring/save_recurring/add_template/remove_template(清 applied)/mark_applied/load_categories/save_categories/rename_category(就地原子重写全部匹配交易与定期模板 category)，save_all 未显式给出时保留磁盘已有 budget/recurring/categories、向后兼容缺键的 v2/v1 账本。v1.5.0：STORE_SCHEMA_VERSION 3->4（多账本布局），原子写从 Storage 方法抽为模块级 atomic_write_text 单一实现供 ledger 复用（storage 绝不反向依赖 ledger，依赖图保持无环）。v1.6.0：STORE_SCHEMA_VERSION 4->5，顶层新增可选 archive 归档登记（archived_years + 归档文件引用），新增 archive_path/archive_exists/write_archive/read_archive 归档读写并复用模块级 atomic_write_text，附 WORM 写守卫（可查不可改：重写既有年份归档前先时间戳备份既有归档、再按交易 id 并集合并，既有归档为权威只增不改，绝不覆盖丢弃=B3/A2 数据无损红线，金额整数分求和禁 float）。依赖 model + budget + recurring + category。",
+          "points": [
+            {
+              "id": "P3",
+              "order": 1,
+              "title": "崩溃安全原子写",
+              "requirements": [
+                "_atomic_write 在目标文件同一目录内写临时文件、flush + os.fsync 后 os.replace 原子替换；写失败时清理临时文件且不破坏旧账本。",
+                "同文件系统/同目录原子性注意事项在代码注释中说明（RF-5）。"
+              ],
+              "acceptance_refs": ["AC1"]
+            },
+            {
+              "id": "P4",
+              "order": 2,
+              "title": "JSON 账本读写与 next_id 单调持久化",
+              "requirements": [
+                "load 处理文件不存在(空账本)、损坏 JSON(显式 ValidationError)、结构非法；add 消费持久化的 next_id 计数器并把它前进到「新 id + 1」。",
+                "next_id 持久化且单调不回退：save_all 落盘的 next_id 取 max(传入值, 现存最大 id + 1)；_load_next_id 优先读存盘 next_id、缺失/非法/落后时回退到 max(id)+1（向后兼容旧账本）。金额以整数分(int)落盘，schema_version 字段预留演进。"
+              ],
+              "acceptance_refs": ["AC1"]
+            },
+            {
+              "id": "P13",
+              "order": 3,
+              "title": "按 id 删除/修改（delete/edit）与单调 id 保持",
+              "requirements": [
+                "delete(id) 按 id 删除一笔交易并落盘，返回被删对象；id 不存在抛 ValidationError。删除不回退 next_id——删掉当前最大 id 后再 add 不复用该 id（与 P4 单调语义配对，附回归测试）。",
+                "edit(id, ...) 只替换显式给出的 amount_cents/category/date/note 字段（经 dataclasses.replace 触发 Transaction.__post_init__ 重跑领域校验，金额精度红线在编辑路径被重新强制）；id 不存在或无任何变更字段抛 ValidationError；id 与 next_id 均不受编辑影响。"
+              ],
+              "acceptance_refs": ["AC1"]
+            },
+            {
+              "id": "P41",
+              "order": 4,
+              "title": "按年归档存储与 WORM 写守卫（v1.6.0，B3/A2）",
+              "requirements": [
+                "archive_path/archive_exists/write_archive/read_archive 提供按 <账本>_<年> 命名的不可变归档数据文件读写，复用模块级 atomic_write_text 崩溃安全原子写；STORE_SCHEMA_VERSION 4->5 顶层新增可选 archive 登记块（archived_years + 归档文件引用），向后兼容缺 archive 键的 v4/v3/v2/v1 账本。",
+                "WORM 写守卫（可查不可改，B3 数据无损红线）：重写既有年份归档前先给既有归档打时间戳备份、再按交易 id 并集合并（既有归档为权威只增不改，仅追加未见 id），绝不覆盖丢弃既有已归档交易；金额一律整数分求和绝不用 float（金额精度红线）。"
+              ],
+              "acceptance_refs": ["AC1"]
+            }
+          ]
+        },
+        {
+          "id": "F3",
+          "path": "expense_tracker/expense_tracker/stats.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "aggregation",
+          "required": true,
+          "summary": "统计层（纯函数）：按月份/按分类聚合、收支净额、filter_transactions 支持 month+category 组合过滤（B3）、report 生成报表数据结构。v1.4.0：filter_transactions 扩展 note_contains/category_contains(子串关键词)+amount_cents_min/max(整数分区间,含端点)+date_from/date_to(ISO 日期区间,含端点) 六个 keyword-only 默认 None 的组合搜索参数(B1,与既有过滤 AND 叠加,向后兼容)；新增 monthly_report(txns,month) 复用 by_month+by_category(TYPE_EXPENSE) 计算环比 MoM(上月,跨年回卷)/同比 YoY(去年同月),基期为 0 时百分比为 None(除零守卫),百分比经 Decimal 量化 2 位小数(非 float),含分类支出排行(B2)。全部在整数分上运算。v1.6.0：新增 monthly_series/category_series 产出图表数据序列（按月升序收入/支出/净额、按分类降序金额，复用 by_month/by_category），全程整数分供 export 序列化为 JSON/CSV（B2 图表数据源，非绘图）。只依赖 model。",
+          "points": [
+            {
+              "id": "P5",
+              "order": 1,
+              "title": "按月/按分类聚合与净额",
+              "requirements": [
+                "by_month 返回每月 income/expense/net(整数分)；by_category 按分类汇总并按金额降序稳定排序；summary/net_cents 计算收支净额(可为负)。",
+                "filter_transactions 支持 month/category/type 任意组合过滤(与关系)，report 先过滤再聚合(B3)。"
+              ],
+              "acceptance_refs": ["AC1"]
+            },
+            {
+              "id": "P25",
+              "order": 2,
+              "title": "组合搜索过滤 + 月度报表环比/同比（v1.4.0，B1/B2）",
+              "requirements": [
+                "filter_transactions 扩展 note_contains/category_contains(归一化后子串匹配,RF-1 大小写/空白不敏感,空串=不过滤)+amount_cents_min/amount_cents_max(整数分区间,含端点)+date_from/date_to(ISO 日期字符串字典序区间,含端点) 六个 keyword-only 默认 None 参数,全部与既有 month/category/type AND 叠加;金额区间与日期区间比较全程整数分/字符串字典序,绝不引入 float(金额精度红线)。既有调用方(cli.list/export)不传即完全向后兼容。",
+                "monthly_report(txns,month) 复用 by_month(收支结余,整数分)+by_category(TYPE_EXPENSE)(分类支出排行),计算环比 MoM(prev_month 上月,含跨年回卷 2026-01->2025-12)与同比 YoY(same_month_last_year 去年同月),每项给 delta(整数分)+pct(百分比字符串);基期为 0 时 pct 为 None(除零守卫,展示层解释为新基线),百分比经 Decimal(分子分母整数分) 量化 2 位小数,非 float;非法 month(非 YYYY-MM) 抛 ValidationError。stats 仍只依赖 model、无 I/O。"
+              ],
+              "acceptance_refs": ["AC1"]
+            },
+            {
+              "id": "P42",
+              "order": 3,
+              "title": "图表数据序列（v1.6.0，B2）",
+              "requirements": [
+                "monthly_series(txns) 复用 by_month 产出按月份升序的收入/支出/净额整数分序列，category_series(txns,type) 复用 by_category 产出按分类的金额整数分序列（降序稳定排序）；全程整数分，绝不引入 float（金额精度红线）。",
+                "序列为可被 export 层序列化为 JSON/CSV 的纯数据结构（图表数据源，非绘图）；stats 仍只依赖 model、无 I/O。"
+              ],
+              "acceptance_refs": ["AC1"]
+            }
+          ]
+        },
+        {
+          "id": "F4",
+          "path": "expense_tracker/expense_tracker/cli.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "cli",
+          "required": true,
+          "summary": "命令行层：argparse 子命令 add/list/report/categories/delete/edit + v1.2.0 的 budget(set/status)/export(csv|json) + v1.3.0 的 recurring(add-template/list-templates/remove-template/apply) 与重构的 categories(list/add/rename/disable/enable/remove，裸 categories=list 别名向后兼容) + v1.4.0 的 search(组合搜索过滤) 与 monthly(月度报表)，main(argv) 返回进程退出码 0/1/2；捕获 ValidationError 映射为退出码 1，argparse 用法错误为退出码 2。edit 在 CLI 层经 model 校验器解析金额/日期/分类（金额精度红线重跑）；add 后非阻断超支告警(仍退出 0)且停用分类拦截新交易(B6，退出 1)；recurring apply 幂等(同月零重复)且经 build_transaction+store.add 唯一记账路径入账、不受停用分类拦截(G2)。v1.4.0：list 挂上 --note/--category-contains/--amount-min/--amount-max/--from/--to 组合搜索标志并新增语义等价的 search 子命令(B1,边界经 parse_amount_to_cents/validate_date 强制,金额区间下界>上界或日期区间起>止 -> 退出 1 不静默空集)；新增 monthly 子命令打印月度报表(收支结余+环比 MoM/同比 YoY+分类支出排行,B2,非法 --month -> 退出 1)。v1.6.0：新增 recurring reminders 子命令（账单提醒：as-of 到期未结算查询，纯只读离线）、chart 子命令（monthly/category 图表数据序列，整数分，可 --format json|csv 经 export 落盘）、archive 子命令（year 按年归档/list 列归档，WORM 不可变），_DISPATCH 含 reminders/chart/archive 处理器，退出码 0/1/2 语义不变。v1.7.0：新增 `--version` 全局标志（A1-opt1，action=version，版本号经 `from . import __version__` 单源、解析期即退出先于 required 子命令校验、不硬编码字面量）与 search 结果末尾合计行（FB-1，_print_search_totals 复用 stats.summary 整数分聚合、仅 _cmd_search 调用不改共享 _print_transactions 故 list 逐字节不变、空集不打印），退出码 0/1/2 语义不变。依赖 stats/export/budget/recurring/category/storage/model。",
+          "points": [
+            {
+              "id": "P6",
+              "order": 1,
+              "title": "argparse 子命令与退出码",
+              "requirements": [
+                "add/list/report/categories 子命令；report 同时支持 --month 与 --category(B3)；--data-file 可覆盖账本路径。",
+                "main(argv) 退出码：0=成功、1=ValidationError 应用级拒绝(error: 写 stderr)、2=argparse 用法错误(usage 写 stderr)。"
+              ],
+              "acceptance_refs": ["AC1"]
+            },
+            {
+              "id": "P14",
+              "order": 2,
+              "title": "delete/edit 子命令与退出码",
+              "requirements": [
+                "delete <id>(id type=int) 调 storage.delete，成功打印「已删除 #<id> ...」退出 0；id 不存在 -> ValidationError -> 退出 1；id 非整数 -> argparse 退出 2。",
+                "edit <id> [--amount --category --date --note]：CLI 层先经 parse_amount_to_cents/validate_date/validate_category 解析并强制金额精度红线等校验，再调 storage.edit；成功打印「已修改 #<id> ...」退出 0；金额非正/非数值、日期非法、id 不存在、未给任何字段 -> 退出 1；id 非整数或缺 id -> 退出 2。"
+              ],
+              "acceptance_refs": ["AC1"]
+            },
+            {
+              "id": "P7",
+              "order": 3,
+              "title": "模块入口 __main__",
+              "requirements": [
+                "__main__.py 提供 python -m expense_tracker 入口，调用 cli.run() 以 main() 返回值退出进程。",
+                "__init__.py 暴露分层架构公共 API 与 __version__。"
+              ],
+              "acceptance_refs": ["AC1"]
+            },
+            {
+              "id": "P26",
+              "order": 4,
+              "title": "search/monthly 子命令与组合搜索标志（v1.4.0，B1/B2）",
+              "requirements": [
+                "list 挂上组合搜索标志 --note/--category-contains/--amount-min/--amount-max/--from/--to 并新增语义等价的 search 子命令(B1)；边界经 model 校验器强制:--amount-min/--amount-max 经 parse_amount_to_cents 为整数分(非正/非数值->退出 1)、--from/--to 经 validate_date 校验(非法日历日->退出 1)、金额下界>上界或日期起>止->退出 1(不静默返回空集);过滤条件与既有 --month/--category/--type AND 叠加,空匹配退出 0 打印占位提示。",
+                "monthly 子命令(B2)打印月度报表:收支结余(整数分经 cents_to_display)+环比 MoM(对照上月)/同比 YoY(对照去年同月,基期 0 展示 n/a 新基线)+分类支出排行(降序);不给 --month 默认当前月,非法 --month(非 YYYY-MM)->退出 1。_DISPATCH 含 search/monthly 处理器。"
+              ],
+              "acceptance_refs": ["AC1"]
+            },
+            {
+              "id": "P27",
+              "order": 5,
+              "title": "--version 全局标志与 search 合计行（v1.7.0，A1-opt1/FB-1）",
+              "requirements": [
+                "顶层 parser 挂 `--version`(action=version, version=f'%(prog)s {__version__}')，版本号经 `from . import __version__` 单源自 __init__::__version__(禁在 cli.py 硬编码版本字面量);argparse _VersionAction 解析期即写 stdout 并 exit 0，先于 required=True 子命令校验触发，故 `expense_tracker --version` 无子命令即退出 0。",
+                "_cmd_search 在逐条明细后经 _print_search_totals(仅 search 调用,不改共享 _print_transactions,保证 list 输出逐字节不变)对非空结果打印 收入合计/支出合计/收支净额——经 stats.summary 在整数分上聚合(income/expense/net)、仅展示时经 cents_to_display 转 2 位小数(金额精度红线,与 report/monthly 同口径);空集不打印合计。"
+              ],
+              "acceptance_refs": ["AC1"]
+            }
+          ]
+        },
+        {
+          "id": "F5",
+          "path": "expense_tracker/tests/test_model.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "test",
+          "required": true,
+          "summary": "model 层 unittest：金额精度红线(0.1+0.2==0.30、ROUND_HALF_UP、拒绝非正/非数值)、日期校验(拒 2026-02-30)、Transaction 序列化往返、分类基线。纯测试无 I/O。",
+          "points": [
+            {
+              "id": "P8",
+              "order": 1,
+              "title": "领域与金额精度测试",
+              "requirements": [
+                "覆盖 parse_amount_to_cents/cents_to_display/validate_date/Transaction/build_transaction 的正反用例。",
+                "显式断言整数分累加无浮点误差(0.1+0.2 的分之和 == 30)。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        },
+        {
+          "id": "F6",
+          "path": "expense_tracker/tests/test_storage.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "test",
+          "required": true,
+          "summary": "storage 层 unittest：用 tempfile.TemporaryDirectory 隔离真实磁盘，覆盖持久化往返、金额以整数分落盘、原子写不留临时文件、写失败时旧账本完好、损坏文件报错，以及 v1.1.0 的 next_id 单调持久化 / delete 后不复用 id 回归 / edit 重跑领域校验 / 旧账本向后兼容，及 v1.2.0 的 budget 持久化，及 v1.3.0 的 schema_version==3 / load_recurring/load_categories 对缺键 v2 账本返回空(向后兼容) / add_template 独立单调 next_template_id / remove_template 不复用 id 且清 applied(G2) / mark_applied 幂等累加 / rename_category 就地原子重写历史交易(RF-1 同桶)与定期模板(G4)且不留临时文件 / 大小写-only 改名换展示。既有 v1.1.0/v1.2.0 用例字节不变(追加；schema 版本哨兵 2->3 随迁移更新)。",
+          "points": [
+            {
+              "id": "P9",
+              "order": 1,
+              "title": "隔离的存储测试",
+              "requirements": [
+                "所有用例用临时目录，绝不触碰用户主目录真实账本。",
+                "断言原子写失败路径下旧账本原封不动、金额字段为 int。"
+              ],
+              "acceptance_refs": ["AC2"]
+            },
+            {
+              "id": "P15",
+              "order": 2,
+              "title": "next_id 单调 + delete/edit 存储测试",
+              "requirements": [
+                "断言 add 后 next_id 持久前进；delete 当前最大 id 后 add 得到全新 id（不复用），核心回归 delete-highest-then-add-no-reuse。",
+                "断言 edit 重跑领域校验（非正金额/非法日期被拒）、不改 id/next_id；delete/edit 未知 id 抛 ValidationError；旧账本缺失/落后 next_id 时回退 max(id)+1 不冲突。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        },
+        {
+          "id": "F7",
+          "path": "expense_tracker/tests/test_stats.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "test",
+          "required": true,
+          "summary": "stats 层 unittest：按月/按分类聚合、收支净额(可为负)、month+category 组合过滤(B3)的正确性，全部在固定夹具上以整数分断言。v1.4.0 追加 B1 组合搜索过滤(关键词子串大小写不敏感/精确 vs 子串/金额区间含端点整数分/日期区间含端点/多维叠加 AND/空关键词不过滤/无新参数向后兼容)与 B2 月度报表(prev_month 跨年回卷/same_month_last_year/收支结余整数分/环比 delta+pct/同比 delta+pct/prev==0 除零守卫返回 None/分类支出排行降序/空月全 0/非法 month 抛错) 测试。",
+          "points": [
+            {
+              "id": "P10",
+              "order": 1,
+              "title": "聚合与组合过滤测试",
+              "requirements": [
+                "覆盖 filter_transactions/summary/by_category/by_month/report。",
+                "显式断言 --month + --category 组合过滤(B3)只保留同时匹配的记录。"
+              ],
+              "acceptance_refs": ["AC2"]
+            },
+            {
+              "id": "P27",
+              "order": 2,
+              "title": "组合搜索过滤 + 月度报表测试（v1.4.0，B1/B2）",
+              "requirements": [
+                "B1：断言 note_contains/category_contains 子串大小写不敏感、category 精确 vs category_contains 子串区别、amount 区间含端点且整数分、date 区间含端点、多维与既有过滤 AND 叠加、空关键词不过滤、不给新参数与既有行为一致(向后兼容)。",
+                "B2：断言 prev_month('2026-01')=='2025-12'(跨年回卷)、same_month_last_year、收支结余整数分、环比/同比 delta(整数分)与 pct(2 位小数字符串)、prev==0 时 pct 为 None(除零守卫)、分类支出排行降序、空月全 0、非法 month 抛 ValidationError。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        },
+        {
+          "id": "F8",
+          "path": "expense_tracker/tests/test_cli.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "test",
+          "required": true,
+          "summary": "cli 层 unittest：进程内驱动 main(argv)(io.StringIO + redirect_stdout/stderr，不 fork 子进程)覆盖 add/list/search/report/monthly/categories/delete/edit + v1.2.0 的 budget/export + v1.3.0 的 recurring/categories 的退出码 0(成功)、1(金额非正/日期非法/损坏文件/未知 id/edit 无字段/budget 空操作/export 非法 --month/未知模板 id/非法 anchor/停用分类新交易/内置删除/改名碰撞/apply 非法月份/search 金额-日期区间非法/monthly 非法月份)、2(缺子命令/缺参数/非法 choice/id 非整数/budget 缺子命令/export 未知格式/recurring 缺子命令/缺必填 --anchor)。含 v1.3.0 的 recurring add-template/list/remove/apply 幂等(同月零重复)、categories list/add/rename(重写历史)/disable/enable/remove、裸 categories=list 别名、B6 停用拦截新交易(退出1)、G2 定期 apply 不受停用拦截，及 v1.4.0 的 search/list 组合搜索标志(备注/分类子串/金额区间/日期区间叠加,边界非法退出 1 不静默空集)与 monthly 月度报表(收支结余+环比/同比+分类排行+新基线提示+空月+非法月份退出 1)。v1.7.0 追加 6 例:`--version` 退出 0/无子命令即工作 + 单源漂移守卫(CLI 打印版本==expense_tracker.__version__ 动态相等,非硬编码副本)、search 合计行(非空打印 收入/支出/净额、空集不打印、list 不受影响、整数分口径)。tempfile 隔离账本。既有 v1.1.0/v1.2.0/v1.3.0 用例字节不变(追加)。",
+          "points": [
+            {
+              "id": "P11",
+              "order": 1,
+              "title": "main(argv) 三条退出路径测试",
+              "requirements": [
+                "进程内断言退出码 0(成功且 stderr 为空)、1(error: 写 stderr 且 stdout 为空)、2(usage 写 stderr)。",
+                "覆盖 report --month --category 组合过滤的成功路径(B3)。"
+              ],
+              "acceptance_refs": ["AC2"]
+            },
+            {
+              "id": "P16",
+              "order": 2,
+              "title": "delete/edit 子命令退出路径测试",
+              "requirements": [
+                "delete：存在 id 退出 0（且端到端验证删后 add 不复用 id）、未知 id 退出 1、id 非整数/缺 id 退出 2。",
+                "edit：改金额/分类/日期/备注退出 0、非正/非数值金额与非法日期与未知 id 与无字段退出 1、缺 id 退出 2。"
+              ],
+              "acceptance_refs": ["AC2"]
+            },
+            {
+              "id": "P27T",
+              "order": 3,
+              "title": "--version + search 合计行测试（v1.7.0，A1-opt1/FB-1）",
+              "requirements": [
+                "`--version`:无子命令即退出 0、stdout 含 prog 名、stderr 为空;单源漂移守卫断言 out.strip()==f'expense_tracker {expense_tracker.__version__}'(动态读取,非硬编码)。",
+                "search 合计行:非空结果断言含 收入合计/支出合计/收支净额 且值为整数分口径(全量与区间过滤各一例)、空集断言不含合计行、`list` 断言不含任一合计行(保证 list 不受影响)。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        },
+        {
+          "id": "F9",
+          "path": "expense_tracker/README.md",
+          "type": "markdown",
+          "mime": "text/markdown",
+          "role": "documentation",
+          "required": true,
+          "summary": "中文 README：依赖与要求、目录结构与分层依赖方向、安装/运行方式、Usage(add/list/search/report/monthly/categories/delete/edit/budget/export/recurring 命令示例含 --month+--category 组合、v1.4.0 组合搜索过滤 search/list --note/--category-contains/--amount-min/--amount-max/--from/--to 叠加与边界非法退出 1、v1.4.0 月度报表 monthly 环比 MoM/同比 YoY/分类支出排行/新基线除零守卫、delete/edit 用法与单调 id 说明、预算管理 budget set/status 与超支非阻断提醒、数据导出 export csv|json 组合过滤与 CSV-2 位小数/JSON-整数分、定期交易 recurring add-template/list/remove/apply 幂等+applied 机制+跨年 rollover+金额同精度红线+apply 复用 add 路径、分类管理 categories list/add/rename/disable/enable/remove 内置只可停用/改名重写历史=数据变换/停用拦截新交易历史保留/RF-1 大小写不敏感)、金额精度说明(含编辑路径重跑、超支 STRICT `>`、B1 区间与 B2 环比/同比全程整数分)、数据与持久化(schema v4 向后兼容 v3/v2/v1、v1.5.0 多账本 ledger create/switch/list/delete 与 migrate 迁移)、Errors(退出码 0/1/2)、Tests(如何运行测试,325 passed)。",
+          "points": [
+            {
+              "id": "P12",
+              "order": 1,
+              "title": "使用指南与命令示例",
+              "requirements": [
+                "包含 Usage/Errors/Tests 章节，命令示例与 cli.py 的真实行为一致(含 --data-file、--month + --category 组合过滤、delete <id>、edit <id> --amount/--category/--date/--note、budget set/status、export csv|json)。",
+                "说明金额精度(整数分/Decimal/禁 float、编辑路径重新强制)、单调 next_id(删除不复用 id)、预算/超支(STRICT > 判定、非阻断告警)、导出(CSV 2 位小数 / JSON 整数分)、schema v2 向后兼容、数据文件位置、崩溃安全原子写、退出码约定。"
+              ],
+              "acceptance_refs": ["AC3"]
+            }
+          ]
+        },
+        {
+          "id": "F10",
+          "path": "expense_tracker/expense_tracker/budget.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "domain_model",
+          "required": true,
+          "summary": "纯预算领域层（v1.2.0）：BudgetConfig(月度/分类上限，正整数分，禁 float)、build_budget 集合式更新、check_overspend/spent_against_caps 超支判定(STRICT `>`：恰好等于上限不算超支)、to_dict/from_dict 往返(反序列化重校验正整数分)。收入不计入支出预算。只依赖 model，无任何 I/O。",
+          "points": [
+            {
+              "id": "P17",
+              "order": 1,
+              "title": "预算配置与超支判定红线（STRICT `>`）",
+              "requirements": [
+                "BudgetConfig 的月度/分类上限一律正整数分(经 model.parse_amount_to_cents，禁 float/非正)；分类键经 model.normalize_category 归一化(RF-1)。",
+                "check_overspend 的 is_over := spent_cents > cap_cents 用 STRICT `>`(恰好等于不算超支)，over_by_cents = max(0, spent-cap)；只统计 expense 类型(收入不消耗支出预算)。budget 只依赖 model，无 I/O。"
+              ],
+              "acceptance_refs": ["AC1"]
+            }
+          ]
+        },
+        {
+          "id": "F11",
+          "path": "expense_tracker/expense_tracker/export.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "aggregation",
+          "required": true,
+          "summary": "导出层（v1.2.0）：export_csv/export_json 把(过滤后的)交易序列化为文本(复用 stats.filter_transactions 过滤，不重复实现)；CSV amount 为 2 位小数字符串(model.cents_to_display)、JSON amount 为整数分(无损)；行序按 (date,id) 确定；write_export 与 storage 同款崩溃安全原子写落盘。v1.6.0：新增图表数据序列序列化——把 stats.monthly_series/category_series 的整数分序列写为 JSON（整数分无损）/CSV（2 位小数字符串），复用 write_export 崩溃安全原子写，行序确定（B2）。依赖 model+stats，不 import cli。",
+          "points": [
+            {
+              "id": "P18",
+              "order": 1,
+              "title": "CSV/JSON 导出与原子写落盘",
+              "requirements": [
+                "export_csv/export_json 复用 stats.filter_transactions 做 month/category/type 组合过滤(RF-1 大小写不敏感)，行序按 (date,id) 确定；CSV amount 为 2 位小数字符串(经 Decimal，禁 float)、JSON amount 为整数分(int，无损)。",
+                "write_export 用同目录临时文件 + fsync + os.replace 原子替换(与 storage 同款)，是本模块唯一 I/O；序列化核心为返回字符串的纯函数。export 依赖 model+stats，不 import cli。"
+              ],
+              "acceptance_refs": ["AC1"]
+            }
+          ]
+        },
+        {
+          "id": "F12",
+          "path": "expense_tracker/tests/test_budget.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "test",
+          "required": true,
+          "summary": "budget 层 unittest（v1.2.0）：超支边界矩阵(under<cap 未超 / exactly-at-cap==cap 未超证 STRICT `>` / over>cap 超支且 over_by 正确)、月度与分类上限独立、RF-1 归一化键、上限为整数分非 float、to_dict/from_dict 往返拒非正/float、收入不计入支出预算。纯测试无 I/O。",
+          "points": [
+            {
+              "id": "P19",
+              "order": 1,
+              "title": "超支边界与金额精度测试",
+              "requirements": [
+                "显式断言 spent==cap 时 is_over 为 False(STRICT `>`)、spent>cap 时为 True 且 over_by 正确、spent<cap 未超。",
+                "断言月度/分类上限独立、RF-1 分类键大小写/空白不敏感、上限为 int 分(拒 float/非正)、收入不消耗支出预算。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        },
+        {
+          "id": "F13",
+          "path": "expense_tracker/tests/test_export.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "test",
+          "required": true,
+          "summary": "export 层 unittest（v1.2.0）：过滤组合矩阵(month/category/type 各单一与两两/三重组合、空结果、无过滤)、CSV 表头与 (date,id) 确定行序、CSV amount 为 2 位小数字符串 / JSON amount 为整数分(断言类型)、RF-1 大小写不敏感、JSON 往返为等价记录、write_export 用 tempfile 隔离落盘不留临时文件。",
+          "points": [
+            {
+              "id": "P20",
+              "order": 1,
+              "title": "过滤组合与序列化精度测试",
+              "requirements": [
+                "覆盖 month/category/type 的单一与组合过滤(与关系)、空结果与无过滤全量。",
+                "断言 CSV amount 为 2 位小数字符串、JSON amount 为 int 整数分(isinstance)、行序确定、RF-1 大小写不敏感、write_export 原子落盘无临时文件残留。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        },
+        {
+          "id": "F14",
+          "path": "expense_tracker/expense_tracker/recurring.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "domain_model",
+          "summary": "纯定期交易领域层（v1.3.0）：RecurringTemplate 值对象（正整数分，禁 float）、按月 next_period(跨年翻转 2026-12->2027-01)、due_periods(anchor..current_month 减 applied 幂等集合，同月零重复)、materialize(当月 1 号入账)、RecurringState 序列化(next_template_id 第二单调计数器/templates/applied)。v1.6.0：新增账单提醒纯只读查询——upcoming(as-of 日期起将到期未结算模板期数)与 next_unapplied_period(复用 due_periods 减 applied 幂等集合)，零存储改动、无后台进程、无网络(B1)。只依赖 model，无任何 I/O。",
+          "required": true,
+          "points": [
+            {
+              "id": "P21",
+              "order": 1,
+              "title": "定期模板与幂等周期（跨年翻转 + applied 去重）",
+              "requirements": [
+                "RecurringTemplate 金额一律正整数分(经 model.parse_amount_to_cents，禁 float/非正/bool)；build_recurring_template 是唯一构造工厂(金额精度红线单一入口)。",
+                "next_period 按月推进含跨年翻转(2026-12->2027-01)；due_periods 返回 anchor..current_month 升序期数减去 applied 集合(B1 幂等：同期数已在 applied 则排除->同月重跑零重复)；materialize 固定当月 1 号规避 day-out-of-range。recurring 只依赖 model、无 I/O。"
+              ],
+              "acceptance_refs": ["AC1"]
+            }
+          ]
+        },
+        {
+          "id": "F15",
+          "path": "expense_tracker/expense_tracker/category.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "domain_model",
+          "summary": "纯分类注册表领域层（v1.3.0）：CategoryEntry/CategoryRegistry 在 model.DEFAULT_CATEGORIES 内置基线上叠加 custom/disabled；add_custom/remove_custom(内置不可删,B5/B7)、disable/enable(内置可停用,B5)、is_active/is_blocked_for_new_txn(B6 停用拦截新交易判定)、rename 返回(old_key,new_display)供存储层重写全部引用(B4，大小写-only 改名同桶)。只依赖 model，无任何 I/O。",
+          "required": true,
+          "points": [
+            {
+              "id": "P22",
+              "order": 1,
+              "title": "分类注册表与改名重写引用（内置停用/自定义增删）",
+              "requirements": [
+                "内置基线不可删除只可停用(remove_custom 对内置抛 ValidationError，disable/enable 合法，B5)；停用的分类经 is_blocked_for_new_txn 判定拦截新交易(B6)，未知自由文本分类不拦截(保留 B2)；add_custom 重复键(含内置)拒绝(B7)。",
+                "rename 返回(old_key,new_display)：不同键碰撞已有分类则拒绝(不静默合并)，大小写-only 改名(new_key==old_key)桶不变仅换展示；内置改名保留内置键。category 只依赖 model、无 I/O。"
+              ],
+              "acceptance_refs": ["AC1"]
+            }
+          ]
+        },
+        {
+          "id": "F16",
+          "path": "expense_tracker/tests/test_recurring.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "test",
+          "summary": "recurring 层 unittest（v1.3.0）：next_period 跨年翻转、due_periods 当期/早于 anchor/多月跨多年 span/applied 幂等排除、金额为整数分非 float、类型/anchor 校验、materialize 当月 1 号、RecurringState 往返与 next_template_id 下界。纯测试无 I/O。",
+          "required": true,
+          "points": [
+            {
+              "id": "P23",
+              "order": 1,
+              "title": "定期周期与幂等测试",
+              "requirements": [
+                "显式断言 next_period('2026-12')=='2027-01'(跨年)；due_periods 多年 span 有序、applied 中期数被排除、全部已应用->空、current<anchor->空。",
+                "断言 build_recurring_template('12.34')->1234 整数分(isinstance int，非 float)、非正/非数值/非法类型/非法 anchor 被拒、materialize 日期为当月 1 号。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        },
+        {
+          "id": "F17",
+          "path": "expense_tracker/tests/test_category.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "test",
+          "summary": "category 层 unittest（v1.3.0）：add_custom/remove_custom 往返、内置不可删除(B5)、disable/enable 与 is_active/is_blocked_for_new_txn(B6)、rename 键与碰撞与大小写-only 同桶(B4)、重复添加拒绝(B7)、序列化往返。纯测试无 I/O。",
+          "required": true,
+          "points": [
+            {
+              "id": "P24",
+              "order": 1,
+              "title": "分类注册表 CRUD 与改名测试",
+              "requirements": [
+                "断言内置 remove 抛错(只可 disable)、disable(内置)合法且 is_blocked_for_new_txn True、enable 恢复、未知自由文本不拦截、重复 add_custom(含内置键)拒绝。",
+                "断言 rename 返回正确 old_key/new_display、大小写-only 改名同桶换展示、不同键碰撞拒绝、内置改名保留内置键、序列化往返保留 custom/disabled。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        },
+        {
+          "id": "F18",
+          "path": "expense_tracker/expense_tracker/ledger.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "persistence",
+          "required": true,
+          "summary": "纯账本注册表层（v1.5.0，A1/A2 + B1..B10）：多账本（file-per-ledger）注册、解析与迁移。store 根目录下的注册表 ledgers.json 记 {schema_version, active_ledger, ledgers:[{name,filename,created_at}]}；默认账本 name='default' 沿用既有 expenses.json 文件名（向后兼容、无注册表时零副作用解析），其它账本用 ledger_<name>.json。LedgerRegistry.create/switch/list/delete（删除最后一个/活动账本无 --force 拒绝，--force 重指活动并删数据文件）+ 严格白名单账本名校验 ^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$（拒路径遍历/分隔符，安全红线）+ QG-1 大小写不敏感碰撞守卫（create 用 casefold() 比对 name 与推导 filename，拒绝 NTFS/APFS 静默覆盖=财务数据丢失，B9）。migrate 单文件->多账本布局：integrity_triple 完整性三元组（{transaction_count, sum_of_amount_cents 整数分求和绝不用 float, sha256}，缺/非法 amount_cents 经 try/except 映射 ValidationError 干净退出 1，B10）+ 时间戳备份 + 注册表先写后升 schema + before==after 三元组断言 + BaseException 回滚 + 幂等重跑守卫。依赖方向单向无环 cli->ledger->storage，复用 storage 模块级 atomic_write_text 与 STORE_SCHEMA_VERSION（storage 绝不反向依赖 ledger）；账本作用域绝不进入 model（Transaction 无 ledger_id，model.py 字节冻结）。v1.6.0：新增 archive_year(ledger,year) 按年归档——把某账本某年交易搬入不可变归档文件(storage.write_archive)并瘦身主账本，前后 integrity_triple 断言无损(主账本瘦身 + 归档合并 == 原始 + 既有归档)、时间戳备份 + BaseException 回滚 + 幂等重跑守卫；--force 重归档 WORM 无损(先备份既有归档、按 id 并集合并既有归档只增不丢，承 F1 修复)+当前年份守卫+dry-run；主账本 next_id/next_template_id 单调不回退保持(B3/A1)。",
+          "points": [
+            {
+              "id": "P28",
+              "order": 1,
+              "title": "多账本注册表与迁移（安全/精度/崩溃安全红线，B9/B10）",
+              "requirements": [
+                "账本名严格白名单校验拒路径遍历/分隔符/'..'（安全红线，绝不越出 store 根目录）；create 以 casefold() 大小写不敏感比对账本名与推导文件名，拒绝在 NTFS/APFS 上映射同一物理文件的碰撞（B9，静默覆盖=数据丢失守卫）；每账本独立数据文件与各自持久化单调 next_id（隔离而非共享 id 空间）。",
+                "integrity_triple 金额一律整数分(int)求和、绝不经由 float（金额精度红线），缺失/非法 amount_cents 经 try/except(KeyError,TypeError,ValueError) 映射 ValidationError（B10，CLI 层干净退出 1，非裸 KeyError）；migrate 带时间戳备份 + 注册表先写后升 schema 3->4 + before==after 完整性断言 + BaseException 回滚 + 幂等重跑；原子写复用 storage.atomic_write_text（崩溃安全红线）。ledger 仅从 .model 与 .storage 导入（RL-DEP 单向依赖无环，绝不进入 model）。"
+              ],
+              "acceptance_refs": ["AC1"]
+            },
+            {
+              "id": "P46",
+              "order": 2,
+              "title": "按年账本归档 archive_year（v1.6.0，B3/A1）",
+              "requirements": [
+                "archive_year(ledger,year) 把某账本某年份的交易搬入不可变归档文件（storage.write_archive）并把主账本瘦身为剩余年份：迁移前后计算 integrity_triple（交易数/整数分求和/sha256）并断言无损（主账本瘦身 + 归档合并 == 原始主账本 + 既有归档），时间戳备份 + BaseException 回滚 + 幂等重跑守卫；主账本 next_id/next_template_id 单调不回退保持。",
+                "--force 重归档 WORM 无损（承 F1 修复）：先备份既有归档、再按 id 并集合并既有归档（既有权威只增），无损校验把既有归档折入基线；当前年份归档守卫 + dry-run 预览。复用 storage 原子写与 integrity_triple，单向依赖无环，账本作用域绝不进入 model（model.py 字节冻结）。"
+              ],
+              "acceptance_refs": ["AC1"]
+            }
+          ]
+        },
+        {
+          "id": "F19",
+          "path": "expense_tracker/tests/test_ledger.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "test",
+          "required": true,
+          "summary": "ledger 层 unittest（v1.5.0）：账本名校验（合法/去空白/拒空/拒路径遍历与分隔符/文件名推导）、LedgerRegistry（无注册表向后兼容解析零副作用、create 不切换活动、重复拒绝、QG-1 大小写不敏感碰撞拒绝且注册表未污染、非法名拒绝、switch 改活动/未知拒绝、解析指向新账本文件、注册表带 schema_version 落盘、list 标记活动与计数/隐式默认合成、delete 最后一个/活动无 --force/非空无 --force 拒绝、空非活动删除成功、活动 --force 重指活动、--force 删数据文件、未知拒绝）与 CLI 活动账本作用域（add 写活动账本默认账本不动、每账本独立单调 next_id、ledger list 输出、活动账本无 --force 删除退出 1、重复 create 退出 1、裸 add 无注册表向后兼容）。纯测试/tempfile 隔离。29 个用例。",
+          "points": [
+            {
+              "id": "P29",
+              "order": 1,
+              "title": "多账本注册表 CRUD/碰撞守卫/CLI 作用域测试",
+              "requirements": [
+                "断言 QG-1 大小写不敏感碰撞：建 'Work' 后再建 'work' 抛 ValidationError 且注册表未被污染（不产生第二个账本）；账本名拒 ../evil、a/b、a\\b、'foo bar'、-lead、_lead、超长。",
+                "断言无注册表时解析零副作用向后兼容、每账本独立单调 next_id 隔离、switch/list/delete 全路径（活动/非空/最后一个删除守卫与 --force 语义）、CLI add 写入活动账本而默认账本不受影响。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        },
+        {
+          "id": "F20",
+          "path": "expense_tracker/tests/test_migration.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "test",
+          "required": true,
+          "summary": "migration 层 unittest（v1.5.0）：integrity_triple（整数分求和非 float、QY-1/B10 缺 amount_cents->ValidationError、非法 amount_cents->ValidationError、按 dict 键序无关稳定）与 migrate（创建注册表并升 schema 3->4、前后完整性三元组相等、时间戳备份、幂等重跑为 noop、全新目录建空默认注册表、不一致时回滚恢复数据并移除半成品注册表、B10 损坏交易缺 amount_cents 在备份/写注册表前干净失败抛 ValidationError 非裸 KeyError、迁移后数据可读）与 CLI（migrate 成功后再迁移幂等）。纯测试/tempfile 隔离。13 个用例。",
+          "points": [
+            {
+              "id": "P30",
+              "order": 1,
+              "title": "迁移完整性/回滚/幂等与损坏交易干净失败测试（B10）",
+              "requirements": [
+                "断言 integrity_triple 用整数分求和（isinstance int，非 float）、缺失/非法 amount_cents 映射 ValidationError；migrate before==after 三元组相等、时间戳备份、注册表先写后升 schema、BaseException 回滚恢复数据并移除半成品注册表、幂等重跑 noop、迁移后数据可读。",
+                "断言 QY-1/B10：喂入缺 amount_cents 的损坏交易时 migrate 在任何备份/写注册表之前抛 ValidationError（非裸 KeyError/traceback，CLI 干净退出 1）、不留半成品。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        },
+        {
+          "id": "F21",
+          "path": "expense_tracker/tests/test_archive.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "test",
+          "required": true,
+          "summary": "archive 层 unittest（v1.6.0，B3/A1/A2）：storage 归档读写 + WORM 写守卫（可查不可改、重复归档同年份先备份后按 id 并集合并、绝不覆盖丢失既有归档）、ledger.archive_year 完整性三元组无损/时间戳备份/BaseException 回滚/幂等重跑/当前年份守卫/dry-run、--force 重归档保留先前已归档 id（F1 WORM 回归 test_force_rearchive_after_readd_preserves_prior_archive）、STORE_SCHEMA_VERSION 4->5 向后兼容。纯测试/tempfile 隔离。",
+          "points": [
+            {
+              "id": "P47",
+              "order": 1,
+              "title": "按年归档无损/WORM/回滚/幂等测试（B3）",
+              "requirements": [
+                "断言 archive_year 前后 integrity_triple 相等（无损：主账本瘦身 + 归档合并 == 原始 + 既有归档）、时间戳备份、BaseException 回滚恢复、幂等重跑、当前年份守卫、dry-run 不落盘；--force 重归档合并既有归档且先前 id 不丢（F1 WORM 回归）。",
+                "断言归档文件不可改（WORM 写守卫）、整数分求和非 float、STORE_SCHEMA_VERSION 4->5 向后兼容缺 archive 键旧账本。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        },
+        {
+          "id": "F22",
+          "path": "expense_tracker/tests/test_reminders.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "test",
+          "required": true,
+          "summary": "reminders 层 unittest（v1.6.0，B1）：recurring 纯只读离线 as-of 提醒查询——upcoming（as-of 日期起将到期未结算的模板期数）与 next_unapplied_period（复用 due_periods 减 applied 幂等集合），已结算期数不再提醒（幂等）、跨年翻转正确、零存储写入、无网络。纯测试/无 I/O。",
+          "points": [
+            {
+              "id": "P48",
+              "order": 1,
+              "title": "账单提醒 as-of 只读查询测试（B1）",
+              "requirements": [
+                "断言 upcoming/next_unapplied_period 基于 as-of 日期与 applied 幂等集合返回将到期未结算期数、已结算期数不再提醒（幂等）、跨年翻转正确、无任何存储写入/网络访问（纯只读离线）。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        },
+        {
+          "id": "F23",
+          "path": "expense_tracker/tests/test_chart_series.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "test",
+          "required": true,
+          "summary": "chart-series 层 unittest（v1.6.0，B2）：stats.monthly_series/category_series 产出的整数分图表数据序列（按月升序收入/支出/净额、按分类降序金额）及其经 export 层 JSON/CSV 序列化（整数分无损、原子写、行序确定），全程整数分绝不 float。纯测试/tempfile 隔离。",
+          "points": [
+            {
+              "id": "P49",
+              "order": 1,
+              "title": "图表数据序列与序列化测试（B2）",
+              "requirements": [
+                "断言 monthly_series 按月份升序、category_series 按金额降序、数值全为整数分（isinstance int，非 float）、空输入零序列；经 export 序列化为 JSON（整数分）/CSV（2 位小数字符串）无损、行序确定、原子写落盘。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        }
+      ]
+    },
+    "risk_profile": {
+      "risk_level": "low",
+      "risk_tags": [],
+      "deployment_scope": "internal_draft",
+      "intended_audience": "需要离线本地记账的个人 / 家庭用户与开发者。",
+      "rationale": "离线、确定性、仅标准库的命令行工具：无网络、无 AI 生成的对外内容、无生物特征/肖像/未成年人/医疗/法律/金融顾问类高风险域，数据只存本地 JSON。个人财务数据留在本地磁盘、不外传、无自动决策，因此为 low 风险。"
+    },
+    "acceptance_criteria": [
+      {
+        "id": "AC1",
+        "description": "九个源模块 model/budget/recurring/category/storage/ledger/stats/export/cli 各自存在且非空，且携带关键结构元素：model.py 含 Decimal + amount_cents + ROUND_HALF_UP(金额精度红线)，budget.py 含 BudgetConfig + check_overspend + spent_cents > cap_cents(STRICT `>` 超支判定，只依赖 model)，recurring.py 含 RecurringTemplate + next_period + due_periods + build_recurring_template(正整数分，只依赖 model)，category.py 含 CategoryRegistry + rename + is_blocked_for_new_txn + remove_custom(内置不可删，只依赖 model)，storage.py 含 os.replace + fsync + tempfile(崩溃安全原子写) 且含 def delete + def edit + _load_next_id + def load_budget + def save_budget + def add_template + def mark_applied + def rename_category + def load_recurring + def load_categories + atomic_write_text(模块级原子写单一实现，ledger 复用) + STORE_SCHEMA_VERSION==4(v1.1.0 单调 id + 删改 / v1.2.0 预算持久化 / v1.3.0 定期+分类持久化 / v1.5.0 多账本 schema 升 4)，ledger.py 含 LedgerRegistry + create/switch/list/delete + migrate + integrity_triple(整数分求和)(多账本注册表，单向依赖 storage 不成环，账本作用域不进入 model)，stats.py 含 by_month/by_category/net/report 聚合函数 + v1.4.0 的 filter_transactions 扩展 note_contains/category_contains/amount_cents_min/amount_cents_max/date_from/date_to 组合搜索参数(B1) + def monthly_report/def prev_month/def same_month_last_year(环比/同比,整数分,除零守卫,B2)，export.py 含 export_csv/export_json/write_export(复用 stats.filter_transactions、原子写)，cli.py 含 argparse + add_subparsers + def main(退出码 0/1/2) 且 _DISPATCH 含 delete/edit/budget/export/recurring + v1.4.0 的 search/monthly 子命令。recurring.py 与 category.py 仅从 .model 导入(RL-DEP 单向依赖无环)；stats.py v1.4.0 新增逻辑仍只依赖 model。v1.6.0 追加(全追加向后兼容)：storage 含 archive_path/write_archive/read_archive + WORM 写守卫 + STORE_SCHEMA_VERSION==5，ledger 含 archive_year(integrity_triple 整数分无损 + 时间戳备份/BaseException 回滚 + F1 --force 重归档 WORM 无损合并)，recurring 含 upcoming/next_unapplied_period 纯只读 as-of 提醒，stats 含 monthly_series/category_series 图表数据序列(整数分)，export 含图表序列 JSON/CSV 序列化，cli _DISPATCH 含 reminders/chart/archive 子命令；model.py 仍字节冻结 1ba87dcc。",
+        "severity": "fail",
+        "verification": { "method": "static", "check_id": "structure.sections_nonempty" }
+      },
+      {
+        "id": "AC2",
+        "description": "十个测试模块 test_model/test_budget/test_recurring/test_category/test_storage/test_stats/test_export/test_cli/test_ledger/test_migration 各自存在且定义了非平凡数量的 test_ 方法，覆盖各源模块（含 v1.1.0 的 test_storage next_id 单调/delete-no-reuse/edit 回归与 test_cli delete/edit 三退出路径，及 v1.2.0 的 test_budget 超支边界 STRICT `>` / test_export 过滤组合 / test_storage schema 与预算持久化 / test_cli budget-status-export，及 v1.3.0 的 test_recurring 跨年翻转+due_periods 幂等+多年 span+整数分 / test_category 内置不可删+停用拦截+改名键与碰撞+大小写-only / test_storage schema 向后兼容+add_template 独立单调+rename 重写历史与模板(G4)+mark_applied 幂等 / test_cli recurring add/list/remove/apply 幂等+categories CRUD+B6 停用拦截新交易+G2 apply 不受拦截，及 v1.4.0 的 test_stats B1 组合搜索过滤[关键词/金额区间/日期区间叠加、精确 vs 子串、含端点]+B2 月度报表[环比 MoM 跨年回卷/同比 YoY/prev==0 除零守卫/分类支出排行/空月] 与 test_cli search-list 组合搜索标志[含金额/日期区间非法退出 1 不静默空集]+monthly 月度报表，及 v1.5.0 的 test_ledger 多账本注册表[create/switch/list/delete + 路径遍历守卫 + 大小写不敏感碰撞守卫 QG-1/B9 + 每账本独立单调 next_id + CLI 活动账本作用域 + 无注册表向后兼容] 与 test_migration 单文件->多账本迁移[integrity_triple 整数分求和/前后三元组相等/时间戳备份+BaseException 回滚/幂等重跑/迁移后可读/QY-1/B10 损坏交易缺 amount_cents->ValidationError 干净退出]）；整套 pytest 真实运行通过（325 passed，逐模块 test_model 24 / test_budget 23 / test_recurring 33 / test_category 26 / test_storage 43 / test_stats 34 / test_export 20 / test_cli 80 / test_ledger 29 / test_migration 13）。v1.6.0 追加 test_archive / test_reminders / test_chart_series 三个测试模块（覆盖按年归档 WORM 无损/回滚/幂等/F1 重归档保留先前 id、账单提醒 as-of 只读幂等、图表数据序列与 JSON/CSV 序列化），python -X utf8 -m unittest discover 实测 371 tests OK（0 fail）。",
+        "severity": "fail",
+        "verification": { "method": "static", "check_id": "structure.sections_nonempty" }
+      },
+      {
+        "id": "AC3",
+        "description": "README.md 包含所需文档章节(Usage/Errors/Tests)，均存在且非空。",
+        "severity": "fail",
+        "verification": { "method": "static", "check_id": "structure.sections_nonempty" }
+      },
+      {
+        "id": "AC4",
+        "description": "disclosure_policy 对象存在且其必填布尔字段 ai_generated_disclosure_required 已设置。",
+        "severity": "warn",
+        "verification": { "method": "static", "check_id": "disclosure.policy_declared" }
+      }
+    ],
+    "governance": {
+      "status": "draft",
+      "risk_level": "low",
+      "review_required": false,
+      "approval_required": false,
+      "created_by": "soulbot_ainp_creator_evolution_aiap"
+    },
+    "disclosure_policy": {
+      "ai_generated_disclosure_required": true,
+      "human_visible_label_required": false,
+      "machine_readable_metadata_required": true
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "schema": "ainp.v1.0.0.generationfeedback",
+  "generationfeedback": {
+    "generation_id": "home_symptom_guide",
+    "source": "agent",
+    "verdict": "accept",
+    "issues": [],
+    "suggested_changes": [
+      {
+        "field": "governance.approval_gate",
+        "change": "This is a HIGH-risk (medical_advice) package. The recorded human approval (EvolveStep 'all') ratified the CREATE scope and the non-diagnostic framing, but it is NOT a clinical sign-off on the medical content. Before any deployment beyond internal_draft, a qualified clinical reviewer should review the observation points, red-flag lists and seek-care thresholds. Recorded as a non-blocking gate note; deployment_scope stays internal_draft."
+      },
+      {
+        "field": "content_architecture.files",
+        "change": "The guide covers the four requested symptoms (fever/diarrhea/rash/headache). Future evolutions could add more common symptoms (e.g. cough, abdominal pain, dizziness) or a child-specific dosage-free observation appendix, each keeping the same three-part structure and the two product red-lines. Out of scope for v1.0.0; recorded as a non-blocking backlog note."
+      },
+      {
+        "field": "disclosure.human_visible_label_present",
+        "change": "The human-visible AI-generated label is satisfied by the prominent top-of-file notice in every content file ('本指南由 AI 生成' / '本文由 AI 生成'). If the guide is later published through a renderer that strips markdown blockquotes, the human-visible label should be re-verified in the rendered output. Non-blocking."
+      }
+    ]
+  }
+}

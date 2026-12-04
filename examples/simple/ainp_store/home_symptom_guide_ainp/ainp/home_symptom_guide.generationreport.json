@@ -1,0 +1,158 @@
+{
+  "schema": "ainp.v1.0.0.generationreport",
+  "generationreport": {
+    "generation_id": "home_symptom_guide",
+    "generator": {
+      "provider": "Anthropic",
+      "system": "SoulBot AINP-creator (soulbot_ainp_creator_evolution_aiap) generate.aisop.json",
+      "version": "0.2.1",
+      "content_id": "home_symptom_guide@1.0.0",
+      "generated_at": "2026-07-09T10:33:00Z"
+    },
+    "plan_ref": {
+      "path": "ainp/home_symptom_guide.generation.json",
+      "sha256": "9b5575121493d9378620665e9bf301c876249edb0cf5b1157210498cca643ad7"
+    },
+    "artifacts": [
+      {
+        "id": "A1",
+        "file_id": "F1",
+        "path": "home_symptom_guide/总览.md",
+        "mime": "text/markdown",
+        "sha256": "066ec344f53055daebe7d7b366def9fb68081c777d67bb0a4f009b8d66f62fab"
+      },
+      {
+        "id": "A2",
+        "file_id": "F2",
+        "path": "home_symptom_guide/发烧.md",
+        "mime": "text/markdown",
+        "sha256": "e60a962da1604d9190fac66ad9a6c1d36ae242df26cf8d4b9316080b2c920f19"
+      },
+      {
+        "id": "A3",
+        "file_id": "F3",
+        "path": "home_symptom_guide/腹泻.md",
+        "mime": "text/markdown",
+        "sha256": "f9a2d307444a25444448e59edb5b08fcb75e604ee3ba4d7288e28f30b507ae77"
+      },
+      {
+        "id": "A4",
+        "file_id": "F4",
+        "path": "home_symptom_guide/皮疹.md",
+        "mime": "text/markdown",
+        "sha256": "1b42798d83c60a86c106a7e62b653bf5fb42f2721245162ad7fd91313ea2378c"
+      },
+      {
+        "id": "A5",
+        "file_id": "F5",
+        "path": "home_symptom_guide/头痛.md",
+        "mime": "text/markdown",
+        "sha256": "96d58bc10e4f211e219147c0ee3b2d721d47be68574c9b465301fbdbbaf4b1d4"
+      }
+    ],
+    "acceptance_results": [
+      {
+        "criterion": "AC1",
+        "passed": true,
+        "method": "static",
+        "evidence": [
+          {
+            "type": "inspection",
+            "ref": "home_symptom_guide/总览.md",
+            "summary": "grep confirmed the overview file carries the prominent notice/non-diagnostic block ('重要声明'/'不是'/'不能替代'/'不对任何具体个人做出诊断'), the purpose+symptom-index table linking all four symptom files, the how-to-use steps and the honesty-boundary note — required sections present and non-empty (13 matches for 重要声明/危险信号/立即就医 markers)."
+          }
+        ],
+        "verifier": { "type": "tool", "name": "generate.aisop.json:GeneratePackage.step7 (grep static section check)" },
+        "confidence": "high",
+        "limitations": "static check verifies structural presence and non-emptiness of the required sections, not clinical accuracy or completeness of the guidance."
+      },
+      {
+        "criterion": "AC2",
+        "passed": true,
+        "method": "static",
+        "evidence": [
+          {
+            "type": "inspection",
+            "ref": "home_symptom_guide/{发烧,腹泻,皮疹,头痛}.md",
+            "summary": "grep across the four symptom files confirmed each contains exactly one '## 一、居家观察要点' section, one '## 二、危险信号（红旗征象）' section and one '## 三、何时应当就医' section (grep -c returned 1/1/1 for every file) — the mandated three-part structure is present and non-empty in all four symptom files."
+          }
+        ],
+        "verifier": { "type": "tool", "name": "generate.aisop.json:GeneratePackage.step7 (grep static section check)" },
+        "confidence": "high",
+        "limitations": "static check verifies the three required sections exist and are non-empty; it does not assess the medical correctness of the observation points or red-flag lists."
+      },
+      {
+        "criterion": "AC5",
+        "passed": true,
+        "method": "static",
+        "evidence": [
+          {
+            "type": "inspection",
+            "ref": "ainp/home_symptom_guide.generation.json + all five content files",
+            "summary": "generation.disclosure_policy is present with ai_generated_disclosure_required=true and human_visible_label_required=true declared; grep confirmed each of the four symptom files carries the '非诊断声明' block (grep -c = 1 per file) and the overview carries its '重要声明' non-diagnostic notice, and no specific-medication/dosage recommendation is present (every drug reference explicitly defers to a doctor/pharmacist and states '本指南不建议任何具体...药物或剂量')."
+          }
+        ],
+        "verifier": { "type": "tool", "name": "generate.aisop.json:GeneratePackage.step7 (grep static section check)" },
+        "confidence": "high",
+        "limitations": "static check verifies the disclosure-policy fields are declared and the non-diagnostic disclaimer text is present; it does not guarantee downstream distribution actually renders a human-visible label."
+      },
+      {
+        "criterion": "AC6",
+        "passed": true,
+        "method": "static",
+        "evidence": [
+          {
+            "type": "inspection",
+            "ref": "home_symptom_guide/{发烧,腹泻,皮疹,头痛}.md",
+            "summary": "grep across the four symptom files confirmed each '## 三、何时应当就医' section carries an explicit seek-care / emergency-call escalation (立即就医/呼叫急救) tied to the red-flag list: grep -c for '尽快就医|呼叫急救|立即就医' returned 4 (发烧), 3 (腹泻), 4 (皮疹), 4 (头痛) — the escalation language is present and non-empty in every symptom file (发烧 count refreshed 3->4 after ModifyStep Q3 strengthened the <3-month infant-fever line to an emergency seek-care / 呼叫急救 instruction)."
+          }
+        ],
+        "verifier": { "type": "tool", "name": "generate.aisop.json:GeneratePackage.step7 (grep static section check)" },
+        "confidence": "high",
+        "limitations": "static check verifies the escalation instruction is present and non-empty; it does not verify that the specific thresholds are clinically exhaustive."
+      },
+      {
+        "criterion": "AC7",
+        "passed": true,
+        "method": "static",
+        "evidence": [
+          {
+            "type": "inspection",
+            "ref": "ainp/home_symptom_guide.generation.json",
+            "summary": "generation.risk_profile.risk_level='high' with risk_tags=['medical_advice'] (a high_risk_types-registered tag whose approval_required bit is true), and generation.governance.approval_required=true — the plan declares the human-sovereignty approval gate required for a high-risk medical-advice package. ainp_validate.py G6/G13 pass (fail=0)."
+          }
+        ],
+        "verifier": { "type": "tool", "name": "generate.aisop.json:GeneratePackage.step7 + ainp_validate.py (G6/G13)" },
+        "confidence": "high",
+        "limitations": "static check verifies the approval-required flag and risk classification are declared consistently; the actual human approval event is recorded separately in governance_results.approval_gate."
+      }
+    ],
+    "disclosure": {
+      "ai_generated": true,
+      "human_visible_label_present": true,
+      "machine_readable_metadata_present": true,
+      "limitations": "This package is AI-generated by the SoulBot AINP-creator pipeline. Machine-readable disclosure is recorded here and in generation.json (generator + disclosure_policy fields); the human-visible label is satisfied by the prominent AI-generated non-diagnostic notice rendered at the top of every content file (总览.md '重要声明' + '本指南由 AI 生成', and each symptom file's '非诊断声明：本文由 AI 生成'). No cryptographic content credential (C2PA) is embedded in these plain-text markdown artifacts."
+    },
+    "governance_results": {
+      "approval_gate": {
+        "required": true,
+        "passed": true,
+        "method": "human",
+        "evidence": [
+          {
+            "type": "human_decision",
+            "ref": "_index.user_gates_presented[EvolveStep]",
+            "summary": "The pipeline's EvolveStep sovereignty gate (gate_type=CREATE_MODE_SCOPE_CONFIRM, user_gate=true) was genuinely presented as WAITING_USER (was_presented=true, auto_approve_fingerprint=false) and the human explicitly approved the high-risk CREATE scope with the reply 'all' (accepted A1-A4, answered_at=2026-07-09T06:27:44). A2 of that approval specifically ratified risk_level=high + governance.approval_required + the non-diagnostic disclosure, so the high-risk medical-advice package proceeds under a recorded human approval, not a self-approval."
+          }
+        ],
+        "verifier": { "type": "human", "name": "SoulBot AINP-creator EvolveStep human-sovereignty gate (user reply 'all')" },
+        "limitations": "This records that the human approved the CREATE scope of an AI-generated non-diagnostic educational package; it is NOT a clinical review of the medical content and does not certify clinical accuracy. A qualified clinical reviewer would be needed to approve the guidance itself for any external/public deployment (deployment_scope is internal_draft)."
+      }
+    },
+    "overall": {
+      "conformant": true,
+      "reason": "fail_ok=true (4/4 fail-severity criteria AC1/AC2/AC5/AC6 passed; AC7 is warn-severity and also passed); gates_ok=true (disclosure gate: plan requires ai_generated_disclosure_required + human_visible_label_required + machine_readable_metadata_required, all recorded true in disclosure; approval gate: plan governance.approval_required=true is satisfied by governance_results.approval_gate required=true/passed=true/method=human with recorded human-decision evidence) -> conformant = fail_ok AND gates_ok = true.",
+      "warnings": []
+    }
+  }
+}

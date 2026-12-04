@@ -1,0 +1,36 @@
+{
+  "schema": "ainp.v1.0.0.generationfeedback",
+  "generationfeedback": {
+    "generation_id": "expense_tracker",
+    "source": "agent",
+    "verdict": "accept",
+    "issues": [
+      {
+        "id": "FB-USER-001",
+        "description": "(用户反馈 2026-07-17)search 子命令的结果目前逐条列出,希望在结果末尾追加一行合计(收入合计/支出合计/净额,整数分口径与既有 list/monthly 一致),便于筛选后直接看总额。"
+      }
+    ],
+    "suggested_changes": [
+      {
+        "field": "content_architecture.files",
+        "change": "v1.1.0(MINOR，纯追加)落地了 v1.0.0 反馈预留的 delete/edit backlog。storage.py 新增 delete(id)/edit(id, ...) 与持久化单调 next_id 计数器：add 消费 next_id 并前进，delete 不回退 next_id(删除当前最大 id 后再新增不复用已发放过的 id)，load/_load_next_id 向后兼容旧账本(缺失/落后 next_id 时回退 max(id)+1)。cli.py 新增 delete/edit 子命令；edit 在 CLI 层经 model 校验器(parse_amount_to_cents/validate_date/validate_category)解析，storage.edit 又经 dataclasses.replace 触发 Transaction.__post_init__ 重跑领域校验——金额精度红线(A2)在编辑路径被双重重新强制，无法绕过。测试从 57 增至 82(纯追加)：test_storage +12(next_id 单调/delete-no-reuse 回归/edit 校验重跑/旧账本兼容)、test_cli +13(delete/edit 三退出路径 0/1/2)，现存 v1.0.0 用例字节不变。README 同步 delete/edit 用法、单调 id 说明与退出码。整套 82 个 unittest 真实运行通过(Ran 82 tests, OK)。overall.conformant=true，无阻塞未决项，故 verdict=accept。"
+      },
+      {
+        "field": "content_architecture.files",
+        "change": "未来演进(非本轮范围、非阻塞 backlog): (1) 可加预算/超支提醒或按周聚合; (2) 可加 CSV/JSON 导出; (3) edit 目前无法把备注清空为区别于'不改'的显式空串以外的语义(传空串即清空，已支持)——如需更细的 unset 语义可后续演进。均记录为待办，不在本次 v1.1.0 范围内。"
+      },
+      {
+        "field": "content_architecture.files",
+        "change": "v1.4.0(MINOR，纯追加、向后兼容)新增两项 stats + cli 能力，model.py 字节未改(纯域层不动，sha256 1ba87dcc)、既有测试字节不变(仅追加)。(B1)组合搜索过滤: stats.filter_transactions 扩展 6 个 keyword-only 且默认 None 的新参数——note_contains(备注子串)、category_contains(分类子串,区别于既有精确 category)、amount_cents_min/amount_cents_max(整数分区间,含端点)、date_from/date_to(ISO 日期区间,含端点),全部与既有 month/category/type AND 叠加;cli 给 list 挂同名标志(--note/--category-contains/--amount-min/--amount-max/--from/--to)并新增语义等价的 search 子命令,金额边界经 parse_amount_to_cents、日期边界经 validate_date 强制(金额精度红线在检索路径重跑),区间下界>上界应用级拒绝退出 1(不静默返回空集)。(B2)月度报表: 新增 stats.monthly_report(txns,month) 复用 by_month+by_category(TYPE_EXPENSE),计算环比 MoM(上月,含跨年回卷 2026-01<->2025-12)与同比 YoY(去年同月),每项给差额(整数分)+变化率(Decimal 量化 2 位小数百分比,基期 0 时为 None=新基线,除零守卫),含分类支出排行;cli 新增 monthly 子命令。两条红线逐字保留:金额精度(区间比较与环比/同比差额、分类排行全程整数分,百分比经 Decimal 非 float)与单向依赖(新逻辑落纯 stats 叶层仅依赖 model、无 I/O,依赖图仍无环单向)。测试 245->280(纯追加: test_stats +17 [B1 8 + B2 9]、test_cli +18 [search/list 11 + monthly 7]),现存用例字节不变。整套 pytest 真实运行通过(280 passed)。overall.conformant=true,无阻塞未决项,故 verdict 维持 accept。"
+      },
+      {
+        "field": "content_architecture.files",
+        "change": "v1.5.0(MINOR，纯追加、向后兼容)落地「多账本(ledger)」与「迁移(migrate)」两大能力。新增 ledger.py(F18，LedgerRegistry: file-per-ledger 注册表 ledgers.json + create/switch/list/delete + migrate + integrity_triple 完整性三元组整数分求和;账本名严格白名单拒路径遍历、B9 casefold() 大小写不敏感碰撞守卫防 NTFS/APFS 静默覆盖、B10 缺/非法 amount_cents 映射 ValidationError 干净退出 1)、test_ledger.py(F19，29 用例)、test_migration.py(F20，13 用例);storage schema 3->4、原子写抽为模块级 atomic_write_text 单一实现供 ledger 复用(单向依赖 cli->ledger->storage 不成环);cli 新增 ledger/migrate 子命令、既有子命令作用于活动账本。两条红线逐字保留:金额精度(完整性三元组求和全程整数分禁 float)与单向依赖无环(ledger 仅 import .model/.storage、绝不进入 model,Transaction 无 ledger_id,model.py 字节冻结 1ba87dcc)。测试 280->325(纯追加,现存字节不变,storage schema 哨兵 3->4)。ReviewFinalize 定稿修复:ValidateStep 检出的 R10x3 真实缺口(F18/F19/F20 在 generation.json 已声明但 generationreport.artifacts[] 缺失三行)已补齐三条 artifact 记录(id A18/A19/A20，sha256 为定稿源码真实重算值),再经权威 ainp_rehash 重算全部 per-file manifest 哈希(修 R3x4 storage/cli/test_storage/README 陈旧哈希 + R8 plan_ref),ainp_project_check 释放模式实测 exit 0 / fail=0 / warn=0,325 个 pytest 真实运行通过。overall.conformant=true,无阻塞未决项,故 verdict 维持 accept。product_scope: 无 governance_hash / quality_baseline(AIAP-engine 概念,AINP 产品包 N/A)。"
+      },
+      {
+        "field": "disposition:FB-USER-001",
+        "change": "digested from FB-USER-001, landed expense_tracker v1.7.0; status: implemented (search 结果末尾追加 收入合计/支出合计/收支净额 合计行，整数分口径经 cents_to_display，仅 _cmd_search 不改共享 _print_transactions 以保 list 字节不变；B1 单源漂移守卫测试同步落地)"
+      }
+    ]
+  }
+}

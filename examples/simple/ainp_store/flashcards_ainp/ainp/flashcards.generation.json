@@ -1,0 +1,390 @@
+{
+  "schema": "ainp.v1.0.0.generation",
+  "generation": {
+    "id": "flashcards",
+    "version": "1.1.0",
+    "title": "flashcards - offline multi-module SM-2 spaced-repetition flashcard CLI",
+    "summary": "基于间隔重复(spaced repetition)的离线命令行记忆卡片工具(Python 3，仅标准库)。支持创建卡组与卡片(正面问题/背面答案)、按 SM-2 类算法安排复习(记忆质量 0-5 评分自动调整下次复习间隔)、复习到期卡片、按 id 删除卡片、查看学习统计(今日到期数/连续学习天数/掌握度分布)，数据保存在本地 JSON 文件(存盘 schema_version 2，含 append-only 复习日志 review_log)。五模块分层架构(card_model/scheduler/storage/statistics/cli 各自独立)，崩溃安全原子写(无 .bak 侧文件/无 .bak 回退)，每卡组持久化单调 next_card_id(删除不复用 id)，连续学习天数以追加式 review_log 无损推导，覆盖各模块的 unittest 测试(尤其调度算法边界与 review_log/streak 回归)与中文 README，完全离线不联网。",
+    "status": "draft",
+    "source": "agent",
+    "artifact_type": "code",
+    "brief": {
+      "goal": "生成一个低风险、纯文本的 AINP 项目包：一个基于 SM-2 类间隔重复算法的 Python 3 命令行记忆卡片工具，支持创建卡组与卡片、按记忆质量 0-5 评分调整下次复习间隔、复习到期卡片、查看学习统计(今日到期数/连续学习天数/掌握度分布)、本地 JSON 文件持久化；代码按卡片模型/调度算法/存储/统计/CLI 五个独立模块分层组织，提供覆盖各模块的自动化测试(尤其调度算法的边界情形)和中文 README，完全离线不联网。",
+      "tone": "清晰、技术性、参考质量的中文文档 + 惯用 Python 代码",
+      "requirements": [
+        "五模块分层架构，依赖方向由外向内 cli -> statistics/scheduler/storage -> card_model；card_model 为无 I/O 的纯领域层。",
+        "复习质量评分 q 是 0..5 的整数(SM-2 评分域)，越界为应用级拒绝(退出码 1)。",
+        "SM-2 调度算法(scheduler)：ease factor EF' = EF + (0.1 - (5-q)*(0.08 + (5-q)*0.02)) 并夹到下限 1.3(EASE_FLOOR)；q<3 重置 repetitions=0、间隔=1 天但保留 EF；q>=3 时 n+1，n=1->间隔 1 天、n=2->间隔 6 天、n>2->ceil(prev_interval*EF')；新卡初始 EF=2.5。这些边界(EF 下限、q<3 保留 EF、失败间隔=1 非 0、n=1/2 固定 1/6、n>2 向上取整、q=2/q=3 通过线)是测试承重点。",
+        "本地单一 JSON 文件持久化(顶层 decks 字典，每卡组含 name/next_card_id/created/cards 列表，每张卡携带 SM-2 状态)，仅标准库、零第三方。",
+        "崩溃安全原子写：同目录临时文件 + flush + os.fsync + os.replace，尽力目录 fsync(不支持平台安全跳过)。",
+        "每个卡组各自持久化单调递增的 next_card_id：add 消费并前进、delete 不回退(删除当前最大 id 后再新增不复用该 id)；load 向后兼容旧账本(缺失/落后 next_card_id 时回退 max(id)+1)。",
+        "argparse 子命令 new-deck/decks/add/delete/review/grade/stats，main(argv) 退出码 0=成功/1=应用级拒绝(ValidationError)/2=argparse 用法错误；含 __main__.py 支持 python -m flashcards。",
+        "学习统计(statistics)：今日到期数(due<=today)、连续学习天数(从今天往回连续有复习记录的天数，今天未学宽限不打断)、掌握度分布(new/learning/young/mature 按间隔分档)。",
+        "每个源模块对应一个 unittest 测试模块，storage 测试用 tempfile 隔离真实磁盘，cli 测试进程内驱动 main(argv) 覆盖退出码 0/1/2；调度算法边界情形被显式覆盖。",
+        "中文 README 说明依赖/分层结构/安装运行/命令示例(含 SM-2 评分含义、review/grade/delete/stats 用法)/SM-2 算法说明/退出码/数据与持久化/如何运行测试。",
+        "完全离线：仅依赖 Python 标准库，无任何网络访问。"
+      ]
+    },
+    "content_architecture": {
+      "root": "flashcards",
+      "files": [
+        {
+          "id": "F1",
+          "path": "flashcards/flashcards/card_model.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "domain_model",
+          "required": true,
+          "summary": "纯领域模型层：Card(正面/背面 + SM-2 状态 ease/interval_days/repetitions/due)与 Deck(卡片集合 + 持久化单调 next_card_id)不可变值对象、质量 0..5 校验(validate_quality)、ISO 日期校验(validate_date，拒 2026-02-30)、ease 下限 1.3(EASE_FLOOR)、build_card 工厂、序列化往返、Deck.from_dict 的 next_card_id 向后兼容。无任何 I/O。",
+          "points": [
+            {
+              "id": "P1",
+              "order": 1,
+              "title": "取值域校验（质量/日期/ease 下限）",
+              "requirements": [
+                "validate_quality 把输入解析为 0..5 整数(显式拒绝 bool 与越界)，validate_date 校验并规范化 ISO 8601 日期(拒非法日历日)。",
+                "EASE_FLOOR=1.3、INITIAL_EASE=2.5、MIN/MAX_QUALITY=0/5 作为领域常量，Card.__post_init__ 强制 ease>=EASE_FLOOR、interval_days>=0、repetitions>=0。"
+              ],
+              "acceptance_refs": ["AC1"]
+            },
+            {
+              "id": "P2",
+              "order": 2,
+              "title": "Card / Deck 值对象与序列化",
+              "requirements": [
+                "定义不可变 Card{id,front,back,ease,interval_days,repetitions,due,created,last_reviewed}，提供 is_new/is_due_on 与 to_dict/from_dict。",
+                "定义不可变 Deck{name,cards,next_card_id,created}，next_card_id 必须严格大于最大卡片 id(单调不复用)，card_by_id/with_cards/序列化 + from_dict 向后兼容 next_card_id 缺失/落后回退 max(id)+1。"
+              ],
+              "acceptance_refs": ["AC1"]
+            }
+          ]
+        },
+        {
+          "id": "F2",
+          "path": "flashcards/flashcards/scheduler.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "algorithm",
+          "required": true,
+          "summary": "调度算法层——SM-2 类间隔重复核心。next_ease(SM-2 EF 公式 + 下限 1.3)、next_interval(q<3->1 天；n=1->1、n=2->6、n>2->ceil(prev*EF'))、review_card(应用一次复习，q<3 重置 n=0/间隔 1 但保留 EF)、due_cards(筛到期并按 due,id 排序)。只依赖 card_model。",
+          "points": [
+            {
+              "id": "P3",
+              "order": 1,
+              "title": "SM-2 ease factor 与间隔公式",
+              "requirements": [
+                "next_ease: EF' = EF + (0.1 - (5-q)*(0.08 + (5-q)*0.02))，然后 max(EF',1.3)；q=5 +0.1、q=4 不变、q=3 -0.14，下限 1.3 防 ease-hell。",
+                "next_interval: q<3 恒为 LAPSE_INTERVAL=1 天(非 0)；q>=3 时 n=1->FIRST_INTERVAL=1、n=2->SECOND_INTERVAL=6、n>2->ceil(prev_interval*ease_after) 向上取整。"
+              ],
+              "acceptance_refs": ["AC1"]
+            },
+            {
+              "id": "P4",
+              "order": 2,
+              "title": "review_card 状态演进与到期筛选",
+              "requirements": [
+                "review_card: q<3 重置 repetitions=0、间隔=1 但保留(不重置回 2.5)更新后的 EF；q>=3 时 repetitions+1；due=today+interval，last_reviewed=today，返回不可变新 Card(原对象不变)。",
+                "due_cards: 从卡片集合筛出 due<=today 的卡，按 (due,id) 升序稳定排序。"
+              ],
+              "acceptance_refs": ["AC1"]
+            }
+          ]
+        },
+        {
+          "id": "F3",
+          "path": "flashcards/flashcards/storage.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "persistence",
+          "required": true,
+          "summary": "存储层：本地单一 JSON 持久化(schema_version 2) + 崩溃安全原子写(_atomic_write_json: 同目录临时文件 + flush + os.fsync + os.replace + 目录 fsync 尽力；无 .bak 侧文件/无 .bak 回退，原子写本身即防丢)。Storage.load_all/create_deck/add_card/delete_card/update_card + append-only review_log(append_review 追加 {deck,card_id,date}、review_log() 读回)，每卡组持久化单调 next_card_id(删除不回退)，损坏文件显式报错，v1 旧账本无 review_log 时回退空日志向后兼容。只依赖 card_model。",
+          "points": [
+            {
+              "id": "P5",
+              "order": 1,
+              "title": "崩溃安全原子写与 JSON 账本读写",
+              "requirements": [
+                "_atomic_write_json 在目标同目录写临时文件、flush+os.fsync 后 os.replace 原子替换，写失败清理临时文件不破坏旧账本，尽力对目录 fsync(不支持平台安全跳过)；持久性唯一保障即此原子写——无 .bak 侧文件、无 .bak 恢复能力(诚实边界)。",
+                "load_all 处理文件不存在(空账本)、损坏 JSON / 结构非法(显式 ValidationError)；顶层结构 {schema_version:2, decks:{name:deck_dict}, review_log:[{deck,card_id,date}]}，卡片 SM-2 状态随卡序列化；v1 旧账本缺 review_log 键时读入回退空日志(向后兼容零数据丢失)。"
+              ],
+              "acceptance_refs": ["AC1"]
+            },
+            {
+              "id": "P6",
+              "order": 2,
+              "title": "卡组/卡片 CRUD 与单调 next_card_id",
+              "requirements": [
+                "create_deck(重名拒绝)/add_card(消费卡组 next_card_id 作为新卡 id 并前进)/delete_card(按 id 删除、不回退 next_card_id)/update_card(复习后按 id 回写)/append_review(复习写点追加一条 review_log 学习日期，单次原子写)。",
+                "删除不复用 id：删掉当前最大 id 后 add 得到全新 id(与 Deck 单调不变式配对，附回归测试)；旧账本缺失/落后 next_card_id 时回退 max(id)+1。写卡组操作保留既有 review_log(不清空)，append_review 校验 ISO 日期后崩溃安全落盘。"
+              ],
+              "acceptance_refs": ["AC1"]
+            }
+          ]
+        },
+        {
+          "id": "F4",
+          "path": "flashcards/flashcards/statistics.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "aggregation",
+          "required": true,
+          "summary": "统计层(纯函数)：today_due_count(due<=today 的张数)、study_streak(从今天往回连续有复习记录的天数，今天未学宽限不打断；优先以 append-only review_log 无损推导学习日期，未给 review_log 时回退 last_reviewed 快照)、mastery_distribution(new/learning/young/mature 按间隔分档)、deck_summary/overall_stats(接受可选 review_log)。只依赖 card_model。",
+          "points": [
+            {
+              "id": "P7",
+              "order": 1,
+              "title": "今日到期/连续天数/掌握度分布",
+              "requirements": [
+                "today_due_count 统计 due<=today 的卡片数；mastery_of/mastery_distribution 按间隔阈值(LEARNING_MAX=7、YOUNG_MAX=21)分 new/learning/young/mature 四档。",
+                "study_streak 以 append-only review_log 的学习日期集合(无损，逐次追加)从今天往回逐日数连续天数，今天未学则从昨天起算(宽限)，遇缺口停止(旧账本无 review_log 时回退到 last_reviewed 快照推导，向后兼容)；四条计数不变式(往回逐日/宽限当天/遇缺口停止/同日只算一天)在两种来源下逐字节一致，仅日期来源不同——修复了旧 last_reviewed 快照口径在少卡/每日全量复习下系统性低估连胜的缺陷。overall_stats 聚合卡组数/总卡数/今日到期/连续天数(接受可选 review_log)/掌握度分布。"
+              ],
+              "acceptance_refs": ["AC1"]
+            }
+          ]
+        },
+        {
+          "id": "F5",
+          "path": "flashcards/flashcards/cli.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "cli",
+          "required": true,
+          "summary": "命令行层：argparse 子命令 new-deck/decks/add/delete/review/grade/stats，main(argv) 退出码 0/1/2；--today 固定今天、--data-file 覆盖数据路径。review 交互评分(可注入 in_stream)、grade 非交互打分(二者复习后均追加 review_log)、delete 单调不复用、stats 全局连续天数以 review_log 无损推导。ValidationError->退出 1，argparse 用法错误->退出 2。依赖 statistics/scheduler/storage/card_model。",
+          "points": [
+            {
+              "id": "P8",
+              "order": 1,
+              "title": "argparse 子命令与退出码",
+              "requirements": [
+                "new-deck/decks/add(--front/--back)/delete(card_id type=int)/review(--limit)/grade(card_id,quality)/stats(可选 deck) 子命令；--data-file/--today 全局参数。",
+                "main(argv, out/err/in_stream 可注入) 退出码：0=成功、1=ValidationError 应用级拒绝(error: 写 stderr)、2=argparse 用法错误(usage 写 stderr)、缺子命令=2。"
+              ],
+              "acceptance_refs": ["AC1"]
+            },
+            {
+              "id": "P9",
+              "order": 2,
+              "title": "复习/评分/删除子命令与入口",
+              "requirements": [
+                "review 逐张展示到期卡问题、从 in_stream 读 0..5 评分(空行跳过/EOF 停止)后按 SM-2 更新并逐张落盘；grade 对单卡非交互打分；delete 端到端不复用 id。",
+                "__main__.py 提供 python -m flashcards 入口调用 cli.run() 以 main() 返回值退出；__init__.py 暴露分层公共 API 与 __version__。"
+              ],
+              "acceptance_refs": ["AC1"]
+            }
+          ]
+        },
+        {
+          "id": "F6",
+          "path": "flashcards/tests/test_card_model.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "test",
+          "required": true,
+          "summary": "card_model 层 unittest：质量 0..5 校验(拒 bool/越界/非整数)、ISO 日期校验(拒 2026-02-30)、Card 构造/默认 SM-2 初值/ease 下限/非法 id/序列化往返、Deck 单调 next_id 不变式与 from_dict 向后兼容。纯测试无 I/O。",
+          "points": [
+            {
+              "id": "P10",
+              "order": 1,
+              "title": "领域校验与序列化测试",
+              "requirements": [
+                "覆盖 validate_quality/validate_date/build_card/Card/Deck 的正反用例。",
+                "断言 Deck.next_card_id 必须 > 最大卡片 id、from_dict 对缺失/落后 next_card_id 回退 max(id)+1。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        },
+        {
+          "id": "F7",
+          "path": "flashcards/tests/test_scheduler.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "test",
+          "required": true,
+          "summary": "scheduler 层 unittest(承重)：SM-2 EF 公式在 q=0..5 的准确值、EF 下限 1.3 / ease-hell、q<3 重置 n=0/间隔 1 但保留 EF、失败间隔=1 非 0、n=1/n=2 固定 1/6、n>2 ceil(prev*EF') 向上取整、q=2/q=3 通过线边界、review_card 不改原对象、due_cards 筛选排序。",
+          "points": [
+            {
+              "id": "P11",
+              "order": 1,
+              "title": "SM-2 边界情形承重测试",
+              "requirements": [
+                "断言 next_ease 各 q 值(q5=2.6/q4=2.5/q3=2.36/.../q0=1.7)与下限 1.3、连续 0 分不破下限。",
+                "断言失败卡间隔恒为 1(非 0)、n=1/2 固定 1/6、n>2 向上取整、q<3 保留 EF 不回 2.5、q3/q2 通过线两支分流、due=today+interval。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        },
+        {
+          "id": "F8",
+          "path": "flashcards/tests/test_storage.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "test",
+          "required": true,
+          "summary": "storage 层 unittest：用 tempfile.TemporaryDirectory 隔离真实磁盘，覆盖空账本/create/add 往返、next_card_id 单调、delete 后不复用 id 回归、update 回写、损坏文件与缺 decks 键报错、原子写不留临时文件、on-disk schema_version、旧账本缺 next_card_id 向后兼容；review_log 组：append_review 追加持久化+跨实例读回、非法日期拒绝、写卡组保留日志、on-disk schema_version==2、v1 旧账本无 review_log 回退空日志并追加后升级 v2、既有 v1 账本经非复习写(add_card)静默升级 v2 且保留原卡片/review_log=[] 零数据丢失。",
+          "points": [
+            {
+              "id": "P12",
+              "order": 1,
+              "title": "隔离存储与单调 id 回归测试",
+              "requirements": [
+                "所有用例用临时目录，绝不触碰用户主目录真实账本；断言原子写不遗留 .tmp、损坏/缺键文件抛 ValidationError。",
+                "核心回归 delete-highest-then-add-no-reuse：删掉最大 id 后 add 得到全新 id；旧账本缺失/落后 next_card_id 回退 max(id)+1 不冲突。review_log 回归：append_review 追加持久化并可跨实例读回、非法日期拒绝、写卡组不清空日志、落盘 schema_version==2、v1 旧账本(无 review_log)读入回退空日志且追加后升级为 v2。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        },
+        {
+          "id": "F9",
+          "path": "flashcards/tests/test_statistics.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "test",
+          "required": true,
+          "summary": "statistics 层 unittest：今日到期计数(due<=today、接受 dict/可迭代)、掌握度四档 mastery_of/分布计数、连续学习天数(含今天/宽限当天未学/遇缺口停止/同日多张只算一天)、overall_stats 结构；review_log 组：单卡连续三天经 review_log streak==3(旧口径 1)、四不变式在日志来源逐条成立、空日志 0、overall_stats 传 review_log 走无损口径、跨卡组日期去重且相邻两卡组延展连胜(全局指标忽略 deck)、跨月边界连胜、重复日志条目幂等。固定夹具断言。",
+          "points": [
+            {
+              "id": "P13",
+              "order": 1,
+              "title": "统计指标测试",
+              "requirements": [
+                "覆盖 today_due_count/mastery_distribution/study_streak/overall_stats。",
+                "显式断言 study_streak 的宽限(今天未学从昨天起算)、遇缺口停止、重复日期只算一天；并含 review_log 口径回归：单卡连续三天复习经 review_log 得 streak==3(旧 last_reviewed 快照口径只得 1)，四条计数不变式在日志来源下逐条仍成立，overall_stats 传入 review_log 时走无损口径。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        },
+        {
+          "id": "F10",
+          "path": "flashcards/tests/test_cli.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "test",
+          "required": true,
+          "summary": "cli 层 unittest：进程内驱动 main(argv)(io.StringIO 注入 out/err/in_stream，不 fork 子进程)，tempfile 隔离账本，覆盖退出码 0(new-deck/add/decks/grade/stats/delete-no-reuse 端到端/review 交互/无到期)、1(缺卡组/空问题/质量越界/未知卡/未知删除/统计缺卡组/非法 today/review 非法评分)、2(缺子命令/未知子命令/缺必填参数/id 非整数/质量非整数)。",
+          "points": [
+            {
+              "id": "P14",
+              "order": 1,
+              "title": "main(argv) 三条退出路径测试",
+              "requirements": [
+                "进程内断言退出码 0(成功且 stderr 为空)、1(error: 写 stderr)、2(用法错误)。",
+                "端到端断言 delete 后 add 不复用 id(#2 删后新增得到 #3)、review 交互评分记录张数。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        },
+        {
+          "id": "F11",
+          "path": "flashcards/flashcards/__init__.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "package_init",
+          "required": true,
+          "summary": "包初始化：暴露分层架构公共 API(Card/Deck/review_card/Storage/统计函数等)与 __version__='1.1.0'，文档化 cli->statistics/scheduler/storage->card_model 的分层依赖方向。",
+          "points": [
+            {
+              "id": "P15",
+              "order": 1,
+              "title": "公共 API 与版本",
+              "requirements": [
+                "re-export 五层的公共符号并声明 __all__ 与 __version__。"
+              ],
+              "acceptance_refs": ["AC1"]
+            }
+          ]
+        },
+        {
+          "id": "F12",
+          "path": "flashcards/flashcards/__main__.py",
+          "type": "python",
+          "mime": "text/x-python",
+          "role": "entry_point",
+          "required": true,
+          "summary": "模块入口：python -m flashcards 调 cli.run()，以 main() 返回值(0/1/2)退出进程。",
+          "points": [
+            {
+              "id": "P16",
+              "order": 1,
+              "title": "python -m 入口",
+              "requirements": [
+                "sys.exit(run()) 把 CLI 退出码传递给进程。"
+              ],
+              "acceptance_refs": ["AC1"]
+            }
+          ]
+        },
+        {
+          "id": "F13",
+          "path": "flashcards/README.md",
+          "type": "markdown",
+          "mime": "text/markdown",
+          "role": "documentation",
+          "required": true,
+          "summary": "中文 README：依赖与要求、分层结构与依赖方向表、安装/运行、Usage(new-deck/add/review/grade/delete/stats 命令示例含 SM-2 评分含义表)、SM-2 间隔重复算法说明、Errors(退出码 0/1/2)、数据与持久化(原子写/单调 id/append-only review_log/无 .bak 诚实说明)、连续学习天数基于 review_log 无损推导、Tests(如何运行 93 个测试)。",
+          "points": [
+            {
+              "id": "P17",
+              "order": 1,
+              "title": "使用指南与命令示例",
+              "requirements": [
+                "包含 Usage/Errors/Tests 章节，命令示例与 cli.py 真实行为一致(--data-file/--today、new-deck/add/review/grade/delete/stats)。",
+                "说明 SM-2 算法(EF 公式/下限 1.3/q<3 保留 EF/失败间隔 1/n=1,2 固定/n>2 向上取整)、单调 next_card_id(删除不复用)、崩溃安全原子写、退出码约定、离线要求。"
+              ],
+              "acceptance_refs": ["AC3"]
+            }
+          ]
+        }
+      ]
+    },
+    "risk_profile": {
+      "risk_level": "low",
+      "risk_tags": [],
+      "deployment_scope": "internal_draft",
+      "intended_audience": "用命令行做卡片记忆的个人学习者与开发者。",
+      "rationale": "离线、确定性、仅标准库的命令行工具：无网络、无 AI 生成的对外内容、无生物特征/肖像/未成年人/医疗/法律/金融顾问类高风险域，学习数据只存本地 JSON、不外传、无自动决策，因此为 low 风险。"
+    },
+    "acceptance_criteria": [
+      {
+        "id": "AC1",
+        "description": "五个源模块 card_model/scheduler/storage/statistics/cli 各自存在且非空，且携带关键结构元素：card_model.py 含 validate_quality + EASE_FLOOR + Card + Deck(单调 next_card_id 校验)，scheduler.py 含 next_ease(SM-2 EF 公式 + 1.3 下限) + next_interval + review_card(q<3 保留 EF) + due_cards，storage.py 含 os.replace + os.fsync + tempfile(崩溃安全原子写) + def add_card + def delete_card(不复用 id) + create_deck + def append_review + def review_log + STORE_SCHEMA_VERSION==2，statistics.py 含 today_due_count/study_streak(接受 review_log)/mastery_distribution，cli.py 含 argparse + add_subparsers + def main(退出码 0/1/2) 且 _DISPATCH 含 new-deck/add/delete/review/grade/stats；__init__.py/__main__.py 入口存在。",
+        "severity": "fail",
+        "verification": { "method": "static", "check_id": "structure.sections_nonempty" }
+      },
+      {
+        "id": "AC2",
+        "description": "五个测试模块 test_card_model/test_scheduler/test_storage/test_statistics/test_cli 各自存在且定义了非平凡数量的 test_ 方法，覆盖各源模块(尤其 test_scheduler 的 SM-2 边界：EF 下限/q<3 保留 EF/失败间隔 1/n=1,2 固定/n>2 向上取整/q2-q3 通过线，test_storage delete-no-reuse 回归 + review_log 追加持久化/v1 旧账本向后兼容，test_statistics 单卡连续复习基于 review_log 的 streak 回归含四不变式/跨卡组去重跨月边界/重复日志幂等，test_storage v1 旧账本非复习写静默升级 v2 零数据丢失)；整套 unittest 真实运行通过(Ran 93 tests, OK)。",
+        "severity": "fail",
+        "verification": { "method": "static", "check_id": "structure.sections_nonempty" }
+      },
+      {
+        "id": "AC3",
+        "description": "README.md 包含所需文档章节(Usage/Errors/Tests)，均存在且非空。",
+        "severity": "fail",
+        "verification": { "method": "static", "check_id": "structure.sections_nonempty" }
+      },
+      {
+        "id": "AC4",
+        "description": "disclosure_policy 对象存在且其必填布尔字段 ai_generated_disclosure_required 已设置。",
+        "severity": "warn",
+        "verification": { "method": "static", "check_id": "disclosure.policy_declared" }
+      }
+    ],
+    "governance": {
+      "status": "draft",
+      "risk_level": "low",
+      "review_required": false,
+      "approval_required": false,
+      "created_by": "soulbot_ainp_creator_evolution_aiap"
+    },
+    "disclosure_policy": {
+      "ai_generated_disclosure_required": true,
+      "human_visible_label_required": false,
+      "machine_readable_metadata_required": true
+    }
+  }
+}

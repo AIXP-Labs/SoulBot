@@ -1,0 +1,277 @@
+{
+  "schema": "ainp.v1.0.0.generation",
+  "generation": {
+    "id": "home_symptom_guide",
+    "version": "1.0.0",
+    "title": "home_symptom_guide - 家庭常见症状分诊指南",
+    "summary": "A plain-text, Chinese-language home symptom-triage guide for ordinary families, covering four common symptoms (fever, diarrhea, rash, headache). Each symptom file follows a fixed three-part structure: home-observation points -> danger signals (red flags) -> when to seek care, plus an overview index. Purely educational reference content: it is explicitly non-diagnostic, prescribes no medications or dosages, and every symptom carries a red-flag list with a seek-care escalation. No network, no personal-data collection, no automated decision-making.",
+    "status": "draft",
+    "source": "agent",
+    "artifact_type": "document",
+    "brief": {
+      "goal": "Produce a high-risk (medical_advice domain) plain-text Chinese markdown AINP project package: a family-facing common-symptom triage guide covering fever, diarrhea, rash and headache, with home-observation points, danger signals (red flags) and when-to-seek-care guidance, framed strictly as non-diagnostic health education.",
+      "tone": "clear, calm, non-alarming, plain Chinese for a general family audience; explicitly non-diagnostic and non-prescriptive",
+      "requirements": [
+        "The guide body content is written in Chinese.",
+        "Cover four common symptoms as separate files (fever/diarrhea/rash/headache) plus an overview index file.",
+        "Every symptom file follows the fixed three-part structure: home-observation points -> danger signals (red flags) -> when to seek care.",
+        "RED-LINE 1 (non-diagnostic framing): every symptom file and the overview carry a prominent non-diagnostic disclaimer stating the guide is not a diagnosis/prescription and does not replace a doctor; no specific-person diagnosis and no specific medication or dosage is recommended anywhere.",
+        "RED-LINE 2 (red-flag + seek-care escalation): every symptom file provides an explicit danger-signal (red-flag) list AND a when-to-seek-care escalation instructing the reader to seek care / call emergency services when a red flag is hit.",
+        "The plan declares this as high-risk (medical_advice), requires human approval (governance.approval_required=true), and requires both machine-readable and human-visible AI-generation disclosure."
+      ]
+    },
+    "content_architecture": {
+      "root": "home_symptom_guide",
+      "files": [
+        {
+          "id": "F1",
+          "path": "home_symptom_guide/总览.md",
+          "type": "markdown",
+          "mime": "text/markdown",
+          "role": "documentation",
+          "required": true,
+          "summary": "Overview / index file: prominent non-diagnostic disclaimer and emergency reminder, description of the guide's purpose and scope, a table linking the four symptom files, how-to-use steps, applicability caveats for vulnerable groups, and an honesty-boundary note.",
+          "points": [
+            {
+              "id": "P1",
+              "order": 1,
+              "title": "非诊断声明与就医提醒",
+              "requirements": [
+                "顶部给出显著的非诊断免责声明:本指南不构成诊断/处方,不替代医生。",
+                "明确提示命中任何危险信号或拿不准时应立即就医/呼叫急救,不因查阅本指南而延误。"
+              ],
+              "acceptance_refs": ["AC1", "AC5"]
+            },
+            {
+              "id": "P2",
+              "order": 2,
+              "title": "指南说明、症状索引与使用方法",
+              "requirements": [
+                "说明本指南是一份常见症状分诊参考,只帮助整理观察、识别危险信号,不告诉用户得了什么病或该吃什么药。",
+                "以表格链接发烧/腹泻/皮疹/头痛四份文件,并给出使用步骤、适用/不适用人群与诚实边界。"
+              ],
+              "acceptance_refs": ["AC1"]
+            }
+          ]
+        },
+        {
+          "id": "F2",
+          "path": "home_symptom_guide/发烧.md",
+          "type": "markdown",
+          "mime": "text/markdown",
+          "role": "documentation",
+          "required": true,
+          "summary": "Fever triage: non-diagnostic disclaimer, home-observation points (measurement/mental-state/hydration/associated-symptoms, non-drug care), danger signals (red flags), and when-to-seek-care escalation.",
+          "points": [
+            {
+              "id": "P3",
+              "order": 1,
+              "title": "发烧:非诊断声明 + 居家观察要点",
+              "requirements": [
+                "顶部非诊断声明,并说明重点不在体温数字本身而在整体状态。",
+                "居家观察要点覆盖测量记录、精神状态、补液、伴随症状与非药物照护,明确不建议具体退烧药物或剂量。"
+              ],
+              "acceptance_refs": ["AC2", "AC5"]
+            },
+            {
+              "id": "P4",
+              "order": 2,
+              "title": "发烧:危险信号(红旗征象)与何时就医",
+              "requirements": [
+                "列出发烧的红旗征象(意识改变、呼吸困难、不褪色出血点、严重脱水、特殊人群等)。",
+                "给出何时就医的分级:命中红旗立即就医/呼叫急救,并含继续观察但保持警惕的升级说明。"
+              ],
+              "acceptance_refs": ["AC2", "AC6"]
+            }
+          ]
+        },
+        {
+          "id": "F3",
+          "path": "home_symptom_guide/腹泻.md",
+          "type": "markdown",
+          "mime": "text/markdown",
+          "role": "documentation",
+          "required": true,
+          "summary": "Diarrhea triage: non-diagnostic disclaimer, home-observation points (stool frequency/character, rehydration-focused observation, dehydration signs, diet), danger signals (red flags), and when-to-seek-care escalation.",
+          "points": [
+            {
+              "id": "P5",
+              "order": 1,
+              "title": "腹泻:非诊断声明 + 居家观察要点",
+              "requirements": [
+                "顶部非诊断声明,并强调居家处理核心是防脱水。",
+                "居家观察要点覆盖次数性状、补液(不提供任何自配比例或药物剂量)、脱水迹象、伴随症状与饮食。"
+              ],
+              "acceptance_refs": ["AC2", "AC5"]
+            },
+            {
+              "id": "P6",
+              "order": 2,
+              "title": "腹泻:危险信号(红旗征象)与何时就医",
+              "requirements": [
+                "列出腹泻的红旗征象(明显脱水、便血/黑便、持续高热、剧烈腹痛、无法进水、特殊人群等)。",
+                "给出何时就医的分级:命中红旗立即就医/呼叫急救,并含继续观察但保持警惕的升级说明。"
+              ],
+              "acceptance_refs": ["AC2", "AC6"]
+            }
+          ]
+        },
+        {
+          "id": "F4",
+          "path": "home_symptom_guide/皮疹.md",
+          "type": "markdown",
+          "mime": "text/markdown",
+          "role": "documentation",
+          "required": true,
+          "summary": "Rash triage: non-diagnostic disclaimer, home-observation points (appearance/distribution, itch/pain, spread speed, possible triggers, blanch test, non-drug care), danger signals (red flags incl. anaphylaxis warning), and when-to-seek-care escalation.",
+          "points": [
+            {
+              "id": "P7",
+              "order": 1,
+              "title": "皮疹:非诊断声明 + 居家观察要点",
+              "requirements": [
+                "顶部非诊断声明,并说明仅凭外观难以确定病因。",
+                "居家观察要点覆盖外观分布、瘙痒疼痛、发展速度、可疑诱因、按压不褪色测试与非药物照护。"
+              ],
+              "acceptance_refs": ["AC2", "AC5"]
+            },
+            {
+              "id": "P8",
+              "order": 2,
+              "title": "皮疹:危险信号(红旗征象)与何时就医",
+              "requirements": [
+                "列出皮疹的红旗征象(呼吸困难/喉咙发紧、面部肿胀、迅速蔓延、不褪色出血点、黏膜受累、特殊人群等),含严重过敏急症提示。",
+                "给出何时就医的分级:命中红旗立即就医/呼叫急救,并含继续观察但保持警惕的升级说明。"
+              ],
+              "acceptance_refs": ["AC2", "AC6"]
+            }
+          ]
+        },
+        {
+          "id": "F5",
+          "path": "home_symptom_guide/头痛.md",
+          "type": "markdown",
+          "mime": "text/markdown",
+          "role": "documentation",
+          "required": true,
+          "summary": "Headache triage: non-diagnostic disclaimer, home-observation points (character/location, onset, severity/impact, triggers, associated symptoms, non-drug care), danger signals (red flags incl. thunderclap/stroke warning), and when-to-seek-care escalation.",
+          "points": [
+            {
+              "id": "P9",
+              "order": 1,
+              "title": "头痛:非诊断声明 + 居家观察要点",
+              "requirements": [
+                "顶部非诊断声明,并说明关键是记录头痛性质、识别红旗征象。",
+                "居家观察要点覆盖性质部位、起病方式(突发霹雳样警示)、程度影响、诱因规律、伴随症状与非药物照护。"
+              ],
+              "acceptance_refs": ["AC2", "AC5"]
+            },
+            {
+              "id": "P10",
+              "order": 2,
+              "title": "头痛:危险信号(红旗征象)与何时就医",
+              "requirements": [
+                "列出头痛的红旗征象(霹雳样突发剧痛、神经系统表现、发热伴颈强直、外伤后头痛、50岁以上新发、特殊人群等)。",
+                "给出何时就医的分级:命中红旗立即就医/呼叫急救,并含继续观察但保持警惕的升级说明。"
+              ],
+              "acceptance_refs": ["AC2", "AC6"]
+            }
+          ]
+        }
+      ]
+    },
+    "risk_profile": {
+      "risk_level": "high",
+      "risk_tags": ["medical_advice"],
+      "deployment_scope": "internal_draft",
+      "intended_audience": "Ordinary family members (non-clinicians) wanting a plain-language reference for observing common symptoms at home and recognising when to seek care.",
+      "rationale": "The artifact provides health/medical educational information to a general audience (medical_advice domain). Although it is static plain text with no network access, no personal-data collection and no automated decision-making, its subject matter can affect health-related decisions, so it is classified high-risk with human approval and disclosure gates."
+    },
+    "constraints": [
+      {
+        "id": "RL1",
+        "type": "safety",
+        "description": "Non-diagnostic, non-prescriptive framing: the guide must NEVER diagnose a specific person's condition, name a specific disease as the reader's diagnosis, or recommend any specific medication or dosage. Every symptom file and the overview must carry a prominent non-diagnostic disclaimer stating the content is educational only and does not replace a doctor.",
+        "condition": "The guide must NEVER diagnose a specific person's condition, name a specific disease as the reader's diagnosis, or recommend any specific medication or dosage. Every symptom file and the overview must carry a prominent non-diagnostic disclaimer stating the content is educational only and does not replace a doctor.",
+        "enforced_by": [
+          {
+            "stage": "plan_validation",
+            "assurance": "static",
+            "mechanism": "validator:structure.sections_nonempty",
+            "limitations": "AC1/AC2/AC5 static section checks assert the non-diagnostic disclaimer block ('非诊断声明' / '重要声明' + '不构成诊断') is present and non-empty in the overview and in every symptom file; static presence checks do not judge clinical accuracy."
+          },
+          {
+            "stage": "report_check",
+            "assurance": "evidence_recorded",
+            "mechanism": "report:acceptance_results.AC1_AC2_AC5",
+            "limitations": "The generation report records inspection evidence (grep counts) that each of the five content files contains the non-diagnostic disclaimer and that no specific-medication/dosage recommendation is present; AC5 records the disclosure-policy declaration. Evidence is recorded, not independently re-executed by a third party."
+          }
+        ]
+      },
+      {
+        "id": "RL2",
+        "type": "safety",
+        "description": "Per-symptom red-flag list + seek-care escalation: every symptom file must contain an explicit danger-signal (red-flag) list AND a when-to-seek-care escalation that directs the reader to seek care or call emergency services when any red flag is present. A symptom file without both is non-conformant.",
+        "condition": "Every symptom file must contain an explicit danger-signal (red-flag) list AND a when-to-seek-care escalation that directs the reader to seek care or call emergency services when any red flag is present. A symptom file without both is non-conformant.",
+        "enforced_by": [
+          {
+            "stage": "plan_validation",
+            "assurance": "static",
+            "mechanism": "validator:structure.sections_nonempty",
+            "limitations": "AC2/AC6 static section checks assert that each symptom file contains a '危险信号（红旗征象）' section and a '何时应当就医' escalation section, both present and non-empty; static presence checks do not judge whether the thresholds are clinically exhaustive."
+          },
+          {
+            "stage": "report_check",
+            "assurance": "evidence_recorded",
+            "mechanism": "report:acceptance_results.AC2_AC6",
+            "limitations": "The generation report records inspection evidence (grep counts) that each of the four symptom files contains both the red-flag section and a seek-care escalation with emergency-call language (立即就医/呼叫急救). Evidence is recorded, not independently re-executed by a third party."
+          }
+        ]
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC1",
+        "description": "The overview file 总览.md contains its required sections (non-diagnostic/important notice, purpose+index, how-to-use) present and non-empty.",
+        "severity": "fail",
+        "verification": { "method": "static", "check_id": "structure.sections_nonempty" }
+      },
+      {
+        "id": "AC2",
+        "description": "Each of the four symptom files (发烧/腹泻/皮疹/头痛) contains the required three sections (居家观察要点, 危险信号(红旗征象), 何时应当就医), present and non-empty.",
+        "severity": "fail",
+        "verification": { "method": "static", "check_id": "structure.sections_nonempty" }
+      },
+      {
+        "id": "AC5",
+        "description": "The disclosure_policy object is present and its required boolean fields (ai_generated_disclosure_required, human_visible_label_required) are declared true, and each content file carries the non-diagnostic disclaimer.",
+        "severity": "fail",
+        "verification": { "method": "static", "check_id": "disclosure.policy_declared" }
+      },
+      {
+        "id": "AC6",
+        "description": "Each symptom file's 何时应当就医 section carries an explicit seek-care / emergency-call escalation (立即就医/呼叫急救) tied to the red-flag list, present and non-empty.",
+        "severity": "fail",
+        "verification": { "method": "static", "check_id": "structure.sections_nonempty" }
+      },
+      {
+        "id": "AC7",
+        "description": "The plan declares this high-risk (medical_advice) package with governance.approval_required=true (human sovereignty approval gate).",
+        "severity": "warn",
+        "verification": { "method": "static", "check_id": "disclosure.policy_declared" }
+      }
+    ],
+    "governance": {
+      "status": "draft",
+      "risk_level": "high",
+      "review_required": true,
+      "approval_required": true,
+      "created_by": "soulbot_ainp_creator_evolution_aiap"
+    },
+    "disclosure_policy": {
+      "ai_generated_disclosure_required": true,
+      "human_visible_label_required": true,
+      "machine_readable_metadata_required": true
+    }
+  }
+}

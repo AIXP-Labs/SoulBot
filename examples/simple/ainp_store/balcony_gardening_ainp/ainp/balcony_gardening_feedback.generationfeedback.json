@@ -1,0 +1,23 @@
+{
+  "schema": "ainp.v1.0.0.generationfeedback",
+  "generationfeedback": {
+    "generation_id": "balcony_gardening",
+    "source": "agent",
+    "verdict": "accept",
+    "issues": [],
+    "suggested_changes": [
+      {
+        "field": "content_architecture.files",
+        "change": "v1.0.0 covers the five requested topics (balcony condition assessment, container+soil, four-season crops, watering/fertilizing care, pest/disease response). Future evolutions could add a container-specific planting-calendar appendix keyed to Chinese climate zones, a hydroponics/vertical-gardening beginner primer, or a child-safe harvest-and-wash guide — each keeping the two product red-lines (RL1 AI-disclosure, RL2 load-bearing defer-to-professional). Out of scope for v1.0.0; recorded as a non-blocking backlog note."
+      },
+      {
+        "field": "risk_profile.risk_tags",
+        "change": "risk_tags is intentionally empty and risk_level=low: this is offline, non-diagnostic educational text with no personal-data collection. The one safety-sensitive topic (balcony load-bearing) is handled by an explicit defer-to-professional boundary (RL2) rather than by a risk_tag, and the guide never computes a numeric limit. If a future evolution added actionable structural/loading calculations it would need re-classification — recorded so the low-risk basis is not silently carried forward past its scope."
+      },
+      {
+        "field": "disclosure.human_visible_label_present",
+        "change": "The human-visible AI-generated label is satisfied by the prominent top-of-file notice in every content file ('本指南由 AI 生成' / '本文由 AI 生成'). If the guide is later published through a renderer that strips markdown blockquotes, the human-visible label should be re-verified in the rendered output. Non-blocking."
+      }
+    ]
+  }
+}

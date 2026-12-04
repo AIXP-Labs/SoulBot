@@ -1,0 +1,265 @@
+{
+  "schema": "ainp.v1.0.0.generationreport",
+  "generationreport": {
+    "generation_id": "expense_tracker",
+    "generator": {
+      "provider": "Anthropic",
+      "system": "SoulBot AINP-creator (soulbot_ainp_creator_evolution_aiap) generate.aisop.json",
+      "version": "0.4.0",
+      "content_id": "expense_tracker@1.7.0",
+      "generated_at": "2026-07-18T00:00:00Z"
+    },
+    "plan_ref": {
+      "path": "ainp/expense_tracker.generation.json",
+      "sha256": "c55b82a5663390d702d18916b7c7a96d8e5ea1f3a48216973ed6d8ee1d82f693"
+    },
+    "artifacts": [
+      {
+        "id": "A1",
+        "file_id": "F1",
+        "path": "expense_tracker/expense_tracker/model.py",
+        "mime": "text/x-python",
+        "sha256": "1ba87dcc40406e910700bf7693f72e5f9e4accf6d4a80aeae30e7f9ba2b0a302"
+      },
+      {
+        "id": "A2",
+        "file_id": "F2",
+        "path": "expense_tracker/expense_tracker/storage.py",
+        "mime": "text/x-python",
+        "sha256": "833d60ed56cfe8e2ac2fd1a5ce42f8e426ca0bdacb4475b44e66b96088dd9a68"
+      },
+      {
+        "id": "A3",
+        "file_id": "F3",
+        "path": "expense_tracker/expense_tracker/stats.py",
+        "mime": "text/x-python",
+        "sha256": "9fbec570dc58a8b867f50f68b963d074ec8b817558e055db136631dd3d55a6a9"
+      },
+      {
+        "id": "A4",
+        "file_id": "F4",
+        "path": "expense_tracker/expense_tracker/cli.py",
+        "mime": "text/x-python",
+        "sha256": "33d77b98feb6f68e7c777ecbd15e5bf5b0bb05a76f7187d44ade57ec3982935a"
+      },
+      {
+        "id": "A5",
+        "file_id": "F5",
+        "path": "expense_tracker/tests/test_model.py",
+        "mime": "text/x-python",
+        "sha256": "93a722aa49de2e29b2340a32eb7024d927e05eb2a79c41d93d8574e217f68e77"
+      },
+      {
+        "id": "A6",
+        "file_id": "F6",
+        "path": "expense_tracker/tests/test_storage.py",
+        "mime": "text/x-python",
+        "sha256": "1bbd0b45459cc6bc4b071d51d557b60814dad09f8acd7cd7374e5a0593e74f82"
+      },
+      {
+        "id": "A7",
+        "file_id": "F7",
+        "path": "expense_tracker/tests/test_stats.py",
+        "mime": "text/x-python",
+        "sha256": "6af9f86bcfe1f4b8e1313cd86aa7530068641418dfdd791a106451dcaa28f771"
+      },
+      {
+        "id": "A8",
+        "file_id": "F8",
+        "path": "expense_tracker/tests/test_cli.py",
+        "mime": "text/x-python",
+        "sha256": "059dc0b8f8c4f5c7a28d18b96929d7338918f18cec354e25a6419a4fca687070"
+      },
+      {
+        "id": "A9",
+        "file_id": "F9",
+        "path": "expense_tracker/README.md",
+        "mime": "text/markdown",
+        "sha256": "4a1acad6a12b8ab5d964f1347cbca33e65025a2a9021f933a69389715700abb5"
+      },
+      {
+        "id": "A10",
+        "file_id": "F10",
+        "path": "expense_tracker/expense_tracker/budget.py",
+        "mime": "text/x-python",
+        "sha256": "2e1728f496aa4784a14b5ba889b3492c02b80929eb65076c3adb6e6a4045732f"
+      },
+      {
+        "id": "A11",
+        "file_id": "F11",
+        "path": "expense_tracker/expense_tracker/export.py",
+        "mime": "text/x-python",
+        "sha256": "bd7eb8903dea97400f63263913b05b99ede8de1e3c5b55be6581022d727e8541"
+      },
+      {
+        "id": "A12",
+        "file_id": "F12",
+        "path": "expense_tracker/tests/test_budget.py",
+        "mime": "text/x-python",
+        "sha256": "c34d5460879637e532c3390c187507f8dfeea99aedda24b64ee87cdc4e467260"
+      },
+      {
+        "id": "A13",
+        "file_id": "F13",
+        "path": "expense_tracker/tests/test_export.py",
+        "mime": "text/x-python",
+        "sha256": "904551848ec5a8c59abf5d9a0583842f5c5b2ca5c8d330b14305cd20c0f4c980"
+      },
+      {
+        "id": "A14",
+        "file_id": "F14",
+        "path": "expense_tracker/expense_tracker/recurring.py",
+        "mime": "text/x-python",
+        "sha256": "6075019449b998332a5e1d37cc891b40a791e34bbf8ad65f898a250bbb38391b"
+      },
+      {
+        "id": "A15",
+        "file_id": "F15",
+        "path": "expense_tracker/expense_tracker/category.py",
+        "mime": "text/x-python",
+        "sha256": "9ceb90e61d0455577f0f02eeb5e5ba9e1706de196ade88fdda1e8c4ec464f41e"
+      },
+      {
+        "id": "A16",
+        "file_id": "F16",
+        "path": "expense_tracker/tests/test_recurring.py",
+        "mime": "text/x-python",
+        "sha256": "c3bd41440f78b35552ffdd260c1d9e5b654d1f4084059e18d7f98f1b2acb6cb1"
+      },
+      {
+        "id": "A17",
+        "file_id": "F17",
+        "path": "expense_tracker/tests/test_category.py",
+        "mime": "text/x-python",
+        "sha256": "2e3b22989328287f74a4cad5c5aff0923a1ca4c9ace0c2fe0096d26fa88ffe7a"
+      },
+      {
+        "id": "A18",
+        "file_id": "F18",
+        "path": "expense_tracker/expense_tracker/ledger.py",
+        "mime": "text/x-python",
+        "sha256": "983d3d60f8890f53c28bc4b7653af7b0758432e84bc0208ccc80e68b8ce98fec"
+      },
+      {
+        "id": "A19",
+        "file_id": "F19",
+        "path": "expense_tracker/tests/test_ledger.py",
+        "mime": "text/x-python",
+        "sha256": "7121e806de3765a4ef15346e26a58a4853a0acf87194eca41b0c07ca4de7ff1d"
+      },
+      {
+        "id": "A20",
+        "file_id": "F20",
+        "path": "expense_tracker/tests/test_migration.py",
+        "mime": "text/x-python",
+        "sha256": "ff71b2f3c648ccfb4fe7af0e391324e64f4e7f4815a5e207d1a11f920db6b679"
+      },
+      {
+        "id": "A21",
+        "file_id": "F21",
+        "path": "expense_tracker/tests/test_archive.py",
+        "mime": "text/x-python",
+        "sha256": "6a719c6222dc448015032190ec2144fa6bf8c0070874f261275d269302ea042c"
+      },
+      {
+        "id": "A22",
+        "file_id": "F22",
+        "path": "expense_tracker/tests/test_reminders.py",
+        "mime": "text/x-python",
+        "sha256": "df95dcb0d6f3b5c63a41a27cf6b971b70b7a147955a81435116efc48fb31a513"
+      },
+      {
+        "id": "A23",
+        "file_id": "F23",
+        "path": "expense_tracker/tests/test_chart_series.py",
+        "mime": "text/x-python",
+        "sha256": "9228a0a836bcb0c77a27216885cbe7309af45d3a9e70e59ad61bd84771725211"
+      }
+    ],
+    "acceptance_results": [
+      {
+        "criterion": "AC1",
+        "passed": true,
+        "method": "static",
+        "evidence": [
+          {
+            "type": "inspection",
+            "ref": "expense_tracker/expense_tracker/",
+            "summary": "v1.4.0 inspection: eight layered source modules are present and non-empty with their key structural elements - model.py keeps the money-precision red-line (Decimal + amount_cents + ROUND_HALF_UP, integer-cents never binary float, BYTE-UNCHANGED from v1.0.0, sha256 1ba87dcc); budget.py (v1.2.0 pure domain layer, dep=model, no I/O) BudgetConfig positive-integer-cent caps + check_overspend STRICT `>`; recurring.py (v1.3.0 pure domain layer, dep=model only, no I/O) RecurringTemplate + next_period monthly year-rollover + due_periods minus the applied set (idempotent) + materialize; category.py (v1.3.0 pure domain layer, dep=model only, no I/O) CategoryRegistry builtins non-deletable/deactivatable (B5), disabled-blocks-new-txn (B6), rename rewrites references (B4); storage.py v1.3.0 schema 2->3 recurring+categories keys + load/save_recurring, add_template, remove_template (G2), mark_applied, rename_category (G4), backward-compatible with v2/v1 ledgers; stats.py by_month/by_category/net/report PLUS v1.4.0 additions - filter_transactions extended with keyword-only note_contains/category_contains (RF-1 normalized substring), amount_cents_min/amount_cents_max (inclusive integer-cent range), date_from/date_to (inclusive ISO date range), all default None and AND-stacked with the existing month/category/type filters (B1); NEW monthly_report(txns,month) reusing by_month (income/expense/net int cents) + by_category(TYPE_EXPENSE) ranking, computing MoM (prev_month, year-rollover 2026-01->2025-12) and YoY (same_month_last_year), with a prev==0 divide-by-zero guard (pct=None => 'new baseline') and Decimal-quantized 2-decimal percentages, never float (B2). export.py (v1.2.0) export_csv/export_json reusing stats.filter_transactions + write_export atomic (byte-unchanged, still calls filter_transactions with only the pre-existing kwargs => additive-widening keeps this call valid). cli.py argparse add_subparsers now ALSO includes v1.4.0 search subcommand + the same --note/--category-contains/--amount-min/--amount-max/--from/--to flags on list (B1, bounds forced through parse_amount_to_cents/validate_date, min>max or from>to => exit 1, not a silent empty set) and a monthly subcommand (B2, bad --month => exit 1); _DISPATCH now maps search + monthly. Dependency graph stays acyclic and unidirectional: recurring/category/stats import only .model (stats v1.4.0 additions stay model-only, no new I/O); storage -> model+budget+recurring+category; export -> stats+model; cli -> domain+storage; model.py is a leaf, byte-frozen 1ba87dcc. v1.5.0 ADDS a NEW ledger.py module (LedgerRegistry: file-per-ledger registry ledgers.json + create/switch/list/delete + migrate with integrity_triple integer-cent sum + timestamped backup rollback), storage schema 3->4 with the atomic write extracted to a module-level atomic_write_text single-source reused by ledger (dependency cli->ledger->storage stays acyclic; ledger never enters model, Transaction carries no ledger_id => model.py stays byte-frozen 1ba87dcc); cli gains ledger/migrate subcommands and every existing subcommand resolves against the active ledger. ModifyStep targeted hardening: create() rejects case-INsensitive ledger-name/filename collisions via casefold() (NTFS/APFS silent-overwrite data-loss guard, B9); integrity_triple maps a corrupt transaction missing/invalid amount_cents to ValidationError (clean CLI exit 1, not a bare KeyError, B10). v1.6.0（MINOR，全追加向后兼容）：storage 新增 archive 归档读写 + WORM 写守卫 + STORE_SCHEMA_VERSION 4->5；ledger 新增 archive_year 按年归档（integrity_triple 整数分无损 + 时间戳备份/BaseException 回滚，F1 --force 重归档 WORM 无损合并保留先前已归档 id）；recurring 新增 upcoming/next_unapplied_period 纯只读 as-of 账单提醒；stats 新增 monthly_series/category_series 图表数据序列（整数分）；export 新增图表序列 JSON/CSV 序列化；cli 新增 reminders/chart/archive 子命令。v1.7.0（MINOR，全追加向后兼容）：cli 新增 `--version` 全局标志（A1-opt1，argparse action=version，版本号经 `from . import __version__` 单源自 __init__::__version__、解析期即退出先于 required 子命令校验、不硬编码字面量，实测 `expense_tracker --version` -> 'expense_tracker 1.7.0' exit 0）与 search 结果末尾合计行（FB-1，_print_search_totals 复用 stats.summary 整数分聚合、仅 _cmd_search 调用故 list 逐字节不变、空集不打印）。model.py 仍字节冻结 sha256 1ba87dcc。"
+          }
+        ],
+        "verifier": {
+          "type": "tool",
+          "name": "generate.aisop.json:GeneratePackage.step7 / Generate1 (v1.5.0)"
+        },
+        "confidence": "high",
+        "limitations": "static check verifies structural presence and observed runtime output for a sample of commands, not exhaustive numerical correctness across all inputs."
+      },
+      {
+        "criterion": "AC2",
+        "passed": true,
+        "method": "static",
+        "evidence": [
+          {
+            "type": "inspection",
+            "ref": "expense_tracker/tests/",
+            "summary": "v1.5.0: the ten per-module test files run green - `python -X utf8 -m pytest -q` reported '325 passed' (up from 280 at v1.4.0). Per-module counts (running each file): test_model=24 (unchanged), test_budget=23 (unchanged), test_recurring=33 (unchanged), test_category=26 (unchanged), test_storage=43 (unchanged), test_stats=34, test_export=20 (unchanged), test_cli=80, NEW test_ledger=29 (multi-ledger registry create/switch/list/delete + delete guards + backward-compat resolve + CLI-level active-ledger scoping + B9 case-INsensitive collision guard), NEW test_migration=13 (integrity_triple integer-cent sum, single-file->multi-ledger migrate, integrity triple before==after, backup + BaseException rollback, idempotent rerun, fresh-dir empty default, data readable after migration, CLI migrate + B10 corrupt-transaction-missing-amount_cents -> ValidationError clean exit). Legacy v1.4.0 stats detail retained: test_stats +17: B1 combined search filter - note/category substring case-insensitive, exact-vs-substring category distinction, inclusive integer-cent amount range, inclusive date range, multi-dimension AND stacking, empty keyword = no filter, no-new-params backward compat; B2 monthly report - prev_month year-rollover 2026-01->2025-12, same_month_last_year, integer-cent summary, MoM/YoY delta+pct strings, prev==0 guard returns None, expense ranking descending, empty month zeros, invalid month raises ValidationError), test_export=20 (unchanged), test_cli=80 (was 62 - +18: search/list combined-search flags - note/category-contains/amount-range/date-range exit 0, stacked AND, list backward compat, bad amount/date/range = exit 1 not silent empty set, empty result exit 0; monthly report - summary/MoM/YoY/category-ranking/new-baseline label/empty month exit 0, bad month exit 1, default-month). test_storage still isolates the real disk via tempfile.TemporaryDirectory; test_cli drives main(argv) in-process (io.StringIO + redirect, no subprocess). Existing v1.1.0/v1.2.0/v1.3.0 tests are unchanged (append-only - only new test methods/classes added, no existing assertion modified). v1.6.0：新增 test_archive/test_reminders/test_chart_series 三个测试模块，python -X utf8 -m unittest discover 实测 371 tests OK（0 failures/0 errors），覆盖按年归档 WORM 无损/回滚/幂等、F1 重归档保留先前 id、账单提醒 as-of 只读幂等、图表数据序列与 JSON/CSV 序列化。v1.7.0：test_cli 追加 6 例（VersionFlagCliTests 2 例 --version 退出 0/无子命令即工作 + 单源漂移守卫 out.strip()==f'expense_tracker {__version__}'；SearchCliTests +4 例 search 合计行非空打印/整数分口径/空集不打印/list 不受影响），全套 python -X utf8 -m unittest discover -s tests 实测 377 tests OK（0 failures/0 errors，371 + 6）。"
+          }
+        ],
+        "verifier": {
+          "type": "tool",
+          "name": "generate.aisop.json:GeneratePackage.step7 / Generate1 (v1.5.0)"
+        },
+        "confidence": "high",
+        "limitations": "static check verifies the suites are present, non-trivial and passing (325 passed); it does not assert 100% branch coverage."
+      },
+      {
+        "criterion": "AC3",
+        "passed": true,
+        "method": "static",
+        "evidence": [
+          {
+            "type": "inspection",
+            "ref": "expense_tracker/README.md",
+            "summary": "The required headings '## Usage 使用示例', '## Errors 错误行为与退出码' and '## Tests 运行测试' are present and non-empty. v1.4.0 additions verified in the README: a '组合搜索过滤（search，v1.4.0）' section (search subcommand + list --note/--category-contains/--amount-min/--amount-max/--from/--to combined filters, AND-stacked, bounds validated => exit 1 not silent empty set) and a '月度报表（monthly，v1.4.0）' section (収支結余 + 环比 MoM/同比 YoY with year-rollover + 分类支出排行 + new-baseline divide-by-zero note + integer-cents/Decimal precision). The Usage section now lists add/list/search/report/monthly/categories/delete/edit + budget/export + recurring subcommands with real examples matching cli.py; the Errors section lists the exit 0/1/2 conventions; the Tests section reflects the 325-test suite (test_stats 34 / test_cli 80 / test_ledger 29 / test_migration 13). Existing v1.1.0-v1.4.0 sections are retained. v1.7.0: README 新增 `--version` 用法小节（`python -m expense_tracker --version` -> 'expense_tracker 1.7.0'，版本号单源不硬编码）与 search 合计行说明（非空结果末尾 收入合计/支出合计/收支净额 整数分口径、仅 search 不改 list、空集不打印），并追加 v1.7.0 Tests 现测总数 377 tests OK 的说明。"
+          }
+        ],
+        "verifier": {
+          "type": "tool",
+          "name": "generate.aisop.json:GeneratePackage.step7 / Generate1 (v1.5.0)"
+        },
+        "confidence": "high",
+        "limitations": "static check verifies section presence and non-emptiness, not prose quality beyond the command examples spot-verified against the real CLI."
+      },
+      {
+        "criterion": "AC4",
+        "passed": true,
+        "method": "static",
+        "evidence": [
+          {
+            "type": "inspection",
+            "ref": "ainp/expense_tracker.generation.json",
+            "summary": "generation.disclosure_policy is present and disclosure_policy.ai_generated_disclosure_required=true is set (required boolean field declared)."
+          }
+        ],
+        "verifier": {
+          "type": "tool",
+          "name": "generate.aisop.json:GeneratePackage.step7"
+        },
+        "confidence": "high",
+        "limitations": "static check verifies the policy field is declared, not that downstream distribution actually applies a label."
+      }
+    ],
+    "disclosure": {
+      "ai_generated": true,
+      "human_visible_label_present": false,
+      "machine_readable_metadata_present": true,
+      "limitations": "This package is AI-generated by the SoulBot AINP-creator pipeline. Disclosure is recorded as machine-readable metadata (this report + generation.json generator/disclosure fields plus the README's disclosure note); no separate human-visible watermark is embedded in the plain-text artifacts."
+    },
+    "overall": {
+      "conformant": true,
+      "reason": "v1.7.0 (MINOR, additive/backward-compatible): fail_ok=true (AC1/AC2/AC3 pass by real inspection + a green 377-test `python -X utf8 -m unittest discover -s tests` run, up from 371 at v1.6.0; +6 test_cli cases for --version single-source drift-guard + search totals line); gates_ok=true (disclosure_policy.ai_generated_disclosure_required=true satisfied by recorded disclosure evidence; governance.approval_required=false, status='draft' -> no outstanding approval gate) -> conformant = fail_ok AND gates_ok = true. Generate1 (this run) landed A1-opt1 (--version global flag, single-source from __init__::__version__) + FB-1 (search totals line, integer-cents via stats.summary, search-only so list stays byte-identical) into cli.py, B1+FB-1 tests into test_cli.py, and C1-C4 version/doc/manifest sync (version 1.6.0->1.7.0 across __init__.py + AINP.md frontmatter + generation.json + this report content_id; cli.py/test_cli.py/README.md artifact sha256 + plan_ref.sha256 recomputed via compute_sha256 SOLE-AUTHORITY, ainp_rehash --check exit 0). FB-USER-001 feedback digestion (FORM(1) writeback) is deferred to ReviewFinalize.step7_6 per the confirmed evolution_plan.",
+      "warnings": []
+    }
+  }
+}

@@ -1,0 +1,195 @@
+{
+  "schema": "ainp.v1.0.0.generationreport",
+  "generationreport": {
+    "generation_id": "flashcards",
+    "generator": {
+      "provider": "Anthropic",
+      "system": "SoulBot AINP-creator (soulbot_ainp_creator_evolution_aiap) generate.aisop.json",
+      "version": "0.3.0",
+      "content_id": "flashcards@1.1.0",
+      "generated_at": "2026-07-13T12:42:00Z"
+    },
+    "plan_ref": {
+      "path": "ainp/flashcards.generation.json",
+      "sha256": "f11971de5ca3f7ef14ef99dc608cfdb905ba7693ed7582e5419be7c7e2c119b0"
+    },
+    "artifacts": [
+      {
+        "id": "A1",
+        "file_id": "F1",
+        "path": "flashcards/flashcards/card_model.py",
+        "mime": "text/x-python",
+        "sha256": "93a3f82c9f4fccfbc410157ac8563dd22dbbcedaf5505f8a8b80dd18b5b8349b"
+      },
+      {
+        "id": "A2",
+        "file_id": "F2",
+        "path": "flashcards/flashcards/scheduler.py",
+        "mime": "text/x-python",
+        "sha256": "9ff570f988cff3415a89683f54f5d2c53e654add24825558b9f4bcf16dd1d2a6"
+      },
+      {
+        "id": "A3",
+        "file_id": "F3",
+        "path": "flashcards/flashcards/storage.py",
+        "mime": "text/x-python",
+        "sha256": "4486b47b53beea98385f8ce6170fcbeaaecc74faa0c0da4fd37af7aed0faa275"
+      },
+      {
+        "id": "A4",
+        "file_id": "F4",
+        "path": "flashcards/flashcards/statistics.py",
+        "mime": "text/x-python",
+        "sha256": "a838cd38b632d4e4d2601a29f25222168bf67e7bc78e441c80c85b3f9a3360a3"
+      },
+      {
+        "id": "A5",
+        "file_id": "F5",
+        "path": "flashcards/flashcards/cli.py",
+        "mime": "text/x-python",
+        "sha256": "1f33ed906ad9fb17f5d3b214e32d1d7ec155960717328a1d8e539545e5ab04c5"
+      },
+      {
+        "id": "A6",
+        "file_id": "F6",
+        "path": "flashcards/tests/test_card_model.py",
+        "mime": "text/x-python",
+        "sha256": "5661ca21e5682f507503a0737a95f6405cf2f31cafaf4da35d14154041ada3d3"
+      },
+      {
+        "id": "A7",
+        "file_id": "F7",
+        "path": "flashcards/tests/test_scheduler.py",
+        "mime": "text/x-python",
+        "sha256": "ff2c0efcb7dfb59a6e92e342843204329a6241992cf6d7943ed5ffbf76378111"
+      },
+      {
+        "id": "A8",
+        "file_id": "F8",
+        "path": "flashcards/tests/test_storage.py",
+        "mime": "text/x-python",
+        "sha256": "a3f309addecb8408bd93c7d90150be42fea674a7ce2c1471919d4ca12dfd2486"
+      },
+      {
+        "id": "A9",
+        "file_id": "F9",
+        "path": "flashcards/tests/test_statistics.py",
+        "mime": "text/x-python",
+        "sha256": "09e16910f4b202cdfb9a0b93f67b9ec10019dc0445e6e052aeb8b2daec3d8238"
+      },
+      {
+        "id": "A10",
+        "file_id": "F10",
+        "path": "flashcards/tests/test_cli.py",
+        "mime": "text/x-python",
+        "sha256": "2cbcb65674ee96838beb14bb1290134bb594d369bb156fc7cfb2663197422b1c"
+      },
+      {
+        "id": "A11",
+        "file_id": "F11",
+        "path": "flashcards/flashcards/__init__.py",
+        "mime": "text/x-python",
+        "sha256": "3ed3353719f31f87ba5f2a79ef89ba6b32106e2c027244bbc6b2c8aa26e26b7c"
+      },
+      {
+        "id": "A12",
+        "file_id": "F12",
+        "path": "flashcards/flashcards/__main__.py",
+        "mime": "text/x-python",
+        "sha256": "ad6e5149d4a33e96c7df5a8fa69c292d9b8412da55f8d57f3dbecef60b2a2e30"
+      },
+      {
+        "id": "A13",
+        "file_id": "F13",
+        "path": "flashcards/README.md",
+        "mime": "text/markdown",
+        "sha256": "d87b30c7ff0ac8a9882b3c8f5679e1731abf2c465f0823153eb500ce35562dcf"
+      }
+    ],
+    "acceptance_results": [
+      {
+        "criterion": "AC1",
+        "passed": true,
+        "method": "static",
+        "evidence": [
+          {
+            "type": "inspection",
+            "ref": "flashcards/flashcards/",
+            "summary": "The five layered source modules are present and non-empty with their key structural elements: card_model.py has validate_quality (0..5, rejects bool and out-of-range), EASE_FLOOR=1.3, INITIAL_EASE=2.5, immutable Card (front/back + SM-2 state) and Deck (with the next_card_id > max(id) monotonic invariant in __post_init__ and from_dict backward-compat). scheduler.py has next_ease implementing the exact SM-2 EF formula EF' = EF + (0.1 - (5-q)*(0.08 + (5-q)*0.02)) clamped to 1.3, next_interval (q<3 -> 1 day; n=1 -> 1; n=2 -> 6; n>2 -> ceil(prev*EF')), review_card (q<3 resets repetitions=0/interval=1 but PRESERVES the evolved EF, never resets to 2.5), and due_cards. storage.py has crash-safe atomic write (_atomic_write_json using tempfile.mkstemp + flush + os.fsync + os.replace + best-effort dir fsync) plus create_deck, add_card (consumes+advances per-deck next_card_id), delete_card (does NOT roll back next_card_id), update_card, and the v1.1.0 append-only review_log surface: STORE_SCHEMA_VERSION==2, append_review (appends {deck,card_id,date} and persists schema 2) and review_log() (reads the log back; legacy v1 ledgers with no review_log load as []). statistics.py has today_due_count, mastery_distribution (new/learning/young/mature), _reviewed_dates (collects study dates from the append-only review_log — deck field intentionally ignored, a study day is deck-agnostic; falls back to per-card last_reviewed only when no review_log is given), and study_streak (now derived from the review_log via _reviewed_dates, with same-day grace / backward-walk / stop-on-gap / same-day-dedupe) — closing the lossy last_reviewed-snapshot undercount (single card reviewed 3 consecutive days now yields streak 3, not 1). cli.py has argparse + add_subparsers + def main returning 0/1/2 and _DISPATCH containing new-deck/decks/add/delete/review/grade/stats; __init__.py exposes the public API + __version__='1.0.0' and __main__.py wires python -m flashcards. Real end-to-end runtime spot-check via `python -m flashcards --data-file <tmp> --today 2026-07-09`: new-deck 日语 -> exit 0; add x2 -> cards #1,#2; grade 日语 1 5 -> exit 0 ('下次复习 2026-07-10, 间隔 1 天, ease 2.6' — confirms first correct review I=1, EF 2.5->2.6); delete 日语 2 -> exit 0; re-add -> new card gets #3 (NOT reused 2, monotonic next_card_id confirmed end-to-end); stats -> 今日到期 1 / 连续学习天数 1 / 掌握度 新卡1 学习中1; grade 日语 1 9 -> exit 1 (quality out-of-range rejected); delete 日语 abc -> exit 2 (argparse non-integer id)."
+          }
+        ],
+        "verifier": {
+          "type": "tool",
+          "name": "generate.aisop.json:GeneratePackage.step7"
+        },
+        "confidence": "high",
+        "limitations": "static check verifies structural presence and observed runtime output for a sample of commands, not exhaustive numerical correctness of the SM-2 scheduler across all possible inputs."
+      },
+      {
+        "criterion": "AC2",
+        "passed": true,
+        "method": "static",
+        "evidence": [
+          {
+            "type": "inspection",
+            "ref": "flashcards/tests/",
+            "summary": "The five per-module test files run green — `python -X utf8 -m unittest discover -s tests` reported 'Ran 93 tests ... OK' (re-run at Generate2 quality-retest against the modified v1.1.0 draft; 79->93 across the evolution: +10 in Generate1 for the review_log/streak fix, +4 in ModifyStep for quality-hardening regressions). Per-class coverage confirmed: test_card_model (ValidateQuality/ValidateDate/Card/Deck: 0..5 domain incl bool-reject, ISO date incl 2026-02-30 reject, ease-floor, Deck next_id>max invariant + from_dict backward-compat); test_scheduler is the LOAD-BEARING SM-2 boundary suite — NextEaseTests asserts EF exact values per q (q5=2.6/q4=2.5/q3=2.36/q2=2.18/q1=1.96/q0=1.7), EF floor 1.3, and ease-hell (20 consecutive zeros never below 1.3); NextIntervalTests asserts failed-review interval is 1 not 0, n=1/n=2 fixed 1/6 (EF-independent), n>2 = ceil(prev*EF') rounding UP (13*1.3=16.9->17); ReviewCardTests asserts first/second/third correct reviews (I=1/6/15), the q<3 reset-reps-and-interval-but-KEEP-ease case (r3.ease != INITIAL_EASE, equals next_ease of the evolved EF), the q3-is-pass / q2-is-fail boundary, and immutability of the original card; test_storage isolates the real disk with tempfile.TemporaryDirectory and includes the delete-highest-then-add-no-reuse regression, monotonic next_card_id, atomic-write-leaves-no-temp, corrupt/missing-key file rejection, legacy-ledger backward-compat, plus the review_log suite (append_review appends {deck,card_id,date} and bumps on-disk schema 1->2, review_log() reads it back, and the ModifyStep v1-ledger silent-upgrade-via-add_card no-data-loss pin); test_statistics covers today-due, mastery buckets, and study_streak now derived from the append-only review_log — including the single-card-consecutive-review streak regression (single card reviewed 3 consecutive days => streak 3, closing the lossy last_reviewed-snapshot defect where it read 1), the four counting invariants (backward-walk / today-grace / stop-on-gap / same-day-dedupe), cross-deck date dedupe/span (deck field ignored, global metric), month-boundary rollover (06-30->07-01 => 2), duplicate-log-entry idempotence, and the v1-ledger last_reviewed fallback for backward-compat; test_cli drives main(argv) in-process (io.StringIO out/err/in_stream, no subprocess) covering exit 0/1/2 including the delete-then-add-no-reuse end-to-end path and interactive review grading. One real failure was found and fixed honestly during authoring: test_cli.test_no_subcommand originally asserted membership on the StringIO object instead of its .getvalue() string — a test bug, corrected to err.getvalue(); the CLI code was already returning exit 2 with 'error: 缺少子命令' on stderr."
+          }
+        ],
+        "verifier": {
+          "type": "tool",
+          "name": "generate.aisop.json:GeneratePackage.step7"
+        },
+        "confidence": "high",
+        "limitations": "static check verifies the suites are present, non-trivial and passing (Ran 93 tests, OK); it does not assert 100% branch coverage."
+      },
+      {
+        "criterion": "AC3",
+        "passed": true,
+        "method": "static",
+        "evidence": [
+          {
+            "type": "inspection",
+            "ref": "flashcards/README.md",
+            "summary": "The required headings '## Usage 使用示例', '## Errors 错误行为与退出码' and '## Tests 运行测试' are present and non-empty. Usage has real command examples matching cli.py behavior (new-deck/add/decks, review incl --limit, grade non-interactive, delete, stats global+per-deck) plus an SM-2 quality-score meaning table (0..5) and a 'python -m flashcards' invocation. A dedicated 'SM-2 间隔重复算法说明' section states the EF formula, the 1.3 floor, q<3 preserving EF with interval 1, and the n=1/n=2 fixed + n>2 ceil rules. The '数据与持久化' section documents crash-safe atomic write, the monotonic next_card_id (delete does not reuse ids), the honest no-.bak absence, and the v1.1.0 append-only review_log (每次复习追加一条学习日期; on-disk schema_version bumped 1->2; legacy no-review_log ledgers fall back to the old last_reviewed derivation) that study_streak now reads to fix the lossy-snapshot undercount. Errors lists exit codes 0/1/2 with examples (unknown deck/card, quality out-of-range, illegal date -> 1; missing subcommand/arg, non-integer id -> 2). Tests documents `python -m unittest discover -s tests` and the 93-test per-module breakdown (含 review_log 追加持久化 + 单卡连续复习 streak 回归)."
+          }
+        ],
+        "verifier": {
+          "type": "tool",
+          "name": "generate.aisop.json:GeneratePackage.step7"
+        },
+        "confidence": "high",
+        "limitations": "static check verifies section presence and non-emptiness, not prose quality beyond the command examples spot-verified against the real CLI."
+      },
+      {
+        "criterion": "AC4",
+        "passed": true,
+        "method": "static",
+        "evidence": [
+          {
+            "type": "inspection",
+            "ref": "ainp/flashcards.generation.json",
+            "summary": "generation.disclosure_policy is present and disclosure_policy.ai_generated_disclosure_required=true is set (required boolean field declared)."
+          }
+        ],
+        "verifier": {
+          "type": "tool",
+          "name": "generate.aisop.json:GeneratePackage.step7"
+        },
+        "confidence": "high",
+        "limitations": "static check verifies the policy field is declared, not that downstream distribution actually applies a label."
+      }
+    ],
+    "disclosure": {
+      "ai_generated": true,
+      "human_visible_label_present": false,
+      "machine_readable_metadata_present": true,
+      "limitations": "This package is AI-generated by the SoulBot AINP-creator pipeline. Disclosure is recorded as machine-readable metadata (this report + generation.json generator/disclosure fields plus the README's disclosure note); no separate human-visible watermark is embedded in the plain-text artifacts."
+    },
+    "overall": {
+      "conformant": true,
+      "reason": "fail_ok=true (3/3 fail-severity criteria AC1/AC2/AC3 passed by real inspection + a green 93-test unittest run and a real python -m flashcards end-to-end spot-check); gates_ok=true (disclosure_policy.ai_generated_disclosure_required=true is satisfied by recorded disclosure evidence disclosure.ai_generated=true + machine_readable_metadata_present=true; governance.approval_required=false and status='draft' so no approval gate is outstanding) -> conformant = fail_ok AND gates_ok = true.",
+      "warnings": []
+    }
+  }
+}

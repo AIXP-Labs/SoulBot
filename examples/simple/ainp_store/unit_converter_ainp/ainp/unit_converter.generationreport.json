@@ -1,0 +1,113 @@
+{
+  "schema": "ainp.v1.0.0.generationreport",
+  "generationreport": {
+    "generation_id": "unit_converter",
+    "generator": {
+      "provider": "Anthropic",
+      "system": "SoulBot AINP-creator (soulbot_ainp_creator_evolution_aiap) generate.aisop.json",
+      "version": "0.2.1",
+      "content_id": "unit_converter@1.1.0",
+      "generated_at": "2026-07-09T05:00:42Z"
+    },
+    "plan_ref": {
+      "path": "ainp/unit_converter.generation.json",
+      "sha256": "4f7ae696dfb43e5424049f02b62f1a39db2d4f87d7a84a47dad1b02aac0a131f"
+    },
+    "artifacts": [
+      {
+        "id": "A1",
+        "file_id": "F1",
+        "path": "unit_converter/unit_converter.py",
+        "mime": "text/x-python",
+        "sha256": "3f1afd48460d66890bc08408f6b20303b216694d0403d820a1e815dd319d0286"
+      },
+      {
+        "id": "A2",
+        "file_id": "F2",
+        "path": "unit_converter/README.md",
+        "mime": "text/markdown",
+        "sha256": "736ca33aba720ce981d4464f90ec1221a5eb0110ce516bc22c7f09f5268f35d4"
+      },
+      {
+        "id": "A3",
+        "file_id": "F3",
+        "path": "unit_converter/test_unit_converter.py",
+        "mime": "text/x-python",
+        "sha256": "db4687d2b42f968b99882b8ea3c2299fef219802fb0cb19596936c1d95d606d8"
+      }
+    ],
+    "acceptance_results": [
+      {
+        "criterion": "AC1",
+        "passed": true,
+        "method": "static",
+        "evidence": [
+          {
+            "type": "inspection",
+            "ref": "unit_converter/unit_converter.py",
+            "summary": "grep found argparse (5 occurrences), 'def convert' (1), and the 273.15 Kelvin offset (6) -> required structural elements present and non-empty. 25/25 unittest cases pass and CLI invocations return correct results (100 cm->1.0 m, 5 kg->11.023113109243878 lb, 100 C->212.0 F)."
+          }
+        ],
+        "verifier": { "type": "tool", "name": "generate.aisop.json:GeneratePackage.step7" },
+        "confidence": "high",
+        "limitations": "static check verifies structural presence and observed runtime output, not exhaustive numerical correctness across all inputs."
+      },
+      {
+        "criterion": "AC2",
+        "passed": true,
+        "method": "static",
+        "evidence": [
+          {
+            "type": "inspection",
+            "ref": "unit_converter/README.md",
+            "summary": "grep confirmed the required headings '## Usage' (1), '## Errors' (1) and '## Tests' (1) are present and non-empty; the '## Tests' section documents the two test layers (conversion layer + CLI main(argv) exit-code layer) and the total of 31 tests (25 conversion + 6 CLI), including the -p/--precision exit-0 variant and the non-numeric-value exit-2 sub-path added in the ModifyStep quality-fix pass."
+          }
+        ],
+        "verifier": { "type": "tool", "name": "generate.aisop.json:GeneratePackage.step7" },
+        "confidence": "high",
+        "limitations": "static check verifies section presence and non-emptiness, not prose quality or example currency beyond the ones spot-verified against the CLI."
+      },
+      {
+        "criterion": "AC3",
+        "passed": true,
+        "method": "static",
+        "evidence": [
+          {
+            "type": "inspection",
+            "ref": "unit_converter/test_unit_converter.py",
+            "summary": "grep counted 31 'def test_' methods across LengthConversionTests, WeightConversionTests, TemperatureConversionTests, ErrorHandlingTests and MainCliExitCodeTests; the full suite runs green (Ran 31 tests, OK). The 25 pre-existing convert()-layer tests are unchanged (append-only); the 6 CLI tests drive the main(argv) entry point in-process (stdlib io.StringIO + contextlib.redirect_stdout/redirect_stderr) covering exit code 0 (success '100 cm'->'1.0' with empty stderr, and the -p/--precision variant '1 mi km -p 3'->'1.609'), exit code 1 (unknown-unit and cross-category refusals, each with an 'error:' stderr message and empty stdout), and exit code 2 across two distinct sub-paths (a missing argument and a non-numeric value, both argparse SystemExit with a 'usage' stderr message). The ModifyStep quality-fix pass added the -p/--precision (F3) and non-numeric-value (F4) coverage tests and hardened the existing CLI tests with success-path empty-stderr, refusal-path empty-stdout and symmetric f-string diagnostics (F1/F2/F5), 29 -> 31 tests."
+          }
+        ],
+        "verifier": { "type": "tool", "name": "generate.aisop.json:GeneratePackage.step7" },
+        "confidence": "high",
+        "limitations": "static check verifies the suite is present, non-trivial and passing; it does not assert 100% branch coverage. The main() exit-code paths (0/1/2) are now directly exercised at the CLI layer, but exhaustive numerical correctness across all inputs is still out of scope."
+      },
+      {
+        "criterion": "AC4",
+        "passed": true,
+        "method": "static",
+        "evidence": [
+          {
+            "type": "inspection",
+            "ref": "ainp/unit_converter.generation.json",
+            "summary": "generation.disclosure_policy is present and disclosure_policy.ai_generated_disclosure_required=true is set (required boolean field declared)."
+          }
+        ],
+        "verifier": { "type": "tool", "name": "generate.aisop.json:GeneratePackage.step7" },
+        "confidence": "high",
+        "limitations": "static check verifies the policy field is declared, not that downstream distribution actually applies a label."
+      }
+    ],
+    "disclosure": {
+      "ai_generated": true,
+      "human_visible_label_present": false,
+      "machine_readable_metadata_present": true,
+      "limitations": "This package is AI-generated by the SoulBot AINP-creator pipeline. Disclosure is recorded as machine-readable metadata (this report + generation.json generator/disclosure fields); no separate human-visible watermark is embedded in the plain-text artifacts."
+    },
+    "overall": {
+      "conformant": true,
+      "reason": "fail_ok=true (3/3 fail-severity criteria AC1/AC2/AC3 passed); gates_ok=true (disclosure_policy.ai_generated_disclosure_required=true is satisfied by recorded disclosure evidence disclosure.ai_generated=true + machine_readable_metadata_present=true; governance.approval_required=false and status='draft' so no approval gate is outstanding) -> conformant = fail_ok AND gates_ok = true.",
+      "warnings": []
+    }
+  }
+}

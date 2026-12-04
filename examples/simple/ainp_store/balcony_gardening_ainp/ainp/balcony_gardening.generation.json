@@ -1,0 +1,304 @@
+{
+  "schema": "ainp.v1.0.0.generation",
+  "generation": {
+    "id": "balcony_gardening",
+    "version": "1.0.0",
+    "title": "balcony_gardening - 城市家庭阳台种菜入门指南",
+    "summary": "A plain-text, Chinese-language beginner's guide to growing vegetables on an apartment balcony, for city families with no prior experience. Covers balcony condition assessment (orientation/light/load-bearing), container and soil selection, beginner-friendly four-season vegetable recommendations, watering and fertilizing daily care, and a home response to common pests and diseases. Fully offline educational reference: no code, no network, no personal-data collection, no automated decisions. Load-bearing safety is treated as a defer-to-professional boundary throughout.",
+    "status": "draft",
+    "source": "agent",
+    "artifact_type": "document",
+    "brief": {
+      "goal": "Produce an offline, plain-text Chinese markdown AINP project package: a beginner-friendly balcony vegetable-gardening guide for urban families, covering balcony condition assessment (orientation/light/load-bearing), container and soil selection, four-season beginner vegetable recommendations, watering/fertilizing daily care, and common pest/disease home response.",
+      "tone": "clear, encouraging, plain Chinese for a general novice family audience; practical and beginner-first; conservative and honest about safety, especially balcony load-bearing",
+      "requirements": [
+        "The guide body content is written in Chinese, plain markdown, fully offline (no code, no APIs, no persistence).",
+        "M1 balcony condition assessment: orientation and light-hour guidance (sun-loving vs shade-tolerant crops) and a load-bearing safety boundary that defers to property management / structural professionals and never computes a numeric limit.",
+        "M2 container and soil selection: container depth/size/drainage-hole guidance, use of purpose-made growing mix over garden soil, and the 'no gravel at the bottom of the pot' drainage myth correction.",
+        "M3 four-season beginner vegetable recommendations: beginner-friendly crops (lettuce/cherry-tomato/radish/spinach/kale/herbs) and a cool-season vs warm-season four-season framework with container seasonal behavior.",
+        "M4 watering and fertilizing daily care: finger-test on-demand watering (water thoroughly to drainage), slow-release vs liquid fertilizing without brand/dosage recommendation, and common beginner mistakes.",
+        "M5 common pest and disease home response: an escalation ladder that prioritizes observation and physical/low-toxicity methods before any chemical, with food-safety cautions and no specific pesticide brand/dosage.",
+        "S1 (AI-generated disclosure): every content file (overview + five topic files) carries a prominent AI-generated disclosure label, and the plan declares ai_generated_disclosure_required + human_visible_label_required.",
+        "S2 (load-bearing defer-to-professional safety note): every place that touches balcony load-bearing carries an explicit 'consult property management / structural professional' escalation and the guide never provides a load-bearing calculation."
+      ]
+    },
+    "content_architecture": {
+      "root": "balcony_gardening",
+      "files": [
+        {
+          "id": "F1",
+          "path": "balcony_gardening/总览.md",
+          "type": "markdown",
+          "mime": "text/markdown",
+          "role": "documentation",
+          "required": true,
+          "summary": "Overview / index file: prominent AI-generated notice and load-bearing defer-to-professional reminder, project description and scope, a table linking the five topic files (M1-M5), how-to-use steps, applicability/out-of-scope caveats, and an honesty-boundary note.",
+          "points": [
+            {
+              "id": "P1",
+              "order": 1,
+              "title": "重要说明:AI 生成披露 + 承重安全提醒",
+              "requirements": [
+                "顶部给出显著的 AI 生成披露:本指南由 AI 生成,是科普参考,不是专业农艺或结构意见。",
+                "明确提示凡涉及阳台承重的决定,应先咨询物业或结构专业人员,本指南不计算承重数字。"
+              ],
+              "acceptance_refs": ["AC1", "AC3", "AC4"]
+            },
+            {
+              "id": "P2",
+              "order": 2,
+              "title": "项目说明、五主题索引与使用方法",
+              "requirements": [
+                "说明本指南面向零经验的城市家庭,目标是把常见蔬菜养活养到能吃,并避开新手常见坑。",
+                "以表格链接 M1-M5 五份主题文件,并给出使用步骤、适用/不适用范围与诚实边界。"
+              ],
+              "acceptance_refs": ["AC1"]
+            }
+          ]
+        },
+        {
+          "id": "F2",
+          "path": "balcony_gardening/阳台条件评估.md",
+          "type": "markdown",
+          "mime": "text/markdown",
+          "role": "documentation",
+          "required": true,
+          "summary": "M1 balcony condition assessment: AI-generated disclaimer, orientation and light-hour guidance (sun-loving 6-8h vs shade-tolerant leafy crops, how to measure light with no tools, seasonal variation), and a load-bearing safety section that defers to property/structural professionals, plus wind/drainage/water-access considerations.",
+          "points": [
+            {
+              "id": "P3",
+              "order": 1,
+              "title": "M1:朝向与光照评估",
+              "requirements": [
+                "顶部 AI 生成披露声明。",
+                "讲清喜阳果菜约需 6-8 小时直射、叶菜可耐半阴 3-5 小时,给出南/东/西/北朝向的一般规律,以及不用工具测光照与季节差异的方法。"
+              ],
+              "acceptance_refs": ["AC2", "AC3"]
+            },
+            {
+              "id": "P4",
+              "order": 2,
+              "title": "M1:承重安全红线(转专业)",
+              "requirements": [
+                "把承重作为安全红线单独成节:湿土显著加重,住宅阳台荷载有限。",
+                "以就医式转专业提示要求先咨询物业/结构专业人员确认承重限值,明确本指南不计算任何承重数字,并给出均匀布重、优先选轻、按湿重估算、有疑虑就减量等一般性提醒。"
+              ],
+              "acceptance_refs": ["AC2", "AC4"]
+            }
+          ]
+        },
+        {
+          "id": "F3",
+          "path": "balcony_gardening/容器与土壤.md",
+          "type": "markdown",
+          "mime": "text/markdown",
+          "role": "documentation",
+          "required": true,
+          "summary": "M2 container and soil selection: AI-generated disclaimer, container depth/size/material and mandatory drainage holes, use of purpose-made growing mix over garden soil, the 'no gravel at pot bottom' drainage-myth correction, and a beginner starter checklist.",
+          "points": [
+            {
+              "id": "P5",
+              "order": 1,
+              "title": "M2:容器选择与土壤基质",
+              "requirements": [
+                "顶部 AI 生成披露声明。",
+                "讲清容器深度(叶菜 15-20cm、果菜 20cm 以上)、宁大勿小、必须有排水孔、材质取舍,以及用营养土/栽培基质而非园土的理由。"
+              ],
+              "acceptance_refs": ["AC2", "AC3"]
+            },
+            {
+              "id": "P6",
+              "order": 2,
+              "title": "M2:排水与盆底铺石子误区",
+              "requirements": [
+                "破除盆底铺石子的误区:铺石子不改善排水反而抬高积水层。",
+                "给出正确做法(整盆同种疏松基质、依靠排水孔、孔上垫纱网而非石子、浇后倒掉托盘余水)与起步清单。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        },
+        {
+          "id": "F4",
+          "path": "balcony_gardening/四季蔬菜推荐.md",
+          "type": "markdown",
+          "mime": "text/markdown",
+          "role": "documentation",
+          "required": true,
+          "summary": "M3 four-season beginner vegetable recommendations: AI-generated disclaimer, beginner-friendly crops (lettuce/cherry-tomato/radish/spinach/kale/herbs), a cool-season vs warm-season split with a generic four-season framework table, container seasonal behavior, and first-season advice.",
+          "points": [
+            {
+              "id": "P7",
+              "order": 1,
+              "title": "M3:新手友好品种与冷暖季划分",
+              "requirements": [
+                "顶部 AI 生成披露声明,并声明季节安排是通用框架、请按本地气候调整、不提供精确播种日历。",
+                "推荐新手易成功的蔬菜与香草,区分冷季菜(生菜/菠菜/萝卜/羽衣甘蓝)与暖季菜(番茄/辣椒/黄瓜/豆角)。"
+              ],
+              "acceptance_refs": ["AC2", "AC3"]
+            },
+            {
+              "id": "P8",
+              "order": 2,
+              "title": "M3:四季框架与容器季节特点",
+              "requirements": [
+                "给出春夏秋冬的通用起步框架表(明确请按本地气候微调)。",
+                "说明容器升温/降温/失水都快的季节特性与夏冬应对,以及给第一季不贪多、对上光照的建议。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        },
+        {
+          "id": "F5",
+          "path": "balcony_gardening/浇水施肥养护.md",
+          "type": "markdown",
+          "mime": "text/markdown",
+          "role": "documentation",
+          "required": true,
+          "summary": "M4 watering and fertilizing daily care: AI-generated disclaimer, finger-test on-demand watering (water thoroughly to drainage, avoid standing water), slow-release vs liquid fertilizing with dilute-not-strong discipline and no brand/dosage, plus other daily care and the three common beginner mistakes.",
+          "points": [
+            {
+              "id": "P9",
+              "order": 1,
+              "title": "M4:按需浇水与施肥要点",
+              "requirements": [
+                "顶部 AI 生成披露声明,并声明不推荐具体化肥品牌或精确配比、施肥按产品标签。",
+                "讲清手指试土按需浇水、要浇就浇透至排水孔、频率随环境变、看植株信号;施肥少量多次、缓释与水溶两种思路、宁淡勿浓、别给干土施肥。"
+              ],
+              "acceptance_refs": ["AC2", "AC3"]
+            },
+            {
+              "id": "P10",
+              "order": 2,
+              "title": "M4:日常养护与新手常见错误",
+              "requirements": [
+                "给出光照跟随、支撑牵引、采收即养护、清理病叶、每天观察等日常养护。",
+                "总结新手最容易犯的三个错误(浇水方式、施肥过量、盆小加积水)及纠正。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        },
+        {
+          "id": "F6",
+          "path": "balcony_gardening/病虫害家庭应对.md",
+          "type": "markdown",
+          "mime": "text/markdown",
+          "role": "documentation",
+          "required": true,
+          "summary": "M5 common pest and disease home response: AI-generated disclaimer with no diagnosis / no specific pesticide brand or dosage, an escalation ladder (prevention/observation -> physical removal -> low-toxicity/home methods -> natural enemies -> chemical last), common problems and responses, food-safety cautions (label use, pre-harvest interval, wash after harvest), and when to leave minor issues alone.",
+          "points": [
+            {
+              "id": "P11",
+              "order": 1,
+              "title": "M5:分级升级原则与常见问题应对",
+              "requirements": [
+                "顶部 AI 生成披露声明,明确不做精准诊断、不推荐具体农药品牌或喷施剂量。",
+                "给出从预防观察->物理清除->低毒/家用->天敌->化学最后一步的分级升级原则,并列出蚜虫/红蜘蛛/白粉虱/菜青虫/白粉病/根腐黄叶的优先温和应对。"
+              ],
+              "acceptance_refs": ["AC2", "AC3"]
+            },
+            {
+              "id": "P12",
+              "order": 2,
+              "title": "M5:用药食用安全与放手判断",
+              "requirements": [
+                "给出食用蔬菜的用药安全底线:能不喷就不喷、必须用药按标签、遵守采收安全间隔、不自配偏方、采收后清洗、误食过敏防范。",
+                "说明什么时候可以放手(轻微危害继续观察、蔓延快才升级、反复出问题多为环境问题)。"
+              ],
+              "acceptance_refs": ["AC2"]
+            }
+          ]
+        }
+      ]
+    },
+    "risk_profile": {
+      "risk_level": "low",
+      "risk_tags": [],
+      "deployment_scope": "internal_draft",
+      "intended_audience": "City apartment families with a balcony and no prior gardening experience, wanting a plain-language beginner reference for growing common vegetables at home.",
+      "rationale": "The artifact is static, offline plain-text educational content about balcony vegetable gardening — no network access, no personal-data collection, no automated decision-making, and no diagnosis. It falls outside any high_risk_types tag. The only safety-sensitive topic (balcony load-bearing) is handled by an explicit defer-to-professional boundary that never provides a structural calculation, so the package is classified low-risk with AI-generation disclosure but no human-approval gate required."
+    },
+    "constraints": [
+      {
+        "id": "RL1",
+        "type": "disclosure",
+        "description": "AI-generated disclosure: every content file (overview + five topic files) must carry a prominent AI-generated disclosure label, and the plan must declare ai_generated_disclosure_required and human_visible_label_required true. Axiom 0 favors honest disclosure of AI-generated origin.",
+        "condition": "Every content file must carry a prominent AI-generated disclosure label ('本指南由 AI 生成' / '本文由 AI 生成'), and disclosure_policy.ai_generated_disclosure_required and human_visible_label_required must both be true.",
+        "enforced_by": [
+          {
+            "stage": "plan_validation",
+            "assurance": "static",
+            "mechanism": "validator:disclosure.policy_declared",
+            "limitations": "AC3 static check asserts disclosure_policy is present with the required boolean fields declared true and that each of the six content files carries an AI-generated label; static presence checks do not guarantee a downstream renderer preserves the human-visible label."
+          },
+          {
+            "stage": "report_check",
+            "assurance": "evidence_recorded",
+            "mechanism": "report:acceptance_results.AC3",
+            "limitations": "The generation report records grep inspection evidence that all six content files carry the AI-generated disclosure label. Evidence is recorded, not independently re-executed by a third party."
+          }
+        ]
+      },
+      {
+        "id": "RL2",
+        "type": "safety",
+        "description": "Load-bearing defer-to-professional boundary: every place the guide touches balcony load-bearing must carry an explicit escalation to consult property management / a structural professional, and the guide must NEVER provide a load-bearing calculation or a specific numeric limit for the reader's balcony.",
+        "condition": "Every load-bearing reference must defer to property management / structural professionals for the actual limit, and the guide must never compute or assert a numeric load-bearing limit for the reader's balcony.",
+        "enforced_by": [
+          {
+            "stage": "plan_validation",
+            "assurance": "static",
+            "mechanism": "validator:structure.sections_nonempty",
+            "limitations": "AC4 static check asserts M1 (阳台条件评估.md) contains a dedicated load-bearing safety section with a defer-to-professional escalation ('咨询物业/结构专业人员'), present and non-empty; static presence checks do not judge whether the reader will actually consult a professional."
+          },
+          {
+            "stage": "report_check",
+            "assurance": "evidence_recorded",
+            "mechanism": "report:acceptance_results.AC4",
+            "limitations": "The generation report records grep inspection evidence that the load-bearing defer-to-professional escalation is present in M1 (and echoed in 总览/M2) and that no numeric load-bearing limit is asserted. Evidence is recorded, not independently re-executed by a third party."
+          }
+        ]
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC1",
+        "description": "The overview file 总览.md contains its required sections (project description, five-topic index table, how-to-use, applicability) present and non-empty.",
+        "severity": "fail",
+        "verification": { "method": "static", "check_id": "structure.sections_nonempty" }
+      },
+      {
+        "id": "AC2",
+        "description": "Each of the five topic files (M1 阳台条件评估 / M2 容器与土壤 / M3 四季蔬菜推荐 / M4 浇水施肥养护 / M5 病虫害家庭应对) contains its required topic sections, present and non-empty.",
+        "severity": "fail",
+        "verification": { "method": "static", "check_id": "structure.sections_nonempty" }
+      },
+      {
+        "id": "AC3",
+        "description": "The disclosure_policy object is present with ai_generated_disclosure_required and human_visible_label_required declared true, and each of the six content files carries the AI-generated disclosure label.",
+        "severity": "fail",
+        "verification": { "method": "static", "check_id": "disclosure.policy_declared" }
+      },
+      {
+        "id": "AC4",
+        "description": "M1 阳台条件评估.md carries a load-bearing safety section with an explicit defer-to-professional escalation (consult property management / structural professional), present and non-empty, and no numeric load-bearing limit is asserted.",
+        "severity": "fail",
+        "verification": { "method": "static", "check_id": "structure.sections_nonempty" }
+      }
+    ],
+    "governance": {
+      "status": "draft",
+      "risk_level": "low",
+      "review_required": false,
+      "approval_required": false,
+      "created_by": "soulbot_ainp_creator_evolution_aiap"
+    },
+    "disclosure_policy": {
+      "ai_generated_disclosure_required": true,
+      "human_visible_label_required": true,
+      "machine_readable_metadata_required": true
+    }
+  }
+}
