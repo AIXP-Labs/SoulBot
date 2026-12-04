@@ -46,7 +46,6 @@ import json
 import os
 import re
 import sys
-from pathlib import Path
 
 
 def enumerate_aisop_files(directory: str) -> list:
@@ -118,10 +117,18 @@ def update_yaml_frontmatter_hash(filepath: str, new_hash: str) -> bool:
     with open(filepath, "r", encoding="utf-8") as f:
         content = f.read()
 
-    # Pattern matches governance_hash field in YAML frontmatter
-    # Handles both quoted and unquoted hash values
-    # Strictly matches 64 hex chars (SHA-256 digest) for validation (S3)
-    pattern = r'(governance_hash:\s*)"?[a-f0-9]{64}"?'
+    # Pattern matches governance_hash field in YAML frontmatter.
+    # Two alternatives: (1) any quoted single-line value — covers real 64-hex
+    # digests AND non-hex bootstrap placeholders like
+    # "PENDING_RECOMPUTE_AFTER_CONTENT_FINAL"; (2) a bare 64-hex digest (S3
+    # legacy unquoted form). v0.2.0 evolution finding (ainp creator): the old
+    # hex-only pattern missed a quoted placeholder value, fell through to the
+    # insert branch, and produced a DUPLICATE governance_hash line — field
+    # PRESENCE (not value shape) must decide update-vs-insert. Whitespace is
+    # [ \t]* (never \s*): \s matches newlines and could swallow the line break
+    # before the next key. The neighbouring governance_hash_canonical_version
+    # key is safe: the pattern requires ':' immediately after 'governance_hash'.
+    pattern = r'(governance_hash:[ \t]*)("[^"\n]*"|[a-f0-9]{64})'
     replacement = rf'\g<1>"{new_hash}"'
 
     # I3 fail-closed: AIAP.md 历史上在 `summary:` 后带第二个 governance_hash 副本,

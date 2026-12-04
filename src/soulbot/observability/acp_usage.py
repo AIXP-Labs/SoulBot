@@ -3,8 +3,6 @@
 SoulBot uses ACP (subprocess CLI tools with subscription billing) not Anthropic
 API, so precise token/cost is unavailable. This module provides rough estimates
 for observability/budgeting — NOT for actual billing.
-
-Reference: Doc 12 v2.3 §6.1
 """
 from __future__ import annotations
 

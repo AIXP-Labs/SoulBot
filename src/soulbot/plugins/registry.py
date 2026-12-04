@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections import deque
-from typing import TYPE_CHECKING, Any
+from contextlib import asynccontextmanager
+from contextvars import ContextVar
+from typing import TYPE_CHECKING, Any, AsyncIterator
 
-from .interface import PluginInterface
+from ..privacy import public_exception_summary
+from .interface import PluginInterface, PluginStatus
 
 if TYPE_CHECKING:
     from ..bus.event_bus import EventBus
@@ -28,7 +32,14 @@ class PluginRegistry:
         self._plugins: dict[str, PluginInterface] = {}
         self._dependencies: dict[str, list[str]] = {}
         self._bus = bus
-        self._call_stack: set[str] = set()  # shared circular-call detection
+        self._call_stack: ContextVar[tuple[str, ...]] = ContextVar(
+            f"soulbot_plugin_call_stack_{id(self)}",
+            default=(),
+        )
+        self._subscriptions: dict[str, list[tuple[str, object]]] = {}
+        self._lifecycle_lock = asyncio.Lock()
+        self._lifecycle_owner: asyncio.Task[Any] | None = None
+        self._lifecycle_operation: str | None = None
 
     @property
     def plugins(self) -> dict[str, PluginInterface]:
@@ -36,45 +47,94 @@ class PluginRegistry:
         return dict(self._plugins)
 
     def add_plugin(self, plugin_instance: PluginInterface) -> None:
-        """Register a plugin instance. Injects registry and bus references."""
+        """Register a plugin instance and inject registry and bus references.
+
+        Event subscriptions are attached by :meth:`start_all` only after the
+        plugin reaches ``RUNNING``.  Registration alone must not make an
+        inactive plugin visible to the event bus.
+        """
+        if not isinstance(plugin_instance, PluginInterface):
+            raise TypeError("plugin_instance must implement PluginInterface")
+        if self._lifecycle_operation is not None:
+            raise RuntimeError(
+                "Cannot add a plugin while registry lifecycle operation "
+                f"'{self._lifecycle_operation}' is in progress"
+            )
+        if not plugin_instance.name or plugin_instance.name in self._plugins:
+            raise ValueError(f"Plugin name is empty or already registered: {plugin_instance.name!r}")
         plugin_instance._registry = self
         plugin_instance._bus = self._bus
         self._plugins[plugin_instance.name] = plugin_instance
         self._dependencies[plugin_instance.name] = list(plugin_instance.dependencies)
-
-        # Auto-subscribe to declared event types
-        if self._bus and plugin_instance.get_supported_event_types():
-            for event_type in plugin_instance.get_supported_event_types():
-                self._bus.subscribe(event_type, plugin_instance.handle_event)
+        self._subscriptions[plugin_instance.name] = []
 
     async def remove_plugin(self, name: str) -> bool:
         """Remove a plugin, stopping it and unsubscribing from EventBus.
 
         Returns True if found and removed.
         """
-        plugin = self._plugins.pop(name, None)
+        async with self._lifecycle_transition("remove"):
+            return await self._remove_plugin_locked(name)
+
+    async def _remove_plugin_locked(self, name: str) -> bool:
+        """Remove one plugin while the registry lifecycle lock is held."""
+        plugin = self._plugins.get(name)
         if plugin is None:
             return False
-        self._dependencies.pop(name, None)
 
-        # Stop plugin if still running
-        if plugin.is_running:
+        dependents = sorted(
+            plugin_name
+            for plugin_name, dependencies in self._dependencies.items()
+            if plugin_name != name and name in dependencies
+        )
+        if dependents:
+            joined = ", ".join(dependents)
+            raise ValueError(
+                f"Cannot remove plugin '{name}'; required by: {joined}"
+            )
+
+        # Fence future event delivery before plugin-owned resources begin
+        # shutting down. A delivery already snapshotted by EventBus may finish.
+        self._unsubscribe_plugin(name)
+        self._plugins.pop(name)
+        self._dependencies.pop(name, None)
+        self._subscriptions.pop(name, None)
+
+        # ERROR/INITIALIZED plugins may still own partially-started resources
+        # or retiring background tasks, so every non-stopped plugin is closed.
+        cancellation: asyncio.CancelledError | None = None
+        if plugin.status != PluginStatus.STOPPED:
             try:
                 await plugin.stop()
+            except asyncio.CancelledError as exc:
+                cancellation = exc
+                logger.info("Plugin %s removal stop was cancelled", name)
             except Exception as exc:
-                logger.warning("Error stopping plugin %s during removal: %s", name, exc)
-
-        # Unsubscribe from EventBus
-        if self._bus:
-            for event_type in plugin.get_supported_event_types():
-                self._bus.unsubscribe(event_type, plugin.handle_event)
+                logger.warning(
+                    "Error stopping plugin %s during removal: %s",
+                    name,
+                    public_exception_summary(exc),
+                )
 
         # Final cleanup
         try:
             await plugin.cleanup()
+        except asyncio.CancelledError as exc:
+            if cancellation is None:
+                cancellation = exc
+            logger.info("Plugin %s removal cleanup was cancelled", name)
         except Exception as exc:
-            logger.warning("Error cleaning up plugin %s: %s", name, exc)
+            logger.warning(
+                "Error cleaning up plugin %s: %s",
+                name,
+                public_exception_summary(exc),
+            )
 
+        plugin._registry = None
+        plugin._bus = None
+
+        if cancellation is not None:
+            raise cancellation
         return True
 
     def get_plugin(self, name: str) -> PluginInterface | None:
@@ -93,15 +153,22 @@ class PluginRegistry:
         Raises:
             Exception: Re-raises the original startup exception after rollback.
         """
+        async with self._lifecycle_transition("start"):
+            return await self._start_all_locked()
+
+    async def _start_all_locked(self) -> list[str]:
+        """Start all plugins while the registry lifecycle lock is held."""
         order = self._calculate_startup_order()
         started: list[str] = []
+        started_now: list[str] = []
 
         for name in order:
             plugin = self._plugins[name]
+            was_running = plugin.is_running
             try:
                 await plugin.start()
-                started.append(name)
-                if self._bus:
+                self._subscribe_plugin(name, plugin)
+                if self._bus and not was_running:
                     from ..bus.events import BusEvent
 
                     await self._bus.publish(BusEvent(
@@ -109,22 +176,52 @@ class PluginRegistry:
                         data={"name": name, "version": plugin.version},
                         source="registry",
                     ))
-            except Exception as exc:
-                logger.error("Plugin %s failed to start: %s", name, exc)
-                if self._bus:
+                started.append(name)
+                if not was_running:
+                    started_now.append(name)
+            except BaseException as exc:
+                error_summary = public_exception_summary(exc)
+                if isinstance(exc, asyncio.CancelledError):
+                    logger.info("Plugin %s startup was cancelled", name)
+                else:
+                    logger.error("Plugin %s failed to start: %s", name, error_summary)
+                self._unsubscribe_plugin(name)
+                try:
+                    await plugin.stop()
+                except BaseException as stop_exc:
+                    logger.warning(
+                        "Failed plugin %s cleanup failed: %s",
+                        name,
+                        public_exception_summary(stop_exc),
+                    )
+                if isinstance(exc, Exception):
+                    plugin._status = PluginStatus.ERROR
+                if self._bus and isinstance(exc, Exception):
                     from ..bus.events import BusEvent
 
-                    await self._bus.publish(BusEvent(
-                        type="plugin.error",
-                        data={"name": name, "error": str(exc)},
-                        source="registry",
-                    ))
+                    try:
+                        await self._bus.publish(BusEvent(
+                            type="plugin.error",
+                            data={"name": name, "error": error_summary},
+                            source="registry",
+                        ))
+                    except BaseException as publish_exc:
+                        logger.warning(
+                            "Failed to publish plugin.error for %s: %s",
+                            name,
+                            public_exception_summary(publish_exc),
+                        )
                 # Rollback in reverse
-                for rollback_name in reversed(started):
+                for rollback_name in reversed(started_now):
+                    self._unsubscribe_plugin(rollback_name)
                     try:
                         await self._plugins[rollback_name].stop()
-                    except Exception:
-                        pass
+                    except BaseException as rollback_exc:
+                        logger.warning(
+                            "Plugin %s rollback failed: %s",
+                            rollback_name,
+                            public_exception_summary(rollback_exc),
+                        )
                 raise
 
         return started
@@ -135,12 +232,29 @@ class PluginRegistry:
         Returns:
             List of successfully stopped plugin names.
         """
-        order = self._calculate_startup_order()
+        async with self._lifecycle_transition("stop"):
+            return await self._stop_all_locked()
+
+    async def _stop_all_locked(self) -> list[str]:
+        """Stop all plugins while the registry lifecycle lock is held."""
+        try:
+            order = self._calculate_startup_order()
+        except ValueError as exc:
+            # Shutdown must remain available for a registry whose graph was
+            # invalid before startup (for example, an unknown dependency).
+            logger.warning(
+                "Invalid plugin dependency graph during shutdown; using "
+                "reverse registration order: %s",
+                public_exception_summary(exc),
+            )
+            order = list(self._plugins)
         stopped: list[str] = []
+        cancellation: asyncio.CancelledError | None = None
 
         for name in reversed(order):
             plugin = self._plugins[name]
-            if plugin.is_running:
+            self._unsubscribe_plugin(name)
+            if plugin.status != PluginStatus.STOPPED:
                 try:
                     await plugin.stop()
                     stopped.append(name)
@@ -152,9 +266,19 @@ class PluginRegistry:
                             data={"name": name},
                             source="registry",
                         ))
+                except asyncio.CancelledError as exc:
+                    if cancellation is None:
+                        cancellation = exc
+                    logger.info("Plugin %s stop was cancelled", name)
                 except Exception as exc:
-                    logger.error("Plugin %s stop error: %s", name, exc)
+                    logger.error(
+                        "Plugin %s stop error: %s",
+                        name,
+                        public_exception_summary(exc),
+                    )
 
+        if cancellation is not None:
+            raise cancellation
         return stopped
 
     async def execute(self, plugin_name: str, params: dict[str, Any]) -> Any:
@@ -173,7 +297,71 @@ class PluginRegistry:
             raise KeyError(f"Plugin not found: {plugin_name}")
         if not plugin.is_running:
             raise RuntimeError(f"Plugin {plugin_name} is not running")
-        return await plugin.execute(params)
+        call_stack = self._call_stack.get()
+        if plugin_name in call_stack:
+            call_path = " -> ".join((*call_stack, plugin_name))
+            raise RuntimeError(f"Circular plugin call: {call_path}")
+        token = self._call_stack.set((*call_stack, plugin_name))
+        try:
+            return await plugin.execute(params)
+        finally:
+            self._call_stack.reset(token)
+
+    @asynccontextmanager
+    async def _lifecycle_transition(
+        self,
+        operation: str,
+    ) -> AsyncIterator[None]:
+        """Serialize graph transitions and reject same-task lifecycle reentry."""
+        current = asyncio.current_task()
+        if current is not None and self._lifecycle_owner is current:
+            raise RuntimeError(
+                f"Cannot {operation} plugins while registry lifecycle operation "
+                f"'{self._lifecycle_operation}' is in progress"
+            )
+
+        async with self._lifecycle_lock:
+            self._lifecycle_owner = current
+            self._lifecycle_operation = operation
+            try:
+                yield
+            finally:
+                self._lifecycle_operation = None
+                self._lifecycle_owner = None
+
+    def _subscribe_plugin(
+        self,
+        name: str,
+        plugin: PluginInterface,
+    ) -> None:
+        """Attach one stable handler per declared event while a plugin runs."""
+        if self._bus is None or self._subscriptions.get(name):
+            return
+
+        subscriptions: list[tuple[str, object]] = []
+        handler = plugin.handle_event
+        seen: set[str] = set()
+        try:
+            for event_type in plugin.get_supported_event_types():
+                if event_type in seen:
+                    continue
+                seen.add(event_type)
+                self._bus.subscribe(event_type, handler)
+                subscriptions.append((event_type, handler))
+        except BaseException:
+            for event_type, subscribed_handler in subscriptions:
+                self._bus.unsubscribe(event_type, subscribed_handler)  # type: ignore[arg-type]
+            raise
+        self._subscriptions[name] = subscriptions
+
+    def _unsubscribe_plugin(self, name: str) -> None:
+        """Detach all subscriptions owned by one plugin, idempotently."""
+        subscriptions = self._subscriptions.get(name, [])
+        if self._bus:
+            for event_type, handler in subscriptions:
+                self._bus.unsubscribe(event_type, handler)  # type: ignore[arg-type]
+        if name in self._subscriptions:
+            self._subscriptions[name] = []
 
     def _calculate_startup_order(self) -> list[str]:
         """Kahn's algorithm for topological sort.

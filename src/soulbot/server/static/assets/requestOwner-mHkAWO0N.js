@@ -1,0 +1,1 @@
+function e(){let e=0,t=null;return{begin(){return t?.abort(),t=new AbortController,e+=1,{generation:e,signal:t.signal}},cancel(){e+=1,t?.abort(),t=null},owns(n){return!n.signal.aborted&&e===n.generation&&t?.signal===n.signal}}}export{e as t};

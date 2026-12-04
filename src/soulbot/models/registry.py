@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import threading
 from functools import lru_cache
-from typing import Type
+from typing import ClassVar, Type
 
 from .base_llm import BaseLlm
 
@@ -20,8 +20,8 @@ class ModelRegistry:
     and ``resolve`` cache invalidation from concurrent access.
     """
 
-    _entries: list[tuple[str, Type[BaseLlm]]] = []
-    _lock: threading.Lock = threading.Lock()
+    _entries: ClassVar[list[tuple[str, Type[BaseLlm]]]] = []
+    _lock: ClassVar[threading.Lock] = threading.Lock()
 
     @classmethod
     def register(cls, pattern: str, adapter_class: Type[BaseLlm]) -> None:

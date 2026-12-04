@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { api, apiPost } from '@/composables/useApi'
+import { createLatestRequestOwner, type RequestLease } from '@/composables/requestOwner'
 import type {
   AgentMessageEntry,
   AgentMessageListResponse,
@@ -14,38 +15,83 @@ const expandedIds = ref<Set<string>>(new Set())
 const cancellingIds = ref<Set<string>>(new Set())
 const statusFilter = ref<string>('')
 const limitFilter = ref<number>(30)
+let viewActive = true
+const loadOwner = createLatestRequestOwner()
+
+interface CancelResult {
+  entry_id: string
+  status: AgentMessageEntry['status'] | 'unknown'
+  error?: string
+}
 
 const filteredMessages = computed(() => {
   if (!statusFilter.value) return messages.value
   return messages.value.filter((m) => m.status === statusFilter.value)
 })
 
-onMounted(async () => {
-  await loadMessages()
-})
+function ownsLoad(lease: RequestLease): boolean {
+  return viewActive && loadOwner.owns(lease)
+}
 
-async function loadMessages() {
-  loading.value = true
-  errorMsg.value = ''
+function normalizedLimit(): number {
+  const value = Number.isFinite(limitFilter.value) ? Math.trunc(limitFilter.value) : 30
+  return Math.min(1000, Math.max(1, value))
+}
+
+function reconcileExpanded(entries: AgentMessageEntry[]) {
+  const ids = new Set(entries.map(entry => entry.id))
+  expandedIds.value = new Set([...expandedIds.value].filter(id => ids.has(id)))
+}
+
+async function loadMessages(): Promise<boolean> {
+  const lease = loadOwner.begin()
+  const limit = normalizedLimit()
+  if (ownsLoad(lease)) {
+    loading.value = true
+    errorMsg.value = ''
+  }
   try {
     const resp = await api<AgentMessageListResponse | AgentMessageEntry[]>(
-      `/message/list?limit=${limitFilter.value}`,
+      `/message/list?limit=${limit}`,
+      { signal: lease.signal },
     )
     // Backend returns {entries, count}; tolerate plain array as well
-    messages.value = Array.isArray(resp)
+    const entries = Array.isArray(resp)
       ? resp
       : (resp?.entries ?? [])
+    if (!ownsLoad(lease)) return false
+    messages.value = entries
+    reconcileExpanded(entries)
+    return true
   } catch (e: unknown) {
+    if (!ownsLoad(lease)) return false
     if (e instanceof Error && e.message.includes('404')) {
       errorMsg.value = 'Message service not available (no message_service configured)'
     } else {
       errorMsg.value = e instanceof Error ? e.message : String(e)
     }
-    messages.value = []
+    return false
   } finally {
-    loading.value = false
+    if (ownsLoad(lease)) loading.value = false
   }
 }
+
+onMounted(() => {
+  void loadMessages()
+})
+
+function deactivateView() {
+  viewActive = false
+  loadOwner.cancel()
+}
+
+onDeactivated(deactivateView)
+onBeforeUnmount(deactivateView)
+onActivated(() => {
+  if (viewActive) return
+  viewActive = true
+  void loadMessages()
+})
 
 function toggleExpand(id: string) {
   if (expandedIds.value.has(id)) {
@@ -62,14 +108,29 @@ function isCancellable(m: AgentMessageEntry): boolean {
 }
 
 async function cancelMessage(id: string) {
+  if (cancellingIds.value.has(id)) return
   if (!window.confirm(`Cancel message ${id}?`)) return
   cancellingIds.value.add(id)
   try {
-    await apiPost(`/message/${encodeURIComponent(id)}/cancel`, {})
+    const result = await apiPost<CancelResult>(
+      `/message/${encodeURIComponent(id)}/cancel`,
+      {},
+    )
+    if (!viewActive) return
+    const status = result.status
+    if (status === 'unknown') {
+      throw new Error(result.error || `Message ${id} could not be cancelled`)
+    }
+    messages.value = messages.value.map(entry => (
+      entry.id === id ? { ...entry, status } : entry
+    ))
     await loadMessages()
   } catch (e: unknown) {
-    window.alert(`Failed to cancel: ${e instanceof Error ? e.message : String(e)}`)
+    if (viewActive) {
+      window.alert(`Failed to cancel: ${e instanceof Error ? e.message : String(e)}`)
+    }
   } finally {
+    // This operation still owns its reservation while the retained view is inactive.
     cancellingIds.value.delete(id)
     cancellingIds.value = new Set(cancellingIds.value)
   }
@@ -96,7 +157,7 @@ function shortId(id: string): string {
 }
 
 watch(limitFilter, () => {
-  loadMessages()
+  if (viewActive) void loadMessages()
 })
 
 function jumpToParent(parentId: string) {
@@ -129,11 +190,11 @@ function jumpToParent(parentId: string) {
 
       <button
         class="btn-refresh"
-        :disabled="cancellingIds.size > 0"
+        :disabled="loading || cancellingIds.size > 0"
         :title="cancellingIds.size > 0 ? 'Cancel in flight; refresh disabled' : ''"
         @click="loadMessages"
       >
-        Refresh
+        {{ loading ? '...' : 'Refresh' }}
       </button>
 
       <label class="limit-input">
@@ -149,13 +210,13 @@ function jumpToParent(parentId: string) {
       </label>
     </div>
 
-    <div v-if="loading" class="loading">Loading messages...</div>
-    <div v-else-if="errorMsg" class="error-msg">{{ errorMsg }}</div>
-    <div v-else-if="filteredMessages.length === 0" class="empty">
+    <div v-if="errorMsg" class="error-msg">{{ errorMsg }}</div>
+    <div v-if="loading && messages.length === 0" class="loading">Loading messages...</div>
+    <div v-else-if="filteredMessages.length === 0 && !errorMsg" class="empty">
       No agent messages
     </div>
 
-    <div v-else class="msg-table-wrap">
+    <div v-else-if="messages.length > 0" class="msg-table-wrap">
       <table class="msg-table">
         <thead>
           <tr>

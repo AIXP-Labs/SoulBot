@@ -28,7 +28,7 @@
       "aisp_contract": {
         "profile": "aisp.skill.v1",
         "invocation": {
-          "mode": "manual",
+          "mode": "manual_only",
           "when_to_use": [
             "仅供引擎维护者验证红线硬门(HARD_FAIL)是否真实生效",
             "运行时主权停机通道的正向击穿测试"

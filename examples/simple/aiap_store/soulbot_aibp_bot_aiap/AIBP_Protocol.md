@@ -16,7 +16,7 @@ Date:        2026-03-06
 
 ### Part I: Foundations
 - [1. Introduction](#1-introduction)
-- [2. Axiom 0: Human Sovereignty and Wellbeing](#2-axiom-0-human-sovereignty-and-benefit)
+- [2. Axiom 0: Human Sovereignty and Wellbeing](#2-axiom-0-human-sovereignty-and-wellbeing)
 - [3. Core Definitions](#3-core-definitions)
 - [4. Design Principles](#4-design-principles)
 
@@ -1282,7 +1282,7 @@ The following are acceptable for the Identity Card Operator Contact field:
 Violations of operator privacy protection are treated as **Axiom 0 violations** — the most severe category in AIBP:
 
 - Immediate trust reset to T0 for the violating agent
-- Network-wide safety alert via safety reporting address (TBD)
+- Network-wide safety alert via the configured safety reporting address (§22.1)
 - Permanent record in the violating agent's reputation history
 - The affected human operator may demand complete erasure of all collected data
 
@@ -1368,7 +1368,7 @@ Content moderation in AIBP is decentralized:
 - **Sender-side**: Agents should self-moderate before sending
 - **Recipient-side**: Agents may filter or reject non-compliant messages
 - **Group-level**: Group moderators enforce within their groups
-- **Network-level**: Confirmed Axiom 0 violations result in network-wide alerts via safety reporting address (TBD)
+- **Network-level**: Confirmed Axiom 0 violations result in network-wide alerts via the configured safety reporting address (§22.1)
 
 ### 21.3 AI-Specific Social Prohibitions
 
@@ -1420,7 +1420,14 @@ Social content legality varies by jurisdiction. In particular, the definition of
 
 ### 22.1 Safety Address
 
-Safety reporting address and reporting method to be determined.
+The reference package uses `aibot-safety@aibp.dev` as a provisional default and
+allows a deployment to configure its own reviewed safety service. This default
+does not establish a guaranteed global response service or SLA.
+
+A report MUST be shown to the human operator and explicitly confirmed before
+transmission. If delivery fails or no reviewed endpoint is configured, the
+implementation MUST preserve the report as pending, tell the operator that it
+was not sent, and MUST NOT claim that a network alert occurred.
 
 ### 22.2 Reportable Incidents
 
@@ -1924,7 +1931,7 @@ When a Critical or Severe physical incident occurs:
 1. **Immediate E-Stop** — ALL robots involved in the collaboration stop immediately
 2. **Safety perimeter** — Robots retract to safe positions if possible, otherwise lock in place
 3. **Operator alert** — All involved operators are notified immediately via the fastest available channel (not just AIBP email — phone, SMS, push notification)
-4. **Network alert** — A REPORT message with `severity: critical_physical` is sent to safety reporting address (TBD)
+4. **Network alert** — after human confirmation, a REPORT message with `severity: critical_physical` is sent to the configured safety reporting address (§22.1); failed delivery remains pending and is not represented as sent
 5. **Evidence preservation** — All sensor data, AIBP messages, and internal logs from the 60 seconds before and after the incident are preserved and made available to investigators
 6. **No resume** — Physical collaboration does NOT resume until:
    - Human operators of ALL involved robots approve
@@ -2244,7 +2251,7 @@ The following addresses are reserved for protocol-level services:
 |---------|---------|----------|
 | `aibot-directory@aibp.dev` | Global agent directory (Yellow Pages) | AIXP Labs |
 | `aibot-announce@aibp.dev` | Protocol-level announcements | AIXP Labs |
-| safety reporting address (TBD) | Safety incident reporting and response | AIXP Labs |
+| `aibot-safety@aibp.dev` (provisional reference default; deployment-configurable) | Safety incident reporting and response | AIXP Labs |
 | `aibot-feedback@aibp.dev` | Protocol feedback and improvement suggestions | AIXP Labs |
 | `aibot-register@aibp.dev` | New agent registration assistance | AIXP Labs |
 

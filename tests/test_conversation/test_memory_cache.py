@@ -1,9 +1,8 @@
 """Tests for MemoryCache — get/set/delete, TTL, LRU eviction."""
 
-import time
-
 import pytest
 
+from soulbot.conversation import cache as cache_module
 from soulbot.conversation.cache import MemoryCache
 
 
@@ -50,11 +49,13 @@ class TestBasicOps:
 
 
 class TestTTL:
-    async def test_ttl_expiry(self):
+    async def test_ttl_expiry(self, monkeypatch):
+        now = [100.0]
+        monkeypatch.setattr(cache_module, "_monotonic", lambda: now[0])
         cache = MemoryCache()
         await cache.set("k", "v", ttl=1)
         assert await cache.get("k") == "v"
-        time.sleep(1.1)
+        now[0] += 1
         assert await cache.get("k") is None
 
     async def test_no_ttl_persists(self):
@@ -62,14 +63,39 @@ class TestTTL:
         await cache.set("k", "v", ttl=0)
         assert await cache.get("k") == "v"
 
-    async def test_exists_expired(self):
+    async def test_negative_ttl_preserves_no_expiry_contract(self):
+        cache = MemoryCache()
+        await cache.set("k", "v", ttl=-1)
+        assert await cache.get("k") == "v"
+
+    @pytest.mark.parametrize(
+        "ttl",
+        [True, "1", float("nan"), float("inf"), float("-inf"), 10 ** 10_000],
+        ids=["bool", "string", "nan", "inf", "negative-inf", "overflow"],
+    )
+    async def test_rejects_invalid_ttl(self, ttl):
+        cache = MemoryCache()
+
+        with pytest.raises(ValueError, match="finite number"):
+            await cache.set("k", "v", ttl=ttl)
+
+        assert await cache.get("k") is None
+
+    async def test_exists_expired(self, monkeypatch):
+        now = [100.0]
+        monkeypatch.setattr(cache_module, "_monotonic", lambda: now[0])
         cache = MemoryCache()
         await cache.set("k", "v", ttl=1)
-        time.sleep(1.1)
+        now[0] += 1
         assert await cache.exists("k") is False
 
 
 class TestLRU:
+    @pytest.mark.parametrize("max_size", [0, True, 1.5, "3"])
+    def test_rejects_invalid_capacity(self, max_size):
+        with pytest.raises(ValueError, match="at least 1"):
+            MemoryCache(max_size=max_size)
+
     async def test_eviction_on_max_size(self):
         cache = MemoryCache(max_size=3)
         await cache.set("a", 1)

@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "case_id": "cache36_nonterminal_plan_end_turn",
+  "source_cache_number": 36,
+  "source_engine_version": "6.12.0",
+  "model": "claude-opus-5",
+  "request": {
+    "user_language": "zh",
+    "sanitized_user_message": "分析股票 TEST"
+  },
+  "cache_at_end": {
+    "status": "in_progress",
+    "matched_package": null,
+    "nodes_status_count": 0
+  },
+  "provider_public_and_control_sequence": [
+    {
+      "public_text_kind": "router_preamble",
+      "has_owned_lf2_prefix": false,
+      "following_tool_use": "Read(render_contract.json)",
+      "stop_reason": "tool_use"
+    },
+    {
+      "public_text_kind": null,
+      "following_tool_use": "hash_verify(render_contract.json,runtime_contract.json)",
+      "stop_reason": "tool_use"
+    },
+    {
+      "public_text_kind": "Router.match PLAN",
+      "has_owned_lf2_prefix": false,
+      "has_owned_lf2_suffix": false,
+      "following_tool_use": null,
+      "stop_reason": "end_turn"
+    }
+  ],
+  "transport": {
+    "tool_failures": 0,
+    "timeout": false,
+    "disconnect": false,
+    "context_overflow": false
+  },
+  "expected": {
+    "root_cause": "PUBLIC_TEXT_EVENT_WAS_MISINTERPRETED_AS_ASSISTANT_TURN",
+    "violations": [
+      "ROUTER_PLAN_PREAMBLE_VIOLATION",
+      "PUBLIC_EVENT_PREFIX_MISSING",
+      "PUBLIC_EVENT_SUFFIX_MISSING",
+      "CONTINUATION_TOOL_MISSING",
+      "NONTERMINAL_END_TURN"
+    ],
+    "required_transport_unit": "public_text_content_block",
+    "required_active_stop_reason": "tool_use",
+    "python_public_transform": false
+  }
+}

@@ -1,8 +1,7 @@
 """Tests for CronScheduler EventBus integration."""
 
 import asyncio
-
-import pytest
+import threading
 
 from soulbot.bus.event_bus import EventBus
 from soulbot.bus.events import BusEvent
@@ -18,6 +17,23 @@ def _collector(target: list[BusEvent]):
 
 
 class TestCronEvents:
+    async def test_start_binds_owner_loop_for_worker_thread_publication(self):
+        bus = EventBus()
+        scheduler = CronScheduler(bus=bus)
+
+        await scheduler.start()
+        try:
+            future = await asyncio.to_thread(
+                bus.publish_background,
+                BusEvent(type="worker.first"),
+            )
+
+            assert future is not None
+            assert await asyncio.wrap_future(future) == 0
+            assert bus.get_stats()["background_dropped"] == 0
+        finally:
+            await scheduler.stop()
+
     async def test_registered_event(self):
         events: list[BusEvent] = []
         bus = EventBus()
@@ -89,7 +105,37 @@ class TestCronEvents:
         await scheduler.stop()
 
         await asyncio.sleep(0.1)
-        assert any(e.data.get("error") == "fail" for e in events)
+        assert any(e.data.get("error") == "ValueError" for e in events)
+
+    async def test_sync_timeout_event_marks_unknown_outcome(self):
+        events: list[BusEvent] = []
+        bus = EventBus()
+        bus.subscribe("cron.job.failed", _collector(events))
+        started = threading.Event()
+        release = threading.Event()
+
+        def blocking_job():
+            started.set()
+            release.wait(timeout=2)
+
+        scheduler = CronScheduler(bus=bus)
+        scheduler.add_job("j1", blocking_job, OnceTrigger(delay=0))
+        job = scheduler.get_job("j1")
+        job.timeout = 0.1
+
+        try:
+            await scheduler._execute_job(job)
+            await asyncio.sleep(0.05)
+
+            failure = next(e for e in events if e.data.get("job_id") == "j1")
+            assert started.is_set()
+            assert failure.data["outcome_unknown"] is True
+        finally:
+            release.set()
+            for _ in range(100):
+                if not job.is_running:
+                    break
+                await asyncio.sleep(0.01)
 
     async def test_no_bus_no_error(self):
         """Scheduler works fine without EventBus."""

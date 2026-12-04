@@ -1,0 +1,470 @@
+{
+  "kind": "OFFLINE_RENDERER_REPLAY_NOT_LIVE_WIRE",
+  "old_version": "0.59.0",
+  "installed_version": "0.86.0",
+  "synthetic_prompt_sha256": "665e24b23b49d3dcd02e119d94a3a4cd7927049ffa18649b0011b35d516ffdc5",
+  "old_exact_extracted_functions_sha256": "888f29cdbcc58cb65a0bf42bcb0b3c09ef1571653b6702fafd170ce1eed4cd29",
+  "npm_tar_sha256": "b62c8ed1deed6172abb6b1d49a4d30024efe88bba062c5458845c256e7218f61",
+  "npm_integrity_verified": true,
+  "cases": [
+    {
+      "name": "SendMessage-streamed",
+      "tool": "SendMessage",
+      "initial": {},
+      "partial": {
+        "to": "child-01234567"
+      },
+      "complete": {
+        "to": "child-01234567",
+        "message": "Synthetic renderer compatibility bootstrap; not a live authority event."
+      },
+      "expected": [
+        1,
+        0
+      ],
+      "eligible_update_counts": [
+        1,
+        0
+      ],
+      "old_reports": [
+        {
+          "_meta": {
+            "claudeCode": {
+              "toolName": "SendMessage"
+            }
+          },
+          "toolCallId": "synthetic-SendMessage-streamed",
+          "sessionUpdate": "tool_call",
+          "rawInput": {},
+          "status": "pending",
+          "title": "SendMessage",
+          "kind": "other",
+          "content": []
+        },
+        {
+          "_meta": {
+            "claudeCode": {
+              "toolName": "SendMessage"
+            }
+          },
+          "toolCallId": "synthetic-SendMessage-streamed",
+          "sessionUpdate": "tool_call_update",
+          "rawInput": {
+            "to": "child-01234567"
+          },
+          "title": "SendMessage",
+          "kind": "other"
+        },
+        {
+          "_meta": {
+            "claudeCode": {
+              "toolName": "SendMessage"
+            }
+          },
+          "toolCallId": "synthetic-SendMessage-streamed",
+          "sessionUpdate": "tool_call_update",
+          "rawInput": {
+            "to": "child-01234567",
+            "message": "Synthetic renderer compatibility bootstrap; not a live authority event."
+          },
+          "title": "SendMessage",
+          "kind": "other",
+          "content": []
+        }
+      ],
+      "new_reports": [
+        {
+          "_meta": {
+            "claudeCode": {
+              "toolName": "SendMessage"
+            }
+          },
+          "toolCallId": "synthetic-SendMessage-streamed",
+          "sessionUpdate": "tool_call",
+          "name": "SendMessage",
+          "rawInput": {},
+          "status": "pending",
+          "title": "SendMessage",
+          "kind": "other",
+          "content": []
+        },
+        {
+          "_meta": {
+            "claudeCode": {
+              "toolName": "SendMessage"
+            }
+          },
+          "toolCallId": "synthetic-SendMessage-streamed",
+          "sessionUpdate": "tool_call_update",
+          "rawInput": {
+            "to": "child-01234567"
+          }
+        },
+        {
+          "_meta": {
+            "claudeCode": {
+              "toolName": "SendMessage"
+            }
+          },
+          "toolCallId": "synthetic-SendMessage-streamed",
+          "sessionUpdate": "tool_call_update",
+          "rawInput": {
+            "to": "child-01234567",
+            "message": "Synthetic renderer compatibility bootstrap; not a live authority event."
+          }
+        }
+      ]
+    },
+    {
+      "name": "SendMessage-complete-initial",
+      "tool": "SendMessage",
+      "initial": {
+        "to": "child-01234567",
+        "message": "Synthetic renderer compatibility bootstrap; not a live authority event."
+      },
+      "complete": {
+        "to": "child-01234567",
+        "message": "Synthetic renderer compatibility bootstrap; not a live authority event."
+      },
+      "expected": [
+        2,
+        1
+      ],
+      "eligible_update_counts": [
+        2,
+        1
+      ],
+      "old_reports": [
+        {
+          "_meta": {
+            "claudeCode": {
+              "toolName": "SendMessage"
+            }
+          },
+          "toolCallId": "synthetic-SendMessage-complete-initial",
+          "sessionUpdate": "tool_call",
+          "rawInput": {
+            "to": "child-01234567",
+            "message": "Synthetic renderer compatibility bootstrap; not a live authority event."
+          },
+          "status": "pending",
+          "title": "SendMessage",
+          "kind": "other",
+          "content": []
+        },
+        {
+          "_meta": {
+            "claudeCode": {
+              "toolName": "SendMessage"
+            }
+          },
+          "toolCallId": "synthetic-SendMessage-complete-initial",
+          "sessionUpdate": "tool_call_update",
+          "rawInput": {
+            "to": "child-01234567",
+            "message": "Synthetic renderer compatibility bootstrap; not a live authority event."
+          },
+          "title": "SendMessage",
+          "kind": "other",
+          "content": []
+        }
+      ],
+      "new_reports": [
+        {
+          "_meta": {
+            "claudeCode": {
+              "toolName": "SendMessage"
+            }
+          },
+          "toolCallId": "synthetic-SendMessage-complete-initial",
+          "sessionUpdate": "tool_call",
+          "name": "SendMessage",
+          "rawInput": {
+            "to": "child-01234567",
+            "message": "Synthetic renderer compatibility bootstrap; not a live authority event."
+          },
+          "status": "pending",
+          "title": "SendMessage",
+          "kind": "other",
+          "content": []
+        }
+      ]
+    },
+    {
+      "name": "Agent-streamed",
+      "tool": "Agent",
+      "initial": {},
+      "partial": {
+        "description": "Synthetic comparison"
+      },
+      "complete": {
+        "description": "Synthetic comparison",
+        "prompt": "Synthetic renderer compatibility bootstrap; not a live authority event."
+      },
+      "expected": [
+        1,
+        1
+      ],
+      "eligible_update_counts": [
+        1,
+        1
+      ],
+      "old_reports": [
+        {
+          "_meta": {
+            "claudeCode": {
+              "toolName": "Agent"
+            }
+          },
+          "toolCallId": "synthetic-Agent-streamed",
+          "sessionUpdate": "tool_call",
+          "rawInput": {},
+          "status": "pending",
+          "title": "Task",
+          "kind": "think",
+          "content": []
+        },
+        {
+          "_meta": {
+            "claudeCode": {
+              "toolName": "Agent"
+            }
+          },
+          "toolCallId": "synthetic-Agent-streamed",
+          "sessionUpdate": "tool_call_update",
+          "rawInput": {
+            "description": "Synthetic comparison"
+          },
+          "title": "Synthetic comparison",
+          "kind": "think"
+        },
+        {
+          "_meta": {
+            "claudeCode": {
+              "toolName": "Agent"
+            }
+          },
+          "toolCallId": "synthetic-Agent-streamed",
+          "sessionUpdate": "tool_call_update",
+          "rawInput": {
+            "description": "Synthetic comparison",
+            "prompt": "Synthetic renderer compatibility bootstrap; not a live authority event."
+          },
+          "title": "Synthetic comparison",
+          "kind": "think",
+          "content": [
+            {
+              "type": "content",
+              "content": {
+                "type": "text",
+                "text": "Synthetic renderer compatibility bootstrap; not a live authority event."
+              }
+            }
+          ]
+        }
+      ],
+      "new_reports": [
+        {
+          "_meta": {
+            "claudeCode": {
+              "toolName": "Agent"
+            }
+          },
+          "toolCallId": "synthetic-Agent-streamed",
+          "sessionUpdate": "tool_call",
+          "name": "Agent",
+          "rawInput": {},
+          "status": "pending",
+          "title": "Task",
+          "kind": "think",
+          "content": []
+        },
+        {
+          "_meta": {
+            "claudeCode": {
+              "toolName": "Agent"
+            }
+          },
+          "toolCallId": "synthetic-Agent-streamed",
+          "sessionUpdate": "tool_call_update",
+          "rawInput": {
+            "description": "Synthetic comparison"
+          },
+          "title": "Synthetic comparison"
+        },
+        {
+          "_meta": {
+            "claudeCode": {
+              "toolName": "Agent"
+            }
+          },
+          "toolCallId": "synthetic-Agent-streamed",
+          "sessionUpdate": "tool_call_update",
+          "rawInput": {
+            "description": "Synthetic comparison",
+            "prompt": "Synthetic renderer compatibility bootstrap; not a live authority event."
+          },
+          "content": [
+            {
+              "type": "content",
+              "content": {
+                "type": "text",
+                "text": "Synthetic renderer compatibility bootstrap; not a live authority event."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TaskOutput-streamed",
+      "tool": "TaskOutput",
+      "initial": {},
+      "partial": {
+        "task_id": "child-01234567"
+      },
+      "complete": {
+        "task_id": "child-01234567",
+        "block": true
+      },
+      "expected": [
+        1,
+        0
+      ],
+      "eligible_update_counts": [
+        1,
+        0
+      ],
+      "old_reports": [
+        {
+          "_meta": {
+            "claudeCode": {
+              "toolName": "TaskOutput"
+            }
+          },
+          "toolCallId": "synthetic-TaskOutput-streamed",
+          "sessionUpdate": "tool_call",
+          "rawInput": {},
+          "status": "pending",
+          "title": "TaskOutput",
+          "kind": "other",
+          "content": []
+        },
+        {
+          "_meta": {
+            "claudeCode": {
+              "toolName": "TaskOutput"
+            }
+          },
+          "toolCallId": "synthetic-TaskOutput-streamed",
+          "sessionUpdate": "tool_call_update",
+          "rawInput": {
+            "task_id": "child-01234567"
+          },
+          "title": "TaskOutput",
+          "kind": "other"
+        },
+        {
+          "_meta": {
+            "claudeCode": {
+              "toolName": "TaskOutput"
+            }
+          },
+          "toolCallId": "synthetic-TaskOutput-streamed",
+          "sessionUpdate": "tool_call_update",
+          "rawInput": {
+            "task_id": "child-01234567",
+            "block": true
+          },
+          "title": "TaskOutput",
+          "kind": "other",
+          "content": []
+        }
+      ],
+      "new_reports": [
+        {
+          "_meta": {
+            "claudeCode": {
+              "toolName": "TaskOutput"
+            }
+          },
+          "toolCallId": "synthetic-TaskOutput-streamed",
+          "sessionUpdate": "tool_call",
+          "name": "TaskOutput",
+          "rawInput": {},
+          "status": "pending",
+          "title": "TaskOutput",
+          "kind": "other",
+          "content": []
+        },
+        {
+          "_meta": {
+            "claudeCode": {
+              "toolName": "TaskOutput"
+            }
+          },
+          "toolCallId": "synthetic-TaskOutput-streamed",
+          "sessionUpdate": "tool_call_update",
+          "rawInput": {
+            "task_id": "child-01234567"
+          }
+        },
+        {
+          "_meta": {
+            "claudeCode": {
+              "toolName": "TaskOutput"
+            }
+          },
+          "toolCallId": "synthetic-TaskOutput-streamed",
+          "sessionUpdate": "tool_call_update",
+          "rawInput": {
+            "task_id": "child-01234567",
+            "block": true
+          }
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "path": "synthetic-package/package.json",
+      "bytes": 2195,
+      "sha256": "add42858986dd52b45544c26354297ce9831944e665b6ddb47da0e7241de141c"
+    },
+    {
+      "path": "synthetic-package/dist/acp-agent.js",
+      "bytes": 310273,
+      "sha256": "cb8566e2b95932d6cf7a6f7791a8df072018bf0c7f439ec7b04357ab25b823c1"
+    },
+    {
+      "path": "synthetic-package/dist/tools.js",
+      "bytes": 39506,
+      "sha256": "deefb9c5dc4b385e13d089949d44deb72222180bc8e29dfffff4aea175eb2ec0"
+    },
+    {
+      "path": "~\\AppData\\Roaming\\npm\\node_modules\\@agentclientprotocol\\claude-agent-acp\\package.json",
+      "bytes": 2444,
+      "sha256": "e36428cb5ed0bdd747e89f840da8a372b441b6529a6cca8e91f3b8de54bb91ff"
+    },
+    {
+      "path": "~\\AppData\\Roaming\\npm\\node_modules\\@agentclientprotocol\\claude-agent-acp\\dist\\acp-agent.js",
+      "bytes": 520103,
+      "sha256": "fc5b393d5b5f5b17dc796275581dd00eef60dd6b660c4892f067c19ac4565141"
+    },
+    {
+      "path": "~\\AppData\\Roaming\\npm\\node_modules\\@agentclientprotocol\\claude-agent-acp\\dist\\tool-calls\\renderer.js",
+      "bytes": 23066,
+      "sha256": "344342663f141fcdce9c4e9d5e92a02bb4eee5af5b8306175ff13bc30238515c"
+    },
+    {
+      "path": "~\\AppData\\Roaming\\npm\\node_modules\\@agentclientprotocol\\claude-agent-acp\\dist\\tool-calls\\field-tracker.js",
+      "bytes": 6112,
+      "sha256": "d39ff27d4d3594b187ff37a3f69c6d2955da2c766962dc81b5755fb5681e8132"
+    }
+  ],
+  "compatibility_gap_reproduced": true,
+  "original_live_root_cause_confirmed": false,
+  "production_modified": false,
+  "installed_adapter_modified": false,
+  "trusted_start_written": false
+}

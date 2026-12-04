@@ -1,7 +1,7 @@
 {
   "name": "soulbot_aisp_creator_evolution_aiap",
-  "description": "AIAP meta-program that creates and evolves AISP V1.0.0 skill-packages (AI Skill Protocol; AISP defines the package, AISOP executes it). 产物 = aisp.aisop.json + 真 aisp_contract object + M1-M6 conformance + non_negotiable enforced_by。研究基准 = 本程序内嵌的 AISP specification 快照(AISP_Protocol.md / aisp.proto / AISP_Standard.{core,security,ecosystem})。",
-  "version": "1.0.0",
+  "description": "AIAP meta-program that creates and evolves AISP V1.0.0 skill-packages (AI Skill Protocol; AISP defines the package, AISOP executes it). 产物 = aisp.aisop.json + 真 aisp_contract object + M1-M7 conformance + non_negotiable enforced_by。研究基准 = 本程序内嵌的 AISP specification 快照(AISP_Protocol.md / aisp.proto / AISP_Standard.{core,security,ecosystem})。generate 建立规划↔技能体闭环四件套(aisop_plan_revisions / revision_targets / REVISION OVERRIDE / REVISION FIDELITY CHECK)，由 6 个 SOLE-AUTHORITY tool_dirs 工具支撑(governance_hash / attestation_advance / snapshot_build / snapshot_audit / resolve_target + 新增只读保真摘要器 compute_sha256)。",
+  "version": "1.6.3",
   "provider": "AIXP Labs AIXP.dev | SoulBot.dev",
   "pattern": "D",
   "tags": [
@@ -226,7 +226,7 @@
     "aisp_standard.ecosystem"
   ],
   "cardSignature": "PLACEHOLDER — T4 A2A compliance: populate with JWS/JWK signature when T4 signing infrastructure is available. Tracked as future enhancement per A2A v1.2 (Linux Foundation AAIF, 150+ members, 5 SDKs, production deployments). Implementation deferred until T4 JWS key management ecosystem matures.",
-  "governance_hash": "cf79a11de4bb659c59e14d4cfc9f14ca81c02d4e33b8d15479863cba30396426",
+  "governance_hash": "cab07ee93e209c8fdd271047bdcdd9d88f9ed2dc3eda670c3b77f516c0f1f983",
   "governance_hash_canonical_version": "1.0",
   "status": "active",
   "safety_card": {

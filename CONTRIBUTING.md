@@ -20,7 +20,9 @@ Thank you for your interest in contributing to SoulBot!
 
 - Use [GitHub Issues](https://github.com/AIXP-Labs/SoulBot/issues) to report bugs, suggest features, or propose new examples
 - Include Python version, OS, and LLM CLI tool version
-- Provide minimal reproduction steps
+- Provide minimal reproduction steps using synthetic inputs and redact private data
+- Security vulnerabilities use the private route in [SECURITY.md](SECURITY.md),
+  not a public issue; never include live credentials or private diagnostic files
 - For AISOP / AIAP-related issues, link to the relevant `.aisop.json` file
 
 ### Discussion-Driven Development
@@ -46,24 +48,102 @@ Maintainers will assess and implement if approved.
 
 ### Quality Standards
 
-- All new code must include tests (unit + integration where feasible)
+- Behavioral changes must include focused regression tests; broaden coverage for
+  shared contracts and user-facing workflows
 - Code style: `ruff` (configured in `pyproject.toml`)
-- Python 3.11+ type hints required
+- New and changed Python APIs require Python 3.11+ type hints
 - Max line length: 100 characters
 - Docstrings for public functions and classes
 - No wildcard imports
+
+The required SoulRun version must first be available from the reviewed package
+source; see [installation prerequisites](INSTALL.md). Use a separate development
+environment, not a live Agent configuration or production database.
+
+Maintainers validate the same boundaries used by CI:
+
+```bash
+python -m pip install -e ".[dev,sqlite,telegram,observability]"
+python -m pip check
+python -m ruff check src tests tools start.py
+python -m tools.check_docs
+python -m pytest -q -m "not live"
+```
+
+No `distributed` extra or Redis/PostgreSQL runtime backend is advertised.
+For privacy regressions use synthetic canaries and temporary data; `-B`,
+`PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider` and a new external
+`--basetemp` keep the test work separate. Do not redirect tests to a live data
+store. Selecting non-live tests is not permission to call authenticated models
+or mutate external/production services. Dependency installation and audits are
+separate, explicitly requested network operations.
+
+Run the frontend checks below in a separate development or packaging checkout. Vite clears and rebuilds `src/soulbot/server/static/` in that checkout. For development and release review, follow the [frontend guide](frontend/README.md).
+
+Frontend changes also require:
+
+```bash
+cd frontend
+npm ci
+npm audit --audit-level=moderate
+npm test
+npm run build -- --outDir ../build/web-ui-check
+```
+
+The build above writes to `build/web-ui-check/` in the isolated checkout.
+Review frontend source changes with the corresponding content-hashed assets.
+Use the [frontend verification guide](frontend/README.md#verification) to check
+the active build and committed compatibility assets before packaging.
+
+Tests marked `live` or `live_codex` execute authenticated external CLIs. They
+require explicit operator authorization and must not be added to ordinary pull
+request CI.
+
+### Packaging and Privacy Review
+
+For packaging changes, follow [INSTALL.md](INSTALL.md), build actual wheel and
+sdist outputs in an isolated checkout, and inspect both member names and bytes.
+Synthetic archive tests complement that check; they are not a real release build.
+Keep explicit Hatch exclusions effective without VCS metadata. Review public
+example env files for placeholders and retain legitimate source/resources;
+do not fix a leak by indiscriminately excluding all JSON or package `data/`.
+Git ignore rules cannot clean tracked files or history. Treat a suspected
+credential disclosure under [SECURITY.md](SECURITY.md); issuer revocation or
+rotation is separate from local deletion or quarantine.
 
 ### AISOP / AIAP Contributions
 
 Changes to AISOP blueprints (`.aisop.json`) or AIAP packages (`*_aiap/`) should:
 
 - Follow the [AIAP Protocol](https://github.com/AIXP-Labs/AIAP) specification
-- Maintain deterministic execution paths in mermaid graphs
+- Keep Mermaid control-flow paths explicit and internally consistent; do not
+  describe nondeterministic model output as deterministic execution
 - Include governance metadata in `AIAP.md` for new packages
+
+Generated indexes, protocol mirrors, and append-only evolution evidence have
+different ownership. Update canonical sources and generators first; never
+rewrite `.evolution_snapshot/` or `.version_history/` merely to satisfy style.
+
+### Documentation Changes
+
+- Run `python -m tools.check_docs` from the repository root.
+- Keep commands aligned with `.github/workflows/ci.yml`, `pyproject.toml`, and
+  `frontend/package.json`.
+- Update maintained English/Chinese pairs together.
+- Date measured test counts and keep them separate from supported-version
+  policy or behavioral guarantees.
+- Do not publish credentials, user data, local absolute paths, runtime
+  databases, spans, screenshots with private content, or execution caches.
+
+See the [documentation map](docs/README.md) for authoritative sources, mirrors,
+and generated-record boundaries.
 
 ### Bilingual Requirement
 
-README and CONTRIBUTING are maintained in English and Chinese. Issues can be in either language.
+README, CONTRIBUTING, and DEPENDENCIES are maintained as English/Chinese pairs;
+SECURITY and the documentation map contain both languages in one file. A change
+to shared facts must keep both language surfaces aligned. Issues may use either
+language.
 
 ## Code of Conduct
 
@@ -72,6 +152,8 @@ By participating, you agree to abide by the [Code of Conduct](CODE_OF_CONDUCT.md
 ## License of Contributions
 
 By submitting (via issue or any future PR), your contribution is licensed under [Apache License 2.0](LICENSE).
+Submit only material you are authorized to share; an issue is not a suitable
+place for third-party private data, credentials or confidential evidence.
 
 Copyright 2026 AIXP Labs AIXP.dev | SoulBot.dev
 

@@ -2,6 +2,7 @@
 
 import pytest
 
+
 from soulbot.conversation.store import ProviderSessionStore
 
 
@@ -63,7 +64,12 @@ class TestProviderPrivacy:
         assert "123456" not in key
         assert "provider_session:claude:" in key
 
-    async def test_string_id_not_hashed(self):
+    async def test_string_id_is_also_hashed(self):
         store = ProviderSessionStore()
         key = store._key("claude", "alice")
-        assert key == "provider_session:claude:alice"
+        assert "alice" not in key
+        assert key.startswith("provider_session:claude:")
+
+    def test_non_positive_ttl_is_rejected(self):
+        with pytest.raises(ValueError, match="positive integer"):
+            ProviderSessionStore(ttl=0)

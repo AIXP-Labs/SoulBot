@@ -1,4 +1,4 @@
-from .base_session_service import BaseSessionService
+from .base_session_service import BaseSessionService, SessionAlreadyExistsError, SessionLifecycleChangedError
 from .constants import DEFAULT_USER_ID, resolve_cli_name, resolve_db_path
 from .in_memory_session_service import InMemorySessionService
 from .session import Session
@@ -9,6 +9,8 @@ __all__ = [
     "DEFAULT_USER_ID",
     "InMemorySessionService",
     "Session",
+    "SessionAlreadyExistsError",
+    "SessionLifecycleChangedError",
     "State",
     "resolve_cli_name",
     "resolve_db_path",

@@ -1,7 +1,8 @@
 """Tests for PluginLoader filesystem loading."""
 
+import sys
+
 import pytest
-from pathlib import Path
 
 from soulbot.plugins.interface import PluginInterface
 from soulbot.plugins.loader import PluginLoader
@@ -52,6 +53,7 @@ class TestPluginLoader:
         cls = loader.load_from_file(plugin_file)
         assert cls.name == "hello"
         assert issubclass(cls, PluginInterface)
+        assert sys.modules[cls.__module__].HelloPlugin is cls
 
     def test_load_no_plugin_class(self, tmp_path):
         no_plugin_file = tmp_path / "empty.py"
@@ -60,6 +62,10 @@ class TestPluginLoader:
         loader = PluginLoader()
         with pytest.raises(ImportError, match="No PluginInterface subclass"):
             loader.load_from_file(no_plugin_file)
+        assert not any(
+            name.startswith("_plugin_empty_")
+            for name in sys.modules
+        )
 
     def test_scan_nonexistent_dir(self, tmp_path):
         loader = PluginLoader([tmp_path / "nonexistent"])
@@ -85,3 +91,56 @@ class TestPluginLoader:
         found = loader.scan()
         assert "pa" in found
         assert "pb" in found
+
+    def test_scan_skips_plugin_file_that_raises(self, tmp_path):
+        (tmp_path / "broken.py").write_text("raise RuntimeError('private details')\n")
+
+        assert PluginLoader([tmp_path]).scan() == {}
+        assert not any(
+            name.startswith("_plugin_broken_")
+            for name in sys.modules
+        )
+
+    def test_imported_plugin_class_is_not_misidentified(self, tmp_path, monkeypatch):
+        (tmp_path / "shared_plugin.py").write_text(
+            "from soulbot.plugins.interface import PluginInterface\n"
+            "class SharedPlugin(PluginInterface): name='shared'\n"
+        )
+        (tmp_path / "wrapper.py").write_text("from shared_plugin import SharedPlugin\n")
+        monkeypatch.syspath_prepend(str(tmp_path))
+
+        found = PluginLoader([tmp_path]).scan()
+
+        assert found == {"shared": found["shared"]}
+        assert found["shared"].__module__.startswith("_plugin_shared_plugin_")
+
+    def test_duplicate_plugin_name_keeps_first(self, tmp_path):
+        first = tmp_path / "a"
+        second = tmp_path / "b"
+        first.mkdir()
+        second.mkdir()
+        source = (
+            "from soulbot.plugins.interface import PluginInterface\n"
+            "class Duplicate(PluginInterface): name='duplicate'\n"
+        )
+        (first / "first.py").write_text(source)
+        (second / "second.py").write_text(source)
+
+        found = PluginLoader([first, second]).scan()
+
+        assert list(found) == ["duplicate"]
+        assert "first" in found["duplicate"].__module__
+
+    def test_scan_skips_symbolic_link(self, tmp_path):
+        outside = tmp_path.parent / f"{tmp_path.name}-plugin.py"
+        outside.write_text(
+            "from soulbot.plugins.interface import PluginInterface\n"
+            "class Linked(PluginInterface): name='linked'\n"
+        )
+        link = tmp_path / "linked.py"
+        try:
+            link.symlink_to(outside)
+        except OSError:
+            pytest.skip("symbolic-link creation is unavailable")
+
+        assert PluginLoader([tmp_path]).scan() == {}

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAgentStore } from '@/stores/agent'
 import type { AgentInfo } from '@/types'
@@ -10,28 +10,68 @@ const router = useRouter()
 const agentStore = useAgentStore()
 const agentDetails = ref<AgentInfo[]>([])
 const loading = ref(true)
+const error = ref('')
+const warning = ref('')
+let viewActive = true
+let viewEpoch = 0
 
 const showCreateModal = ref(false)
 const deleteTarget = ref<string | null>(null)
 
 async function refreshAgents() {
+  const epoch = ++viewEpoch
   loading.value = true
-  await agentStore.loadAgents()
-  const details: AgentInfo[] = []
-  for (const name of agentStore.agents) {
-    const info = await agentStore.loadAgentInfo(name)
-    details.push(info)
+  error.value = ''
+  warning.value = ''
+  try {
+    await agentStore.loadAgents()
+    if (!viewActive || viewEpoch !== epoch) return
+    const names = [...agentStore.agents]
+    const results = await Promise.all(names.map(async (name) => {
+      try {
+        return await agentStore.loadAgentInfo(name)
+      } catch {
+        return null
+      }
+    }))
+    if (!viewActive || viewEpoch !== epoch) return
+
+    const activeNames = new Set(agentStore.agents)
+    agentDetails.value = results.filter(
+      (info): info is AgentInfo => info !== null && activeNames.has(info.name),
+    )
+    const failedCount = results.length - agentDetails.value.length
+    if (failedCount > 0) {
+      warning.value = `${failedCount} Agent detail${failedCount === 1 ? '' : 's'} could not be loaded`
+    }
+  } catch (e: unknown) {
+    if (!viewActive || viewEpoch !== epoch) return
+    error.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    if (viewActive && viewEpoch === epoch) loading.value = false
   }
-  agentDetails.value = details
-  loading.value = false
 }
 
 onMounted(refreshAgents)
 
+function deactivateView() {
+  viewActive = false
+  viewEpoch += 1
+  agentStore.cancelPendingReads()
+}
+
+onDeactivated(deactivateView)
+onBeforeUnmount(deactivateView)
+onActivated(() => {
+  if (viewActive) return
+  viewActive = true
+  void refreshAgents()
+})
+
 async function handleCreated(_name: string) {
   showCreateModal.value = false
   // Force reload info for all agents (new one included)
-  agentStore.agentInfo = {}
+  agentStore.invalidateAgentInfo()
   await refreshAgents()
 }
 
@@ -41,10 +81,10 @@ async function handleDelete() {
   deleteTarget.value = null
   try {
     await agentStore.deleteAgent(name)
-    agentStore.agentInfo = {}
+    agentStore.invalidateAgentInfo()
     await refreshAgents()
   } catch (e: unknown) {
-    alert(e instanceof Error ? e.message : String(e))
+    if (viewActive) alert(e instanceof Error ? e.message : String(e))
   }
 }
 </script>
@@ -54,13 +94,14 @@ async function handleDelete() {
     <div class="page-header">
       <h2>Agents</h2>
       <span class="badge">{{ agentStore.agents.length }}</span>
-      <button class="btn-setting">Setting</button>
       <button class="btn-create" @click="showCreateModal = true">+ Create Agent</button>
     </div>
 
+    <div v-if="error" class="error-msg">{{ error }}</div>
+    <div v-if="warning" class="warning-msg">{{ warning }}</div>
     <div v-if="loading" class="loading">Loading agents...</div>
 
-    <div v-else-if="agentDetails.length === 0" class="empty-state">
+    <div v-else-if="agentDetails.length === 0 && !error" class="empty-state">
       <p>No agents found.</p>
       <button class="btn-create" @click="showCreateModal = true">Create your first agent</button>
     </div>
@@ -125,23 +166,6 @@ async function handleDelete() {
   font-weight: 600;
 }
 
-.btn-setting {
-  margin-left: 50px;
-  padding: 6px 14px;
-  background: var(--bg-card);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  font-size: 13px;
-  cursor: pointer;
-  font-family: var(--font);
-}
-.btn-setting:hover {
-  background: var(--accent-bg);
-  color: var(--accent);
-  border-color: var(--accent);
-}
-
 .btn-create {
   margin-left: 8px;
   padding: 6px 14px;
@@ -153,6 +177,9 @@ async function handleDelete() {
   cursor: pointer;
   font-family: var(--font);
 }
+.page-header .btn-create {
+  margin-left: auto;
+}
 .btn-create:hover {
   background: var(--accent-hover);
 }
@@ -161,6 +188,25 @@ async function handleDelete() {
   color: var(--text-muted);
   padding: 40px;
   text-align: center;
+}
+
+.error-msg,
+.warning-msg {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+
+.error-msg {
+  color: var(--error);
+  background: rgba(239, 83, 80, 0.08);
+}
+
+.warning-msg {
+  color: var(--warning, #e0a020);
+  background: rgba(224, 160, 32, 0.08);
 }
 
 .empty-state {

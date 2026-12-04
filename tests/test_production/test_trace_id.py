@@ -1,6 +1,5 @@
 """Tests for trace ID generation — auto-generate and passthrough."""
 
-import pytest
 
 from soulbot.server.middleware import generate_trace_id
 

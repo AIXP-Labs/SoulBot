@@ -10,10 +10,10 @@ governance_mode: NORMAL
 
 # 项目字段 (8 个必需)
 name: soulbot_aisp_creator_evolution_aiap
-version: "1.0.0"
+version: "1.6.3"
 pattern: D
 flow_format: "mermaid"
-summary: "AIAP 元程序（AIAP V1.0.0 外壳，由 AIAP 引擎执行），其功能 = 创建并进化 AISP V1.0.0 技能包。产物协议 = AISP V1.0.0；产物 = aisp.aisop.json + 真实的 aisp_contract 对象 + M1-M6 conformance + non_negotiable enforced_by。Pattern D 编排（Research -> Evolve -> Generate -> Modify -> QualityGate -> Validate -> Simulate -> Observability -> Review），ThreeDimTest 质量评分、governance_hash canonical v1.0 + QUAD-SYNC 校验，由 tool_dirs/governance_hash.py（唯一权威）执行。研究基准 = 本程序内嵌的 AISP specification 快照（AISP_Protocol.md / AISP_Protocol_cn.md / aisp.proto / AISP_Standard.{core,security,ecosystem}.aisop.json），版本冻结于 1.0.0；权威上游 D:\\workspace\\AISP-Protocol 仅为只读参考，不是信任根（trust root）。身份从所复制的 AIAP Creator v2.47.0 重新定基（re-baseline），开启自己的 0.1.0 版本线。"
+summary: "AIAP 元程序（AIAP V1.0.0 外壳，由 AIAP 引擎执行），其功能 = 创建并进化 AISP V1.0.0 技能包。产物协议 = AISP V1.0.0；产物 = aisp.aisop.json + 真实的 aisp_contract 对象 + M1-M7 conformance + non_negotiable enforced_by。Pattern D 编排（Research -> Evolve -> Generate -> Modify -> QualityGate -> Validate -> Simulate -> Observability -> Review），ThreeDimTest 质量评分、governance_hash canonical v1.0 + QUAD-SYNC 校验，由 tool_dirs/governance_hash.py（唯一权威）执行。研究基准 = 本程序内嵌的 AISP specification 快照（AISP_Protocol.md / AISP_Protocol_cn.md / aisp.proto / AISP_Standard.{core,security,ecosystem}.aisop.json），版本冻结于 1.0.0，完全内嵌——运行时不读取任何外部仓库。身份从所复制的 AIAP Creator v2.47.0 重新定基（re-baseline），开启自己的 0.1.0 版本线。"
 tools:
   - name: file_system
     required: true
@@ -119,13 +119,16 @@ modules:
     side_effects: []
 
 # 可选字段
-governance_hash: "cf79a11de4bb659c59e14d4cfc9f14ca81c02d4e33b8d15479863cba30396426"
+governance_hash: "cab07ee93e209c8fdd271047bdcdd9d88f9ed2dc3eda670c3b77f516c0f1f983"
 governance_hash_canonical_version: "1.0"
 quality:
   weighted_score: 4.987
   grade: S
-  last_pipeline: "v0.1.0"
-  weighted_score_note: "v0.1.0 身份再定基（重命名 + 版本锚定）；整程序评分继承自 v2.47.0 并保留 —— 逻辑与 v2.47.0 字节级一致、仅身份层改动、0 collateral、regression=false；完整重评待后续阶段。4.987/S 为诚实的整程序继承评分（ValidateStep：10 模块 mermaid+functions 与 v2.47.0 字节一致），非本 v0.1.0 独立重测；v0.1.0 版本线首次完整 ThreeDimTest 延后至后续阶段。"
+  last_pipeline: "v1.6.0"
+  changed_file_score: 4.933
+  regression_weighted_delta: "N/A (partial re-score; not comparable to prior whole-program baseline)"
+  weighted_score_note: "v1.6.0 MINOR（breaks:none）—— ReviewFinalize.step7_6 FEEDBACK WRITEBACK 加固。FORM-1 将反馈台账 suggested_changes[] 每条钉死为恰好两枚 schema 必需键 {field,change}（援引 ainp.v1.0.0.generationfeedback additionalProperties:false + required:['field','change']）；FB-1（人裁批准 option a）追加强制的回写后 INLINE schema 自校验，断言 set(entry.keys())=={'field','change'} 且 verdict ∈ {accept,revise,reject}，任一 read-back/断言失败即 .bak 还原 + 上报 writeback-FAILED —— 堵住经验观测到的 cache/60 漏洞（random_draw v1.1.0），彼处一条缺失必需 'field' 的五键条目 {addresses,status,version,change,disposition} 被提交、事后才 jsonschema 拒绝。本轮 LEGAL-ZERO：AISP creator 自身无反馈文件 -> revision_targets=0，step7_6 的 FORM-1 + FB-1 正确 no-op；被进化的机制本轮即为空操作。partial 评分 4.933/S（main.aisop.json 变更文件范围；deferred-excluded 4.955）；依 SCORE SCOPE GUARD（generate2_score_scope='partial'）程序级整程序 weighted_score 4.987/S 保留，不被任何 partial 本轮评分替换；完整整程序重评仍延后。纯步骤文本加固：0 节点增删，33 functions 完好，无 enforced_by 谓词翻转 -> MINOR（非质量下降），redline_map 为空。0 collateral；产物边界 = AISP creator 本体（aiap_store）main.aisop.json 节点文本 + 治理产物；子模块（advisor/convert/generate/modify/nihil_density/observability/research/review/simulate @1.3.0）+ 冻结 AIAP_Standard.*/AISP_Standard.*（@1.0.0）字节不变；引擎/通用 creator/ainp-creator/aisp_store 技能包未触碰。governance_hash 经 SOLE-AUTHORITY tool_dirs/governance_hash.py QUAD-SYNC 在 18 个 *.aisop.json 枚举基上重封 073b820c->5e164818；attestation_chain 前进 11->12。"
+  weighted_score_note_v1_5_0: "v1.5.0 MINOR（breaks:none）—— 将反馈闭环消化机制平移进 AISP creator（三 creator 对称收官轮），与 AINP creator v0.5.0 + AIAP creator v2.50.0 对称。三笔纯追加步骤文本，仅进 main.aisop.json：B1 Research1.step2_5+step3（物理读取目标产物反馈文件 issues[] -> 逐条 feasibility/ownership 评审 -> feedback_backlog/revision_targets）；B2 EvolveStep.step3+step4（tier 表独立分组呈现反馈转化项，标 source:feedback+issue_id，再收集 feedback_accepted）；B3 ReviewFinalize.step7_6 FORM-1（append-only suggested_changes[] 处置台账，issues[] 原封不动，全消化时翻 verdict=accept，零 schema 改动，复用 ainp.v1.0.0.generationfeedback）。反馈载体约定 (i) = 包根 {name}_feedback.generationfeedback.json。本轮 LEGAL-ZERO：AISP creator 自身无反馈文件 -> revision_targets=0，FORM-1 严格 no-op；机制已安装但未消费。partial 评分 4.957/S（main.aisop.json 变更文件范围）；依 SCORE SCOPE GUARD（generate2_score_scope='partial'）程序级整程序 weighted_score 4.987/S 保留，不被任何 partial 本轮评分替换；完整整程序重评仍延后。纯追加：0 节点增删，33 functions 完好，无 enforced_by 谓词翻转 -> MINOR（非质量下降），redline_map 为空。0 collateral；产物边界 = AISP creator 本体（aiap_store）main.aisop.json 节点文本 + 治理产物；子模块（advisor/convert/generate/modify/nihil_density/observability/research/review/simulate @1.3.0）+ 冻结 AIAP_Standard.*/AISP_Standard.*（@1.0.0）字节不变；引擎/通用 creator/ainp-creator/aisp_store 技能包未触碰。governance_hash 经 SOLE-AUTHORITY tool_dirs/governance_hash.py QUAD-SYNC 在 18 个 *.aisop.json 枚举基上重封 d4f6950a->073b820c；attestation_chain 前进 10->11。"
   changes_v1_95_0: "6 LEVEL_B + 8 LEVEL_C: B1 AIAP.md simulate 节点数 18->14。B2 AIAP.md modify 节点数 12->10。B3 SimulateStep 委派参数完整性 (research_context, evolution_context, quality_baseline, research_quality_context)。B4 MCP/A2A/NIST/EU AI Act 引用时间戳刷新 (ProtocolAlign + Research3)。B5 MCP Tool Annotations 最佳实践对齐。B6 总节点数 213->207 校准 (AIAP.md)。C1 版本同步 15/15, C2 名称同步 10/10, C3 AIAP.md (第 61 次), C4 agent_card.json, C5 quality_baseline, C6 governance hash, C7 protocol_config, C8 AIAP_cn.md 同步。14 项变更。MAINTENANCE 第 61 次。"
   changes_v1_94_0: "4 LEVEL_B + 6 LEVEL_C: B1 Engine v4.5 (确定性循环拒绝、WAITING_USER 冲突守卫、effort_per_step、InlineExec 透传、跨平台 os.replace、[ASSERT] 前向引用阻塞、混合程序分类)。B2 Engine Router v1.2 (match/classify/endNode constraints)。B3 Router v3.1 (match/classify/execute/endNode constraints)。B4 Engine fractal_exempt 节点数修正 (25->27, main 20 + react 7)。C1 版本同步 10/10, C2 AIAP.md (第 60 次), C3 agent_card.json, C4 quality_baseline, C5 governance hash, C6 名称同步。10 项变更。MAINTENANCE 第 60 次。"
   changes_v1_93_0: "5 LEVEL_B + 6 LEVEL_C: B1 Engine v4.4 版本引用同步 (v4.3->v4.4)。B2 Engine v4.4 normal 模式感知 (NormalResolve, NormalAgentExec/FUNCTION_LOOP, NormalResultVerify, NormalNodeComplete)。B3 Engine Router v1.1 编排协议 (CheckMode 路由)。B4 prompt_template FUNCTION_LOOP MODE 生成支持 (sys.io.confirm 中断, [ASSERT] 内存读取, 子模块检查, 循环警告)。B5 双路由器架构同步 (Router v3.0 + Engine Router v1.1)。C1 版本同步 10/10, C2 AIAP.md (第 59 次), C3 agent_card.json, C4 quality_baseline, C5 governance hash, C6 名称同步。11 项变更。MAINTENANCE 第 59 次。"
@@ -242,7 +245,7 @@ min_protocol_version: "AIAP V1.0.0"
 identity:
   program_id: "aiap.dev/aiap_creator"
   publisher: "AIXP Labs AIXP.dev | SoulBot.dev"
-  verified_on: "2026-06-22"
+  verified_on: "2026-07-19"
 benchmark:
   threedimscore: 4.987
   grade: "S"
@@ -252,6 +255,10 @@ benchmark:
   pass_rate: "997/997 (100%) — 0 RED, 10 YELLOW_accepted"
 ---
 
+## 手工 M7 适配范围
+
+本包仅进行有界的 M7 产品接口手工适配，未运行 Creator 或完整质量重评，包版本保持原值。当前治理摘要由自身未修改的工具重算；历史评分与证明链不认证此次变更后的内容。产物 SKILL.md 是必需的执行器接口，不再只是可选发现桥。内嵌参考的未提交 AISP 工作树来源见 tool_dirs/aisp_suite/SNAPSHOT.json；哈希只验证字节完整性，不提供外部信任。
+
 ## 治理声明
 
 soulbot_aisp_creator_evolution_aiap 是一个 AIAP 元程序：它是 AIAP V1.0.0 外壳、由 AIAP 引擎执行，
@@ -260,12 +267,12 @@ soulbot_aisp_creator_evolution_aiap 是一个 AIAP 元程序：它是 AIAP V1.0.
 (aisop.dev → aiap.dev → soulbot.dev) 确保所有产出对齐人类主权与福祉。
 
 产物协议 = AISP V1.0.0（AI Skill Protocol；AISP 定义技能包，AISOP 执行它）。
-产物 = aisp.aisop.json + 真实的 aisp_contract 对象 + M1-M6 conformance + non_negotiable enforced_by。
+产物 = aisp.aisop.json + 真实的 aisp_contract 对象 + M1-M7 conformance + non_negotiable enforced_by。
 
 研究基准 = 本程序内嵌的 AISP specification 快照
 （AISP_Protocol.md / AISP_Protocol_cn.md / aisp.proto /
-AISP_Standard.{core,security,ecosystem}.aisop.json），版本冻结于 1.0.0。
-权威上游 AISP-Protocol 参考仅为只读参考，不是信任根（trust root）。
+AISP_Standard.{core,security,ecosystem}.aisop.json），版本冻结于 1.0.0，完全内嵌——
+运行时不读取任何外部仓库。
 
 本程序自身是一个 AIAP 程序（在创建并进化 AISP 技能包的同时，自身受 AIAP 治理）。
 身份从所复制的 AIAP Creator v2.47.0 重新定基（re-baseline），开启自己的 0.1.0 版本线。
@@ -348,3 +355,7 @@ soulbot_aisp_creator_evolution_aiap 通过 Pattern D、多模块 Pipeline（含�
 ---
 
 Align Axiom 0: Human Sovereignty and Wellbeing. Version: AIAP V1.0.0. www.aiap.dev
+
+<!-- aisp-reference-refresh-20261113 -->
+
+本次仅同步 AISP 参考，程序版本不变；当前治理摘要由本包原有工具重算。历史评分、证明链及 reconciliation 引用不认证此次更新后的内容；未启动 Creator/模型或完整质量重评。

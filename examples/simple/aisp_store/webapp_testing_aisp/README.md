@@ -53,7 +53,9 @@ Local-only AISP V1.0.0 Playwright skill that tests a LOCAL web app: verify front
 
 ## How To Run
 
-With an AISOP runtime:
+This skill MUST run through a conforming AISP/AISOP executor (SoulRun by default; other conforming executors are allowed). Without an available executor, stop rather than executing or continuing the skill yourself.
+
+Through the executor's regular interface:
 
 1. Load `aisp.aisop.json`.
 2. Read `user.content.aisp_contract` before execution.
@@ -61,13 +63,15 @@ With an AISOP runtime:
 4. Enforce every `non_negotiable` rule and every referenced `sys.*` mechanism.
 5. Treat `sys.io.confirm` and other human-confirmation gates as blocking controls.
 
-With a generic AI or non-AISOP agent:
+With an Agent Skills host:
 
 - Treat this README as bootstrap guidance only.
 - Verify external provenance or obtain explicit human approval before executing an untrusted package.
-- Load the contract from `aisp.aisop.json`; do not treat this README as authoritative.
-- Follow `RUN aisop.main` and the non-negotiable rules on a best-effort basis.
-- Hard guarantees such as `sys.assert`, tool gating, and `sys.io.confirm` exist only in a conforming AISOP runtime.
+- Use the same-folder `SKILL.md` compatibility interface to hand execution to the executor; do not treat this README as authoritative.
+- Ask the user before installing an executor. Before installation, that confirmation depends on the host's controls, not an absent executor.
+- Do not bypass the executor to execute or continue `aisp.aisop.json`. Reading through its regular interface or user-requested code review is allowed.
+- Static interface checks prove only unchanged bootstrap text and valid format, not executor certification, safety or a completed run.
+- Hard guarantees such as `sys.assert`, tool gating, and `sys.io.confirm` require a conforming executor; command exit 0 alone does not mean execution completed.
 
 ## Non-Negotiable Rules
 
@@ -92,10 +96,11 @@ With a generic AI or non-AISOP agent:
 
 | Hash | Value | Meaning |
 | --- | --- | --- |
+| `program_sha256` | `0ba0ecbb6aa64a50ebf33333c1889d4a46230e47292e55dc9b9d8d36fd5a0ca9` | Canonical JSON hash of the complete two-message business program |
 | `contract_sha256` | `3f05989d093ef12399599862fb9212ccdff3364278bafc4e90e2419ff229cae9` | Recomputable hash of `user.content.aisp_contract` |
-| `resources_sha256` | `dcf7692370aaf65d93f9c1d0caac2a9c6bc271750d27e643de6a6bb736a925c4` | Recomputable hash of declared resource records |
+| `resources_sha256` | `26d0f7696211a6d3016459c6ee7ffc245e31a1233b5dc5481dcaa077445a0138` | Recomputable hash of declared resource records |
 
-`package_sha256` is intentionally not embedded here because a README is part of the distributed package and package-level hashes belong in external registry/provenance artifacts. Recompute it with `tools/aisp_hash.py` at publication time.
+`package_sha256` belongs in an external registry/provenance artifact. Manifest 1.1 binds the complete program plus contract and declared-resource evidence, not every archive file or the SKILL.md executor configuration. Legacy 1.0 hashes did not bind the program body. Recompute with `tools/aisp_hash.py` at publication time.
 
 These hashes show local integrity only. They do not prove trust, safety, or registry approval.
 

@@ -1,4 +1,4 @@
-"""Fix 4 — HTML viewer tests."""
+"""HTML viewer tests."""
 from __future__ import annotations
 
 import json

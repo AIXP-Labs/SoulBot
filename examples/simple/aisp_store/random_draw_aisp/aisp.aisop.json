@@ -6,10 +6,10 @@
       "axiom_0": "Human_Sovereignty_and_Wellbeing",
       "id": "random_draw_aisp",
       "name": "Random Draw Picker",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "license": "Apache-2.0",
-      "summary": "本地等概率随机抽签, 从用户给定的多个对等选项中无偏随机抽取一个(非严肃决策建议)。",
-      "description": "原生 AISP 技能: 校验输入(>=2 个非空且互异的选项), 通过捆绑的本地脚本 scripts/draw.py 用密码学安全随机(Python secrets)等概率抽取一个选项(1/len(options)), 再输出带免责声明的结果。全程离线、不联网、不加权、不持久化。它是 coin_flip_aisp 从固定两面到用户给定 N 项的泛化。",
+      "summary": "本地等概率随机抽签: 从用户给定的多个对等选项中无偏随机抽取。默认用密码学安全随机(secrets)有放回抽取; 可选 --seed 复现固定结果, 可选 --distinct 无放回抽 N 个互不重复项。全程离线, 非严肃决策建议。",
+      "description": "原生 AISP 技能: 校验输入(>=2 个非空且互异的选项), 通过捆绑的本地脚本 scripts/draw.py 等概率抽取(1/len(options))并输出带免责声明的结果。默认路径用密码学安全随机(Python secrets)有放回抽取; 传入 --seed 时改用可复现的确定性 random.Random(seed)(内部 _randbelow 无偏拒绝采样, 非朴素取模)并回显 seed; 传入 --distinct 时无放回抽取 n 个互不重复选项(默认 secrets.SystemRandom().sample, 播种时 random.Random(seed).sample), 均等概率无偏。全程离线、不联网、不加权、不持久化。它是 coin_flip_aisp 从固定两面到用户给定 N 项的泛化。",
       "flow_format": "mermaid",
       "loading_mode": "node",
       "tools": [
@@ -19,7 +19,9 @@
       "params": {
         "question": "string, optional — 需要抉择的决策问题, 仅用于回显。",
         "options": "string, REQUIRED — 以逗号或换行分隔的选项列表字符串, 如 \"苹果,香蕉,橙子\"; 去空白后须为 >=2 个非空且互异的选项。",
-        "n": "integer, optional, default 1, bounded 1..100 — 抽取次数。"
+        "n": "integer, optional, default 1, bounded 1..100 — 抽取次数。",
+        "seed": "integer, optional, default null — 若给定则用确定性 random.Random(seed) 抽取以复现固定结果(回显 seed, rng='seeded'); 省略则用密码学安全随机 secrets(不可复现, rng='secrets')。",
+        "distinct": "boolean, optional, default false — 无放回抽取 n 个互不重复的选项(如从 10 人中抽 3 人); 要求 n<=len(options), 仍等概率无偏。"
       },
       "open_world": false,
       "risk_level": "low",
@@ -38,19 +40,21 @@
           "when_to_use": [
             "在多个对等选项间需要无偏随机抽取一个时",
             "随机抽签/抓阄/多选一随机抉择",
-            "打破多选(>=2)僵局"
+            "打破多选(>=2)僵局",
+            "一次抽取 N 个互不重复的选项(无放回抽签, 如从 10 人中抽 3 人 --distinct)",
+            "需要可复现的固定抽签结果时(显式传入 --seed)"
           ],
           "when_not_to_use": [
             "医疗/法律/财务等严肃或高风险决策",
             "需要按权重/概率不等的加权抽取",
-            "需要可复现的固定结果",
+            "不含 --seed 的默认调用不可复现(如需固定结果请显式传入 --seed)",
             "任何需要联网数据的决策"
           ]
         },
         "non_negotiable": [
           {
             "id": "NN1_local_csprng",
-            "rule": "抽取必须使用本地密码学安全随机(Python secrets, 如 secrets.randbelow(len(options)) 或 secrets.choice), 绝不使用可预测的 random; 保证等概率 1/len(options)。脚本在 stdout JSON 中标记 rng='secrets', draw 节点断言该标记。",
+            "rule": "默认抽取路径必须使用本地密码学安全随机(Python secrets, 如 secrets.randbelow(len(options)) 或 secrets.choice / secrets.SystemRandom().sample 无放回), 标记 rng='secrets';仅当用户显式传入 --seed 时, 方可改用确定性 random.Random(seed) 并经其 randrange/choice/sample(内部 _randbelow_with_getrandbits 拒绝采样, 等概率无模偏置, 严禁 getrandbits%bound 或 hash(seed)%bound 朴素取模)抽取, 标记 rng='seeded' 并回显 seed。『绝不使用可预测的 random』禁令适用于非播种(默认)路径。两条路径均保证等概率 1/len(options), 且无放回模式(--distinct)保持等概率无偏抽样。draw 节点断言:((seed is None 且 rng=='secrets') 或 (seed 给定 且 rng=='seeded')) 且 len(picks)==n。",
             "enforced_by": "draw.step2:sys.assert"
           },
           {
@@ -60,7 +64,7 @@
           },
           {
             "id": "NN3_disclaimer",
-            "rule": "每次输出必须包含免责声明: 结果为随机、非严肃/高风险决策的建议。",
+            "rule": "每次输出必须包含免责声明: 结果为随机、非严肃/高风险决策的建议。播种(--seed)结果虽可复现, 但仍为随机抽取, 不作为严肃/高风险决策依据; 无放回(--distinct)抽取仍等概率无偏。",
             "enforced_by": "report.step3:sys.assert"
           },
           {
@@ -112,22 +116,22 @@
       },
       "functions": {
         "parse_input": {
-          "step1": "读取用户输入: 决策问题 question(可选)、选项 options(必填, 逗号或换行分隔的字符串 -> 去空白后拆分为列表 options_list)、抽取次数 n(可选, 默认 1)。",
-          "step2": "sys.assert('isinstance(n,int) and 1<=n<=100 and len(options_list)>=2 and all(o.strip() for o in options_list) and len(set(options_list))==len(options_list)', '输入非法: n 必须为 1..100 整数, 且 options 需为 >=2 个非空且互异的选项') — 越界/空/单项/重复即拒。锁定 NN4。",
+          "step1": "读取用户输入: 决策问题 question(可选)、选项 options(必填, 逗号或换行分隔的字符串 -> 去空白后拆分为列表 options_list)、抽取次数 n(可选, 默认 1)、种子 seed(可选, 默认 null — 给定则可复现)、无放回标志 distinct(可选, 默认 false — 抽 n 个互不重复项)。",
+          "step2": "sys.assert('isinstance(n,int) and 1<=n<=100 and len(options_list)>=2 and all(o.strip() for o in options_list) and len(set(options_list))==len(options_list) and (not distinct or n<=len(options_list))', '输入非法: n 必须为 1..100 整数, options 需为 >=2 个非空且互异的选项, 且 --distinct 无放回时须 n<=选项数') — 越界/空/单项/重复/无放回超额即拒。锁定 NN4。",
           "output_mapping": "draw_params",
           "execute_mode": "inline"
         },
         "draw": {
-          "step1": "sys.run('python scripts/draw.py --n {n} --options \"{options}\"') -> draw_json (脚本用 secrets.randbelow(len(options)) 等概率抽取, 返回 {rng:'secrets', n, options, picks, counts, disclaimer} — picks 为长度 n 的抽中选项列表)。",
-          "step2": "sys.assert(\"draw_json.get('rng')=='secrets' and len(draw_json['picks'])==n\", '随机源必须为 secrets CSPRNG, 不得为 random') — 锁定 NN1。",
-          "step3": "汇总 n 次抽取的结果(picks), 并按选项统计各自被抽中的计数 counts。",
+          "step1": "sys.run('python scripts/draw.py --n {n} --options \"{options}\"' + (' --seed {seed}' if seed is not None else '') + (' --distinct' if distinct else '')) -> draw_json (默认 seed=None 用 secrets.randbelow 等概率抽取 rng='secrets'; 传入 --seed 则用 random.Random(seed) 抽取 rng='seeded' 并回显 seed; 传入 --distinct 则无放回抽 n 个互不重复项 mode='without_replacement'。返回 {rng, seed, mode, n, options, picks, counts, disclaimer} — picks 为长度 n 的抽中选项列表)。",
+          "step2": "sys.assert(\"((seed is None and draw_json.get('rng')=='secrets') or (seed is not None and draw_json.get('rng')=='seeded')) and len(draw_json['picks'])==n\", '随机源: 无 --seed 须为 secrets CSPRNG, 有 --seed 须为 seeded 确定性 PRNG; 不得为可预测 random') — 锁定 NN1(seed 感知谓词)。",
+          "step3": "汇总 n 次抽取的结果(picks), 并按选项统计各自被抽中的计数 counts(无放回 --distinct 下各项计数 <=1)。",
           "output_mapping": "draw_result",
           "execute_mode": "inline"
         },
         "report": {
           "step1": "把 picks 映射回对应的选项文案, 汇总多次抽取的计数, 可回显 question。",
           "step2": "生成中文结果说明(单次单抽或多次汇总)。",
-          "step3": "sys.assert(\"disclaimer and ('not advice' in disclaimer.lower() or '免责' in output)\", '输出必须包含免责声明') — 附上免责: '本结果由密码学安全随机(secrets)生成, 仅供娱乐/打破僵局, 不作为医疗/法律/财务等严肃决策依据。' 锁定 NN3。",
+          "step3": "sys.assert(\"disclaimer and ('not advice' in disclaimer.lower() or '免责' in output)\", '输出必须包含免责声明') — 附上免责(与 draw.py DISCLAIMER 一致, 对 secrets 与 seeded 两路径均准确): '本结果由随机抽取生成(默认密码学安全随机 secrets; 传入 --seed 为可复现的确定性 random.Random), 仅供娱乐/打破僵局, 不作为医疗/法律/财务等严肃决策依据。' 锁定 NN3。",
           "step4": "以 Markdown 渲染结果。",
           "output_mapping": "result",
           "execute_mode": "inline"

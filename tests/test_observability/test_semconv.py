@@ -22,9 +22,19 @@ def test_acp_prefix():
     assert sc.ACP_PROVIDER_NAME == "acp.provider.name"
     assert sc.ACP_SESSION_ID == "acp.session.id"
     assert sc.ACP_SESSION_ROTATED == "acp.session.rotated"
+    assert sc.ACP_SESSION_MODEL_SELECTED == "acp.session.model.selected"
+    assert (
+        sc.ACP_SESSION_MODEL_SELECTION_STATUS
+        == "acp.session.model.selection_status"
+    )
     assert sc.ACP_POOL_QUEUE_TIME_S == "acp.pool.queue_time_s"
     assert sc.ACP_POOL_ATTEMPT == "acp.pool.attempt"
     assert sc.ACP_PROMPT_LENGTH_CHARS == "acp.prompt.length_chars"
+    assert (
+        sc.ACP_SYSTEM_INSTRUCTION_LENGTH_CHARS
+        == "acp.system_instruction.length_chars"
+    )
+    assert sc.ACP_INPUT_TOKEN_ESTIMATE_SCOPE == "acp.input_token_estimate.scope"
     assert sc.ACP_AUTH_ERROR_DETECTED == "acp.auth.error_detected"
 
 
@@ -40,6 +50,14 @@ def test_metric_names():
     assert sc.METRIC_ESTIMATED_TOKEN_USAGE == "soulbot.estimated.token.usage"
     assert sc.METRIC_ACP_SUBPROCESS_TTFT == "acp.subprocess.ttft"
     assert sc.METRIC_ACP_POOL_QUEUE_TIME == "acp.pool.queue_time"
+    assert (
+        sc.METRIC_AGENT_TOOL_INTERNAL_EVENT_COUNT
+        == "soulbot.agent_tool.internal_event.count"
+    )
+    assert (
+        sc.METRIC_AGENT_TOOL_INTERNAL_EVENT_BYTES
+        == "soulbot.agent_tool.internal_event.bytes"
+    )
 
 
 def test_schema_url_present():

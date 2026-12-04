@@ -3,17 +3,98 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+import hashlib
+import json
+import math
+from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+from ..heartbeat_program import (
+    HEARTBEAT_FILENAME,
+    LEGACY_HEARTBEAT_FILENAME,
+    heartbeat_path,
+    read_heartbeat_program,
+)
+from ..privacy import public_exception_summary
+from .triggers import CronTrigger
 
 if TYPE_CHECKING:
     from .schedule_service import ScheduleService
 
 logger = logging.getLogger(__name__)
 
-_CATCH_UP_THRESHOLD = timedelta(hours=25)
-"""Catch-up if last_run exceeds this threshold.
-25h (not 24h) to avoid false positives from DST transitions."""
+HEARTBEAT_OWNER = "_soulbot_heartbeat_seed"
+# The complete audited v2 program: only its empty recurring-task branch may
+# bypass a model. Modified prompts, functions, tasks or unknown input fall back.
+_EMPTY_PROGRAM_SHA256 = "1bb6dc673745616cc1be727d9314664cdd24976927b9d95914302143a8e44838"
+# JSON-flow entry order is meaningful. The new complete standard document uses
+# an insertion-order-preserving digest; legacy documents keep their old digest.
+_EMPTY_AISP_PROGRAM_SHA256 = "b6b2249730212757a09d990fbf008586e32bf93148deede139cac181aa140b6a"
+
+
+def is_host_heartbeat_seed(entry: Any, name: str | None = None) -> bool:
+    """Recognize explicit ownership or the exact legacy host seed signature."""
+    name = name or getattr(entry, "to_agent", "")
+    task = getattr(entry, "task", None)
+    if not isinstance(task, dict) or getattr(entry, "id", None) != f"hb_{name}" \
+            or getattr(entry, "origin_channel", None) != "heartbeat" \
+            or getattr(entry, "origin_user", "") or getattr(entry, "from_agent", None) != name \
+            or getattr(entry, "to_agent", None) != name or getattr(entry, "aisop", None) != [] \
+            or task.get("id") != f"hb_{name}" or task.get("message") != "heartbeat wakeup" \
+            or set(task) - {"id", "message", HEARTBEAT_OWNER} \
+            or not isinstance(getattr(entry, "trigger_config", None), dict) \
+            or entry.trigger_config.get("type") != "cron":
+        return False
+    marker = task.get(HEARTBEAT_OWNER)
+    return marker is None or (isinstance(marker, dict) and marker.get("schema") == "host.heartbeat_seed.v1"
+                              and isinstance(marker.get("changes"), list)
+                              and marker.get("status_before_disable", "active") in {"active", "paused", "completed"})
+
+
+def empty_heartbeat_skip_reason(entry: Any, agent: Any, agents_dir: str | Path | None) -> str | None:
+    """Return a deterministic skip only for the unchanged empty standard program."""
+    config = getattr(agent, "heartbeat", None)
+    if agents_dir is None or not is_host_heartbeat_seed(entry) or not isinstance(config, dict) \
+            or config.get("aisop") != "heartbeat" or set(config) - {"cron", "aisop", "timezone"}:
+        return None
+    try:
+        root = Path(agents_dir).resolve(strict=True)
+        directory = root / entry.to_agent
+        if _heartbeat_link(directory):
+            return None
+        directory.resolve(strict=True).relative_to(root)
+        path = heartbeat_path(directory)
+        if _heartbeat_link(path):
+            return None
+        path.resolve(strict=True).relative_to(root)
+        selected = read_heartbeat_program(directory)
+        if selected is None:
+            return None
+        selected_path, program = selected
+        # Re-check the actual read's selection and boundary. This conservatively
+        # refuses a raced selection; path checks are not a no-TOCTOU guarantee.
+        if selected_path != path or _heartbeat_link(directory) or _heartbeat_link(selected_path):
+            return None
+        selected_path.resolve(strict=True).relative_to(root)
+        if selected_path.name == HEARTBEAT_FILENAME:
+            expected, sort_keys = _EMPTY_AISP_PROGRAM_SHA256, False
+        elif selected_path.name == LEGACY_HEARTBEAT_FILENAME:
+            expected, sort_keys = _EMPTY_PROGRAM_SHA256, True
+        else:
+            return None
+        canonical = json.dumps(program, sort_keys=sort_keys, separators=(",", ":"),
+                               ensure_ascii=False, allow_nan=False).encode("utf-8")
+        if hashlib.sha256(canonical).hexdigest() == expected:
+            return "host_empty_standard_heartbeat"
+    except (OSError, UnicodeError, ValueError, RecursionError):
+        pass
+    return None
+
+
+def _heartbeat_link(path: Path) -> bool:
+    """Do not read a known linked standard asset for Host preflight."""
+    return path.is_symlink() or bool(getattr(path, 'is_junction', lambda: False)())
 
 
 def register_heartbeats(
@@ -38,66 +119,76 @@ def register_heartbeats(
     registered = 0
     catch_up_ids: list[str] = []
 
+    for entry in list(schedule_service._entries.values()):
+        if entry.to_agent not in agents and is_host_heartbeat_seed(entry):
+            schedule_service._reconcile_heartbeat_seed(entry.to_agent, None, reason="agent_removed")
+
     for name, agent in agents.items():
         hb = getattr(agent, "heartbeat", None)
         if not hb or not isinstance(hb, dict):
-            continue
-
-        cron_expr = hb.get("cron", "0 0 * * *")
-        entry_id = f"hb_{name}"
-
-        # Check if already registered (active entry exists)
-        existing = schedule_service._entries.get(entry_id)
-        if existing and existing.status == "active":
-            # Check catch-up: missed seed → queue for async firing
-            if _should_catch_up(existing):
-                logger.info(
-                    "Heartbeat catch-up needed: %s missed last seed",
-                    entry_id,
-                )
-                catch_up_ids.append(entry_id)
-            else:
-                logger.debug("Heartbeat %s already active, skipping", entry_id)
-            continue
-
-        # Parse cron expression into trigger config
-        try:
-            trigger_config = _cron_expr_to_config(cron_expr)
-        except ValueError as exc:
-            logger.warning("Heartbeat registration failed for %s: %s", name, exc)
+            schedule_service._reconcile_heartbeat_seed(name, None)
             continue
 
         try:
-            schedule_service.add(
-                trigger=trigger_config,
-                task={"message": "heartbeat wakeup", "id": entry_id},
-                origin_channel="heartbeat",
-                from_agent=name,
-                to_agent=name,
+            trigger_config = _cron_expr_to_config(hb.get("cron", "0 0 * * *"))
+            trigger_config["timezone"] = hb.get("timezone") or "local"
+            schedule_service._build_trigger(trigger_config)
+        except (ValueError, TypeError) as exc:
+            logger.warning(
+                "Heartbeat registration failed for %s: %s",
+                name,
+                public_exception_summary(exc),
             )
-            registered += 1
-            logger.info("Heartbeat registered: %s (cron=%s)", entry_id, cron_expr)
-        except ValueError:
-            # Already exists (e.g. restored from DB)
-            logger.debug("Heartbeat %s already exists", entry_id)
+            schedule_service._reconcile_heartbeat_seed(name, None, reason="invalid_configuration")
+            continue
+
+        created, current = schedule_service._reconcile_heartbeat_seed(name, trigger_config)
+        registered += int(created)
+        if not created and current is not None and current.status == "active" and _should_catch_up(current):
+            catch_up_ids.append(current.id)
 
     return registered, catch_up_ids
 
 
-def _should_catch_up(entry: Any) -> bool:
-    """Check if a heartbeat seed was missed and needs catch-up.
+def _should_catch_up(entry: Any, *, now: datetime | None = None) -> bool:
+    """Coalesce missed slots into one catch-up using the actual Cron clock."""
+    task = getattr(entry, "task", None)
+    marker = task.get(HEARTBEAT_OWNER) if isinstance(task, dict) else None
+    boundaries = [timestamp for value in (getattr(entry, "last_run", None),
+                  getattr(entry, "created_at", None),
+                  marker.get("effective_since") if isinstance(marker, dict) else None)
+                  if (timestamp := _heartbeat_timestamp(value)) is not None]
+    if not boundaries:
+        return False  # No trustworthy activation boundary: wait for the next normal slot.
+    config = getattr(entry, "trigger_config", None)
+    config = config if isinstance(config, dict) else {"hour": 0, "minute": 0}
+    trigger = CronTrigger(hour=config.get("hour"), minute=config.get("minute"),
+                          day_of_week=config.get("day_of_week"), timezone=config.get("timezone") or "local")
+    latest = trigger.previous_fire_time(now or datetime.now())
+    return latest is not None and latest.timestamp() > max(boundaries)
 
-    Returns True if the entry's last_run is more than 25 hours ago
-    (i.e. missed at least one daily seed).
-    """
-    if not entry.last_run:
-        return True  # Never ran → catch up
 
+def _heartbeat_timestamp(value: Any) -> float | None:
+    if not isinstance(value, str) or not value:
+        return None
     try:
-        last = datetime.fromisoformat(entry.last_run)
-        return datetime.now() - last > _CATCH_UP_THRESHOLD
-    except (ValueError, TypeError):
-        return True
+        timestamp = datetime.fromisoformat(value).timestamp()
+        return timestamp if math.isfinite(timestamp) else None
+    except (ValueError, TypeError, OverflowError, OSError):
+        return None
+
+
+def _same_heartbeat_clock(left: dict, right: dict) -> bool:
+    """Compare normalized clocks; legacy None and explicit local are equivalent."""
+    def clock(config):
+        trigger = CronTrigger(hour=config.get("hour"), minute=config.get("minute"),
+                              day_of_week=config.get("day_of_week"),
+                              timezone=config.get("timezone") or "local")
+        return (trigger.hour, trigger.minute, trigger._dow_set or set(range(7)), trigger.timezone)
+    try:
+        return clock(left) == clock(right)
+    except (TypeError, ValueError):
+        return False
 
 
 def _cron_expr_to_config(expr: str) -> dict:
@@ -105,6 +196,8 @@ def _cron_expr_to_config(expr: str) -> dict:
 
     ``"0 0 * * *"`` → ``{"type": "cron", "hour": 0, "minute": 0}``
     """
+    if not isinstance(expr, str):
+        raise ValueError("Heartbeat cron must be a string")
     parts = expr.strip().split()
     if len(parts) != 5:
         raise ValueError(f"Invalid cron expression: {expr}")

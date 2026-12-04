@@ -417,7 +417,9 @@ Evaluation files use XML format with `<qa_pair>` elements:
 
 ## Running Evaluations
 
-The evaluation script (`scripts/evaluation.py`) supports three transport types:
+This package provides guidance for authoring evaluation questions and XML. The
+commands below assume you have supplied a separate `scripts/evaluation.py`
+evaluator that supports stdio, SSE, and HTTP.
 
 **Important:**
 - **stdio transport**: The evaluation script automatically launches and manages the MCP server process for you. Do not run the server manually.

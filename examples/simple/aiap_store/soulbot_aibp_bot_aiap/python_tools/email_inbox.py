@@ -35,7 +35,15 @@ import pybreaker
 from filelock import FileLock, Timeout as FileLockTimeout
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 
-from _config import load_config, get_logger, AibpConfig, detect_imap_server, detect_smtp_server, parse_aibp_type
+from _config import (
+    load_config,
+    get_logger,
+    get_email_password,
+    AibpConfig,
+    detect_imap_server,
+    detect_smtp_server,
+    parse_aibp_type,
+)
 from _schemas import (
     EmailSummary, BounceInfo, InboxResult, MarkReadResult,
     HealthResult, HealthCheck, ErrorResult, ErrorCode,
@@ -208,9 +216,7 @@ def _fetch_unseen_imap(config: AibpConfig, conn: sqlite3.Connection) -> InboxRes
     from imap_tools import MailBox, AND
 
     host, port = detect_imap_server(config)
-    password = config.aibp_email_password
-    if password is None:
-        raise RuntimeError("AUTH_PASSWORD_WRONG: AIBP_EMAIL_PASSWORD not configured")
+    password = get_email_password(config)
 
     emails: list[EmailSummary] = []
     bounces: list[BounceInfo] = []
@@ -439,12 +445,10 @@ def _fetch_unseen_gmail_api(config: AibpConfig, conn: sqlite3.Connection) -> Inb
 
 def _mark_read_imap(config: AibpConfig, uid: str) -> None:
     """Mark email as read via IMAP"""
-    from imap_tools import MailBox, AND, MailMessageFlags
+    from imap_tools import MailBox, MailMessageFlags
 
     host, port = detect_imap_server(config)
-    password = config.aibp_email_password
-    if password is None:
-        raise RuntimeError("AUTH_PASSWORD_WRONG: AIBP_EMAIL_PASSWORD not configured")
+    password = get_email_password(config)
 
     with MailBox(host, port).login(
         config.aibp_email_address,
@@ -550,9 +554,7 @@ def health_check(config: AibpConfig) -> dict:
             from imap_tools import MailBox
             host, port = detect_imap_server(config)
             t0 = time.time()
-            password = config.aibp_email_password
-            if password is None:
-                raise RuntimeError("AIBP_EMAIL_PASSWORD not configured")
+            password = get_email_password(config)
             with MailBox(host, port).login(
                 config.aibp_email_address,
                 password.get_secret_value(),
@@ -566,13 +568,12 @@ def health_check(config: AibpConfig) -> dict:
     # Check SMTP connection
     if config.aibp_auth_method == "password":
         try:
-            import smtplib, ssl
+            import smtplib
+            import ssl
             host, port = detect_smtp_server(config)
             ctx = ssl.create_default_context()
             t0 = time.time()
-            password = config.aibp_email_password
-            if password is None:
-                raise RuntimeError("AIBP_EMAIL_PASSWORD not configured")
+            password = get_email_password(config)
             if port == 587:
                 with smtplib.SMTP(host, port, timeout=10) as s:
                     s.ehlo()
@@ -688,7 +689,7 @@ def main() -> int:
         print(json.dumps(result, ensure_ascii=False))
         return 0
 
-    except pybreaker.CircuitBreakerError as cbe:
+    except pybreaker.CircuitBreakerError:
         backend = "Gmail API" if config.aibp_auth_method == "oauth2_gmail" else "IMAP"
         error = ErrorResult(
             error_code=ErrorCode.CIRCUIT_OPEN,

@@ -1,6 +1,5 @@
 """Tests for EventBus filter_func and unsubscribe."""
 
-import pytest
 
 from soulbot.bus.events import BusEvent
 from soulbot.bus.event_bus import EventBus
@@ -100,6 +99,26 @@ class TestFilterFunc:
         count = await bus.publish(BusEvent(type="test", data={"level": "low"}))
         assert count == 1
         assert received == ["low"]
+
+    async def test_filter_exception_is_dead_lettered(self):
+        bus = EventBus()
+
+        async def handler(event: BusEvent):
+            raise AssertionError("filtered handler must not run")
+
+        def broken_filter(event: BusEvent) -> bool:
+            raise ValueError("private filter detail")
+
+        bus.subscribe("test", handler, filter_func=broken_filter)
+
+        count = await bus.publish(BusEvent(type="test"))
+
+        assert count == 0
+        assert bus.get_stats()["failed"] == 1
+        letters = bus.get_dead_letters()
+        assert len(letters) == 1
+        assert letters[0].handler_name == "handler"
+        assert letters[0].error == "ValueError"
 
 
 class TestUnsubscribeWithFilter:

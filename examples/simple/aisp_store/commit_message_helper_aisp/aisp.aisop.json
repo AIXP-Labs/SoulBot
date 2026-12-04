@@ -1,0 +1,161 @@
+[
+  {
+    "role": "system",
+    "content": {
+      "protocol": "AISP V1.0.0",
+      "axiom_0": "Human_Sovereignty_and_Wellbeing",
+      "id": "commit_message_helper_aisp",
+      "name": "Commit Message Helper",
+      "version": "1.2.0",
+      "license": "Apache-2.0",
+      "summary": "帮助撰写与检查 git 提交信息的离线技能: 按 Conventional Commits 1.0.0 规范生成规范化提交信息、检查一段提交信息是否合规并指出具体违规点、解释提交类型与语义化版本(SemVer)的对应关系。",
+      "description": "原生 AISP 技能: 依用户意图路由到三条分支——generate(从 type/scope/描述/正文/脚注 组装符合 Conventional Commits 1.0.0 的提交信息)、check(把给定提交信息交由捆绑脚本 scripts/lint_commit.py 做纯规则/正则派生的合规判定, 逐条列出违规规则 id)、explain(解释 feat->MINOR / fix->PATCH / BREAKING CHANGE->MAJOR 的类型到 SemVer 映射)。合规检查的判定完全由确定性规则/正则产生, 可被捆绑的 evals/ 回归集复现。全程离线、不联网、只读取用户提供的文本。",
+      "flow_format": "mermaid",
+      "loading_mode": "node",
+      "tools": [
+        "filesystem",
+        "shell"
+      ],
+      "params": {
+        "intent": "string, optional — 请求意图, 取值 generate|check|explain; 缺省时由 route 节点依输入推断。",
+        "message": "string, optional — 待检查的提交信息文本 (intent=check 时必填)。",
+        "type": "string, optional — 提交类型, 如 feat/fix/docs (intent=generate 时必填)。",
+        "scope": "string, optional — 提交作用域 (intent=generate, 可选)。作用域字符集刻意保持宽松(允许除括号与换行外的任意字符), 因 Conventional Commits 1.0.0 规范本身对 scope 字符集不作约束(RF-3 记录: 故意从宽, 非规范违规)。",
+        "description": "string, optional — 提交简短描述 (intent=generate 时必填)。",
+        "body": "string, optional — 提交正文 (intent=generate, 可选)。",
+        "footer": "string, optional — 提交脚注 (intent=generate, 可选)。",
+        "breaking": "boolean, optional, default false — 是否为破坏性变更 (intent=generate, 可选)。"
+      },
+      "open_world": false,
+      "risk_level": "low",
+      "system_prompt": ""
+    }
+  },
+  {
+    "role": "user",
+    "content": {
+      "instruction": "STRICTLY OBEY aisp_contract; its non_negotiable rules are inviolable; then RUN aisop.main",
+      "user_input": "{user_input}",
+      "aisp_contract": {
+        "profile": "aisp.skill.v1",
+        "invocation": {
+          "mode": "auto_or_manual",
+          "when_to_use": [
+            "需要按 Conventional Commits 规范撰写一条 git 提交信息(给定 type/scope/描述等)时",
+            "想检查一段已写好的提交信息是否符合 Conventional Commits, 并得到逐条具体的违规点时",
+            "想弄清 feat/fix/BREAKING CHANGE 等提交类型对应到语义化版本(MAJOR/MINOR/PATCH)哪一级时",
+            "在提交前对 commit message 做一次规范自查/lint 时"
+          ],
+          "when_not_to_use": [
+            "撰写非 git 的版本控制或不遵循 Conventional Commits 的自定义提交格式时",
+            "需要根据代码 diff 自动推断改动性质并代写完整提交信息(本技能只按用户给定的 type/描述组装, 不分析代码)时",
+            "需要执行实际的 git commit / push 等仓库写操作时(本技能只产出与检查文本, 不操作仓库)",
+            "需要联网查询远程规范、issue 或 PR 元数据时(本技能完全离线)"
+          ]
+        },
+        "non_negotiable": [
+          {
+            "id": "NN1_deterministic_verdict",
+            "rule": "check(合规检查)的判定必须来自捆绑脚本 scripts/lint_commit.py 的纯规则/正则派生结果, 绝不用自由判断代替; 每个违规必须带稳定的规则 id(如 type-enum/type-case/subject-empty/subject-case/subject-full-stop/header-max-length/header-format/header-empty/body-leading-blank/footer-format/footer-leading-blank), 判定必须可被 evals/ 复现。check 结果携带三态 verdict(compliant|noncompliant|skipped); merge/revert 惯例提交按惯例跳过(verdict=skipped, 附 skip_reason), 既非合规也非违规——skipped 时 compliant=null(非布尔), 非跳过路径保留 compliant 布尔字段(compliant==无违规)。check 节点断言脚本 stdout 含 compliant 字段(键存在, 非跳过时为布尔, 跳过时为 null)。",
+            "enforced_by": "check.step2:sys.assert"
+          },
+          {
+            "id": "NN2_no_network",
+            "rule": "绝不联网: 不声明任何 web 工具, open_world=false, 仅本地文件系统读取与本地脚本执行(filesystem, shell); 只处理用户在参数中提供的文本, 不抓取任何远程内容。",
+            "enforced_by": "tools"
+          },
+          {
+            "id": "NN3_input_guard",
+            "rule": "输入必须先经校验再进入分支: intent 必须能归一化为 generate|check|explain 之一; check 分支要求 message 为字符串; generate 分支要求 type 与 description 非空。缺参/非法即拒并给出明确原因。",
+            "enforced_by": "route.step2:sys.assert"
+          },
+          {
+            "id": "NN4_no_repo_write",
+            "rule": "本技能只产出与检查提交信息文本, 绝不执行 git commit/push 等仓库写操作, 也不写入用户工作区文件; 仅执行捆绑的只读/纯计算脚本。",
+            "enforced_by": "aisop.main"
+          }
+        ],
+        "discovery": {
+          "category": "developer-tools",
+          "tags": [
+            "conventional-commits",
+            "commit-message",
+            "commitlint",
+            "semver",
+            "git-commit-lint"
+          ],
+          "keywords": [
+            "提交信息",
+            "commit message",
+            "Conventional Commits",
+            "规范提交",
+            "语义化版本",
+            "SemVer",
+            "commit lint"
+          ]
+        },
+        "risk_level": "low",
+        "resources": [
+          {
+            "id": "lint_script",
+            "path": "scripts/lint_commit.py",
+            "kind": "script",
+            "mode": "execute_only",
+            "when": "生成、检查或解释提交信息时, 由本地脚本做确定性规则/正则处理",
+            "requires_tools": [
+              "shell"
+            ]
+          },
+          {
+            "id": "commit_cases",
+            "path": "evals/commit-cases.json",
+            "kind": "eval",
+            "mode": "read_only",
+            "when": "对 lint_commit.py 的合规判定、生成与 SemVer 映射做发布前回归验证"
+          }
+        ]
+      },
+      "aisop": {
+        "main": "graph TD\n    route[Route intent to branch] --> generate[Assemble compliant message]\n    route --> check[Lint message via script]\n    route --> explain[Explain type to SemVer]\n    generate --> report[Render result + guidance]\n    check --> report\n    explain --> report\n    report --> end_node((End))"
+      },
+      "functions": {
+        "route": {
+          "step1": "读取用户输入: intent(可选, generate|check|explain)、以及分支所需参数(check: message; generate: type/scope/description/body/footer/breaking)。若 intent 缺省, 依输入线索推断: 提供了 message 而无 type -> check; 提供了 type/description -> generate; 仅询问类型与版本关系 -> explain。归一化 intent 为三者之一。",
+          "step2": "sys.assert(\"intent in ('generate','check','explain') and (intent!='check' or isinstance(message,str)) and (intent!='generate' or (bool(type) and bool(description)))\", '输入非法: intent 必须为 generate|check|explain; check 需要字符串 message; generate 需要非空 type 与 description') — 锁定 NN3。",
+          "step3": "把归一化后的 intent 与已校验的参数传给对应分支。",
+          "output_mapping": "routed_request",
+          "execute_mode": "inline"
+        },
+        "generate": {
+          "step1": "sys.run(['python','scripts/lint_commit.py','generate','--type',type,'--description',description] 并按需追加 ['--scope',scope]/['--body',body]/['--footer',footer]/['--breaking']) -> gen_json — LIST-ARGV 形式(不经 shell): 每个用户提供的值(type/description/scope/body/footer)作为独立 argv 元素传入, 绝不做 shell 字符串插值, 使含引号/反引号/$()/|/; 等元字符的输入无法破坏调用或注入(RF-6 命令注入防御, 底层 lint_commit.py 用 argparse 本已 list-safe)。脚本组装 header '<type>[(scope)][!]: <description>', 按空行拼接 body 与 footer, 破坏性变更追加 'BREAKING CHANGE:' 脚注, 并对生成结果自检。",
+          "step2": "读取 gen_json.message(组装出的提交信息)与 gen_json.self_check(生成结果的合规自检, 应 compliant=true)。",
+          "output_mapping": "generated_message",
+          "execute_mode": "agent"
+        },
+        "check": {
+          "step1": "sys.run(['python','scripts/lint_commit.py','check','--message',message]) -> check_json — LIST-ARGV 形式(不经 shell): 用户提供的 message 作为单个 argv 元素传入, 绝不做 shell 字符串插值, 使含双引号/反引号/$()/|/; 等元字符的提交信息无法破坏调用或注入(RF-6 命令注入防御, 底层 lint_commit.py 用 argparse 本已 list-safe, 风险仅在 AISOP 字符串插值契约, 此处消除)。脚本对 message 做纯规则/正则派生的合规判定, 返回 {compliant, violations:[{rule,message}], parsed}。check 命令恒以退出码 0 结束, 判定在 stdout JSON 中。",
+          "step2": "sys.assert(\"'compliant' in check_json and isinstance(check_json.get('violations'), list)\", '合规判定必须来自脚本的规则/正则派生结果(含 compliant 与 violations 字段), 不得以自由判断代替') — 锁定 NN1。",
+          "step3": "汇总判定(三态 verdict): 若 verdict=skipped(merge/revert 惯例提交), 说明按惯例(merge/revert)跳过、未逐条检查, 并给出 skip_reason(既非合规也非违规, 此时 compliant=null 非布尔, 显式表示\"未检查\"而非静默判为合规); 否则若 compliant=true(verdict=compliant)说明合规; 否则(verdict=noncompliant)逐条列出 violations 的规则 id 与说明, 供用户定位问题(含 footer-format/footer-leading-blank 两类脚注违规)。",
+          "output_mapping": "check_result",
+          "execute_mode": "agent"
+        },
+        "explain": {
+          "step1": "sys.run('python scripts/lint_commit.py explain') -> explain_json (确定性映射表: feat->MINOR, fix->PATCH, BREAKING CHANGE->MAJOR, 其余类型无隐含 SemVer 影响; 附 0.y.z 初始开发期等注记)。",
+          "step2": "把映射表与注记整理为面向用户的解释。",
+          "output_mapping": "explanation",
+          "execute_mode": "inline"
+        },
+        "report": {
+          "step1": "根据分支结果渲染面向用户的中文结果: generate -> 展示组装出的提交信息并说明其合规; check -> 展示合规/不合规结论与逐条违规点; explain -> 展示类型到 SemVer 的映射与注记。",
+          "step2": "以 Markdown 渲染最终结果; 对 check 的不合规结论给出具体的修改建议(依违规规则 id)。对 check 的 skipped 结论(merge/revert 惯例提交)如实渲染: 说明按惯例跳过、既非合规也非违规(compliant=null 非布尔, 显式表示\"未检查\"), 并给出 skip_reason, 不伪造合规/违规判定。",
+          "output_mapping": "result",
+          "execute_mode": "inline"
+        },
+        "end_node": {
+          "step1": "返回最终的 Markdown 结果。",
+          "execute_mode": "inline"
+        }
+      }
+    }
+  }
+]

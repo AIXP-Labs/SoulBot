@@ -1,21 +1,68 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { useAgentStore } from '@/stores/agent'
-import { useSessionStore } from '@/stores/session'
-import { apiDelete } from '@/composables/useApi'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import { ApiError } from '@/composables/useApi'
+import { sessionDeleteErrorMessage, useSessionStore } from '@/stores/session'
 import type { Session } from '@/types'
 
 const agentStore = useAgentStore()
 const sessionStore = useSessionStore()
 const loading = ref(true)
+const loadError = ref('')
+const deleting = ref(false)
 const selectedIds = ref<string[]>([])
+const showDeleteConfirm = ref(false)
+let viewEpoch = 0
+let agentsReady = false
+let viewActive = true
 
-onMounted(async () => {
-  await agentStore.loadAgents()
-  if (agentStore.currentAgent) {
-    await sessionStore.loadSessions(agentStore.currentAgent)
+async function loadAgentSessions() {
+  if (!viewActive) return
+  const epoch = ++viewEpoch
+  let agentName: string | null | undefined
+  const ownsRequest = () => viewActive && viewEpoch === epoch
+    && (agentName === undefined || agentStore.currentAgent === agentName)
+  selectedIds.value = []
+  loading.value = true
+  loadError.value = ''
+  try {
+    if (!agentsReady) {
+      await agentStore.loadAgents(ownsRequest)
+      if (!ownsRequest()) return
+      agentsReady = true
+    }
+    agentName = agentStore.currentAgent
+    if (agentName) await sessionStore.loadSessions(agentName, ownsRequest)
+    else sessionStore.clearSessions()
+  } catch {
+    if (ownsRequest()) {
+      loadError.value = agentsReady ? 'Could not load sessions.' : 'Could not load agents.'
+    }
+  } finally {
+    if (ownsRequest()) loading.value = false
   }
-  loading.value = false
+}
+
+onMounted(loadAgentSessions)
+
+watch(() => agentStore.currentAgent, () => {
+  if (agentsReady) void loadAgentSessions()
+})
+
+function deactivateView() {
+  viewActive = false
+  viewEpoch += 1
+  sessionStore.cancelPendingReads()
+  showDeleteConfirm.value = false
+}
+
+onDeactivated(deactivateView)
+onBeforeUnmount(deactivateView)
+onActivated(() => {
+  if (viewActive) return
+  viewActive = true
+  void loadAgentSessions()
 })
 
 function formatDate(ts: number | null): string {
@@ -45,17 +92,45 @@ function toggleAll() {
 }
 
 async function deleteSelected() {
-  if (!agentStore.currentAgent) return
+  const agentName = agentStore.currentAgent
+  if (!agentName || deleting.value) return
   const ids = [...selectedIds.value]
-  for (const id of ids) {
-    await apiDelete(`/apps/${agentStore.currentAgent}/users/default/sessions/${id}`)
+  showDeleteConfirm.value = false
+  deleting.value = true
+  try {
+    await sessionStore.deleteSessions(agentName, ids)
+  } catch (error) {
+    if (viewActive && agentStore.currentAgent === agentName) {
+      // alpha.104 (doc 256 H5, Q15 甲): a bulk delete never ends a stopped engine run - the alert names the session(s) still
+      // here so the human can end the run from its chat (engine view) or delete it alone with the confirmation
+      const kept = error instanceof ApiError && error.code === 'SESSION_HAS_STOPPED_RUN'
+        ? sessionStore.sessions.filter(s => ids.includes(s.id)).map(sessionTitle)
+        : []
+      window.alert(`Delete failed${kept.length ? ` (${kept.join(', ')})` : ''}: ${sessionDeleteErrorMessage(error)}`)
+    }
+  } finally {
+    if (viewActive && agentStore.currentAgent === agentName) {
+      const existingIds = new Set(sessionStore.sessions.map(session => session.id))
+      selectedIds.value = selectedIds.value.filter(id => existingIds.has(id))
+    }
+    deleting.value = false
   }
-  selectedIds.value = []
-  await sessionStore.loadSessions(agentStore.currentAgent)
 }
 
 function sessionTitle(s: Session): string {
   return s.title || s.id.substring(0, 12)
+}
+
+async function loadMore() {
+  const app = agentStore.currentAgent
+  if (!app || !viewActive) return
+  const epoch = viewEpoch
+  const ownsRequest = () => viewActive && viewEpoch === epoch && agentStore.currentAgent === app
+  try {
+    await sessionStore.loadMoreSessions(app, ownsRequest)
+  } catch (error) {
+    if (ownsRequest()) window.alert(sessionDeleteErrorMessage(error))
+  }
 }
 </script>
 
@@ -63,14 +138,19 @@ function sessionTitle(s: Session): string {
   <div class="sessions-page">
     <div class="page-header">
       <h2>Sessions</h2>
-      <span class="badge">{{ sessionStore.sessions.length }}</span>
+      <span v-if="!loadError" class="badge">{{ sessionStore.sessions.length }}</span>
       <div class="header-actions" v-if="selectedIds.length > 0">
         <span class="selected-count">{{ selectedIds.length }} selected</span>
-        <button class="btn-delete" @click="deleteSelected">Delete Selected</button>
+        <button class="btn-delete" :disabled="deleting" @click="showDeleteConfirm = true">Delete Selected</button>
       </div>
     </div>
 
     <div v-if="loading" class="loading">Loading sessions...</div>
+
+    <div v-else-if="loadError" class="load-error">
+      <p role="alert">{{ loadError }}</p>
+      <button type="button" class="btn-retry" @click="loadAgentSessions">Retry</button>
+    </div>
 
     <div v-else-if="sessionStore.sessions.length === 0" class="empty">No sessions</div>
 
@@ -101,7 +181,19 @@ function sessionTitle(s: Session): string {
           </tr>
         </tbody>
       </table>
+      <button v-if="sessionStore.nextSessionsCursor" :disabled="sessionStore.loadingMoreSessions" @click="loadMore">
+        {{ sessionStore.loadingMoreSessions ? 'Loading...' : 'Load more' }}
+      </button>
     </div>
+    <ConfirmDialog
+      v-if="showDeleteConfirm"
+      title="Delete Sessions"
+      :message="`Delete ${selectedIds.length} selected Session${selectedIds.length === 1 ? '' : 's'}? This removes their conversations, completed run journals, and chat history. Running tasks must be stopped first.`"
+      confirmText="Delete"
+      confirmVariant="danger"
+      @confirm="deleteSelected"
+      @cancel="showDeleteConfirm = false"
+    />
   </div>
 </template>
 
@@ -146,11 +238,30 @@ function sessionTitle(s: Session): string {
   cursor: pointer;
 }
 .btn-delete:hover { opacity: 0.9; }
+.btn-delete:disabled { cursor: default; opacity: 0.6; }
 
-.loading, .empty {
+.loading, .empty, .load-error {
   color: var(--text-muted);
   padding: 40px;
   text-align: center;
+}
+
+.load-error {
+  color: var(--error);
+}
+
+.btn-retry {
+  margin-top: 12px;
+  padding: 6px 14px;
+  background: var(--bg-card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.btn-retry:hover {
+  border-color: var(--accent);
 }
 
 .sessions-table-wrap {

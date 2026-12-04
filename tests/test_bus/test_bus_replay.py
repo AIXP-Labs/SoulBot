@@ -1,6 +1,5 @@
 """Tests for EventBus history replay."""
 
-import pytest
 
 from soulbot.bus.events import BusEvent
 from soulbot.bus.event_bus import EventBus
@@ -8,7 +7,7 @@ from soulbot.bus.event_bus import EventBus
 
 class TestReplay:
     async def test_replay_all(self):
-        bus = EventBus()
+        bus = EventBus(history_size=1000)
 
         async def noop(event: BusEvent):
             pass
@@ -29,7 +28,7 @@ class TestReplay:
         assert replayed == ["a", "b", "c"]
 
     async def test_replay_by_type(self):
-        bus = EventBus()
+        bus = EventBus(history_size=1000)
 
         async def noop(event: BusEvent):
             pass
@@ -49,7 +48,7 @@ class TestReplay:
         assert count == 2
 
     async def test_replay_last_n(self):
-        bus = EventBus()
+        bus = EventBus(history_size=1000)
 
         async def noop(event: BusEvent):
             pass
@@ -69,7 +68,7 @@ class TestReplay:
         assert replayed == [7, 8, 9]
 
     async def test_replay_type_and_last_n(self):
-        bus = EventBus()
+        bus = EventBus(history_size=1000)
 
         async def noop(event: BusEvent):
             pass
@@ -91,7 +90,7 @@ class TestReplay:
         assert count == 2
 
     async def test_replay_empty_history(self):
-        bus = EventBus()
+        bus = EventBus(history_size=1000)
         received = []
 
         async def handler(event: BusEvent):
@@ -122,7 +121,7 @@ class TestReplay:
         assert replayed == [5, 6, 7, 8, 9]  # oldest 5 evicted
 
     async def test_replay_handler_exception_skipped(self):
-        bus = EventBus()
+        bus = EventBus(history_size=1000)
 
         async def noop(event: BusEvent):
             pass
@@ -143,3 +142,6 @@ class TestReplay:
         count = await bus.replay(fragile)
         assert count == 2
         assert replayed == [1, 3]
+        assert bus.get_stats()["failed"] == 1
+        assert len(bus.get_dead_letters()) == 1
+        assert bus.get_dead_letters()[0].event.type == "bad"

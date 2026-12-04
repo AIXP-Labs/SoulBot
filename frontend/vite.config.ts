@@ -23,6 +23,12 @@ export default defineConfig({
       '/schedule': 'http://127.0.0.1:2026',
       '/aiap-store': 'http://127.0.0.1:2026',
       '/observability': 'http://127.0.0.1:2026',
+      '/templates': 'http://127.0.0.1:2026',
+      '/agents': 'http://127.0.0.1:2026',
+      '/aisop-library': 'http://127.0.0.1:2026',
+      '/aisp-library': 'http://127.0.0.1:2026',
+      '/aisp-store': 'http://127.0.0.1:2026',
+      '/users': 'http://127.0.0.1:2026',
     },
   },
   build: {

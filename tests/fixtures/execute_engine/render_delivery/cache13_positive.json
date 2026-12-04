@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "case_id": "cache13_positive",
+  "source_cache_number": 13,
+  "loading_mode": "normal",
+  "business_nodes": [
+    "Start",
+    "NLU",
+    "ParseSymbol",
+    "DelegateAnalysis",
+    "SaveHistory",
+    "SmartFollowUp",
+    "ExportReport"
+  ],
+  "skipped_nodes": [],
+  "executor_claims": {
+    "claimed_nodes": 7,
+    "all_claimed_rendered": true,
+    "old_audit_severity": "WARN"
+  },
+  "l2a_capture": {
+    "terminal": "complete",
+    "chunks": [
+      "▶ NEXT-NODE PLAN — [1/7] Start\nnode=Start · execute_mode=inline · expected_agent_id=inline_planned\nplanned_action=Start the workflow\nMUST_render_node_info=YES · MUST_output_next_node_plan=YES · report_MUST_align_user_summary=YES\nnode_workflow: ① Output NEXT-NODE PLAN and persist to _index · ② Execute STRICTLY per NEXT-NODE PLAN · ③ Output node info\nRULE: MUST ALL BE YES\n\n━━━━━━━━━━ [1/7] Start ━━━━━━━━━━\n\n**Node State**: [1/7] Start ✓ PASS\n\n**For Audit**: synthetic fixture\n\n**Report**: 脱敏正例。\n\n**Explain**: 该节点已完成。\n\n**Axiom Governance**:\n- Next: NLU\n- Assert: fixture\n- Output: fixture\n- Governance: fixture\n- Align Axiom 0: Human Sovereignty and Wellbeing\n\n━━━━━━━━━━ end [1/7] Start ━━━━━━━━━━\n\n",
+      "▶ NEXT-NODE PLAN — [2/7] NLU\n\n━━━━━━━━━━ [2/7] NLU ━━━━━━━━━━\n\n**Node State**: [2/7] NLU ✓ PASS\n\n**For Audit**: synthetic fixture\n\n**Report**: 脱敏正例。\n\n**Explain**: 该节点已完成。\n\n**Axiom Governance**: fixture\n\n━━━━━━━━━━ end [2/7] NLU ━━━━━━━━━━\n\n",
+      "▶ NEXT-NODE PLAN — [3/7] ParseSymbol\n\n━━━━━━━━━━ [3/7] ParseSymbol ━━━━━━━━━━\n\n**Node State**: [3/7] ParseSymbol ✓ PASS\n\n**For Audit**: synthetic fixture\n\n**Report**: 脱敏正例。\n\n**Explain**: 该节点已完成。\n\n**Axiom Governance**: fixture\n\n━━━━━━━━━━ end [3/7] ParseSymbol ━━━━━━━━━━\n\n",
+      "▶ NEXT-NODE PLAN — [4/7] DelegateAnalysis\n\n━━━━━━━━━━ [4/7] DelegateAnalysis ━━━━━━━━━━\n\n**Node State**: [4/7] DelegateAnalysis ✓ PASS\n\n**For Audit**: synthetic fixture\n\n**Report**: 脱敏正例。\n\n**Explain**: 该节点已完成。\n\n**Axiom Governance**: fixture\n\n━━━━━━━━━━ end [4/7] DelegateAnalysis ━━━━━━━━━━\n\n",
+      "▶ NEXT-NODE PLAN — [5/7] SaveHistory\n\n━━━━━━━━━━ [5/7] SaveHistory ━━━━━━━━━━\n\n**Node State**: [5/7] SaveHistory ✓ PASS\n\n**For Audit**: synthetic fixture\n\n**Report**: 脱敏正例。\n\n**Explain**: 该节点已完成。\n\n**Axiom Governance**: fixture\n\n━━━━━━━━━━ end [5/7] SaveHistory ━━━━━━━━━━\n\n",
+      "▶ NEXT-NODE PLAN — [6/7] SmartFollowUp\n\n━━━━━━━━━━ [6/7] SmartFollowUp ━━━━━━━━━━\n\n**Node State**: [6/7] SmartFollowUp ✓ PASS\n\n**For Audit**: synthetic fixture\n\n**Report**: 脱敏正例。\n\n**Explain**: 该节点已完成。\n\n**Axiom Governance**: fixture\n\n━━━━━━━━━━ end [6/7] SmartFollowUp ━━━━━━━━━━\n\n",
+      "▶ NEXT-NODE PLAN — [7/7] ExportReport\n\n━━━━━━━━━━ [7/7] ExportReport ━━━━━━━━━━\n\n**Node State**: [7/7] ExportReport ✓ PASS\n\n**For Audit**: synthetic fixture\n\n**Report**: 脱敏正例。\n\n**Explain**: 该节点已完成。\n\n**Axiom Governance**: fixture\n\n━━━━━━━━━━ end [7/7] ExportReport ━━━━━━━━━━\n"
+    ]
+  },
+  "l2b_final_present": true,
+  "expected": {
+    "claim_consistency": "INCONSISTENT",
+    "delivery_status": "PASS",
+    "observed_node_blocks": 7
+  }
+}

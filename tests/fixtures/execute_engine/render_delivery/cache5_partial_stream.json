@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "case_id": "cache5_partial_stream",
+  "source_cache_number": 5,
+  "loading_mode": "node",
+  "business_nodes": [
+    "Start",
+    "NLU",
+    "PipelineEntry"
+  ],
+  "skipped_nodes": [],
+  "executor_claims": {
+    "claimed_nodes": 3,
+    "all_claimed_rendered": true,
+    "old_audit_severity": "OK"
+  },
+  "l2a_capture": {
+    "terminal": "transport_failure",
+    "chunks": [
+      "▶ NEXT-NODE PLAN — [1/3] Start\n\n━━━━━━━━━━ [1/3] Start ━━━━━━━━━━\n\n**Node State**: [1/3] Start ✓ PASS\n\n**For Audit**: synthetic fixture\n\n**Report**: partial capture\n\n**Explain**: partial capture\n\n**Axiom Governance**: fixture\n\n━━━━━━━━━━ end [1/3] Start ━━━━━━━━━━\n\n▶ NEXT-NODE PL",
+      "AN — [2/3] NLU\n\n━━━━━━━━━━ [2/3] NLU ━━━━━━━━━━\n\n**Node State**: [2/3] NLU ✓ PASS\n"
+    ]
+  },
+  "l2b_final_present": false,
+  "expected": {
+    "claim_consistency": "CONSISTENT",
+    "delivery_status": "PARTIAL",
+    "observed_node_blocks": 1
+  }
+}

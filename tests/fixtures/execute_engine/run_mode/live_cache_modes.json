@@ -1,0 +1,59 @@
+[
+  {
+    "cache": 120,
+    "index": {
+      "route": "soulbot_aiap_creator_evolution",
+      "package_name": "soulbot_aiap_creator_evolution",
+      "aiap_name": "soulbot_aiap_creator_evolution",
+      "loading_mode": "node",
+      "execution_mode": "node",
+      "engine_file": "D:/engine/node_engine.aisop.json"
+    },
+    "expected_mode": "node"
+  },
+  {
+    "cache": 122,
+    "index": {
+      "route": "soulbot_stock_analyzer",
+      "package_name": "soulbot_stock_analyzer",
+      "aiap_name": "soulbot_stock_analyzer",
+      "loading_mode": "normal",
+      "execution_mode": "normal",
+      "engine_file": "D:/engine/normal_engine.aisop.json"
+    },
+    "expected_mode": "normal"
+  },
+  {
+    "cache": 127,
+    "index": {
+      "route": "no_match",
+      "loading_mode": null,
+      "execution_mode": "direct_reply"
+    },
+    "expected_mode": null
+  },
+  {
+    "cache": 128,
+    "index": {
+      "route": "soulbot_stock_analyzer",
+      "package_name": "soulbot_stock_analyzer",
+      "aiap_name": "soulbot_stock_analyzer",
+      "loading_mode": "normal",
+      "execution_mode": "pipeline",
+      "engine_file": "D:/engine/normal_engine.aisop.json"
+    },
+    "expected_mode": "normal"
+  },
+  {
+    "cache": 131,
+    "index": {
+      "route": "soulbot_stock_analyzer",
+      "package_name": "soulbot_stock_analyzer",
+      "aiap_name": "soulbot_stock_analyzer",
+      "loading_mode": "normal",
+      "execution_mode": "engine",
+      "engine_file": "D:/engine/normal_engine.aisop.json"
+    },
+    "expected_mode": "normal"
+  }
+]

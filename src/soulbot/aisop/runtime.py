@@ -1,4 +1,4 @@
-"""AisopPlugin — AISOP/AISIP blueprint runtime as a framework Plugin."""
+"""AisopPlugin — AISOP blueprint runtime as a framework Plugin."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from .prompt_builder import AisopPromptBuilder
 
 
 class AisopPlugin(PluginInterface):
-    """AISOP/AISIP blueprint runtime plugin.
+    """AISOP blueprint runtime plugin.
 
     Actions:
     - ``get_system_prompt``: Build and return a system prompt for a blueprint.

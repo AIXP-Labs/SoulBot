@@ -72,7 +72,7 @@ COMMAND_PARSED = "command.parsed"
 COMMAND_EXECUTED = "command.executed"
 
 # ---------------------------------------------------------------------------
-# Schedule (Doc 17)
+# Schedule
 # ---------------------------------------------------------------------------
 SCHEDULE_CREATED = "schedule.created"
 SCHEDULE_EXECUTED = "schedule.executed"
@@ -80,7 +80,7 @@ SCHEDULE_CANCELLED = "schedule.cancelled"
 SCHEDULE_FAILED = "schedule.failed"
 
 # ---------------------------------------------------------------------------
-# Agent Message (Doc 08)
+# Agent Message
 # ---------------------------------------------------------------------------
 AGENT_MESSAGE_SENT = "agent.message.sent"
 AGENT_MESSAGE_DELIVERED = "agent.message.delivered"

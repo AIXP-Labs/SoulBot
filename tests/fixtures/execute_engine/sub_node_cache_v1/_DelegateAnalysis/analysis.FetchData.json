@@ -1,0 +1,20 @@
+{
+  "schema_version": "sub_node_cache_v1",
+  "record_kind": "sub_node",
+  "occurrence_id": "analysis.FetchData",
+  "parent_occurrence": "DelegateAnalysis",
+  "parent_chain": [
+    "DelegateAnalysis"
+  ],
+  "order": 2,
+  "status": "PASS",
+  "completed": true,
+  "tool_calls": 3,
+  "evidence": "Frozen compatibility fixture for a pre-v6.20.0 private sub-node cache.",
+  "steps_done": [
+    "step1",
+    "step2"
+  ],
+  "steps_remaining": [],
+  "provenance_owner": "agent_write_node_cache"
+}

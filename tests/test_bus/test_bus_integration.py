@@ -1,12 +1,11 @@
 """Tests for EventBus integration with Runner and LlmAgent."""
 
-import pytest
 
 from soulbot.bus.events import BusEvent, AGENT_RESPONSE, SESSION_UPDATED
 from soulbot.bus.event_bus import EventBus
 from soulbot.agents.llm_agent import LlmAgent
-from soulbot.agents.invocation_context import InvocationContext, RunConfig
-from soulbot.events.event import Content, Event, Part
+from soulbot.agents.invocation_context import InvocationContext
+from soulbot.events.event import Content, Part
 from soulbot.models.llm_request import LlmResponse
 from soulbot.runners.runner import Runner
 from soulbot.sessions.in_memory_session_service import InMemorySessionService

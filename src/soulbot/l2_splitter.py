@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import json
 import re
-from typing import NamedTuple, Optional
+from typing import NamedTuple
 
+from ._json import loads_strict
 
 class L2Split(NamedTuple):
     """Result of splitting an AI response into L1 + L2."""
@@ -40,8 +41,8 @@ def split_l2(text: str) -> L2Split:
 
     raw_json = m.group(1)
     try:
-        parsed = json.loads(raw_json)
-    except (json.JSONDecodeError, ValueError):
+        parsed = loads_strict(raw_json)
+    except (RecursionError, ValueError):
         return L2Split(l1=text, l2_json="", l0={})
 
     # Verify it looks like an L2 block (has Real Done Flow or L0)

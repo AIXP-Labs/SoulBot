@@ -2,12 +2,15 @@
 
 import asyncio
 import json
-from datetime import datetime, timedelta
-from pathlib import Path
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from soulbot.bus.event_bus import EventBus
+from soulbot.bus.events import BusEvent
+from soulbot.commands.executor import CommandExecutor
+from soulbot.commands.parser import ParsedCommand
 from soulbot.scheduler.cron import CronScheduler
 from soulbot.scheduler.schedule_service import ScheduleEntry, ScheduleService
 from soulbot.scheduler.sqlite_store import SqliteScheduleStore
@@ -33,8 +36,9 @@ def cron():
 @pytest.fixture
 def bus():
     """Mock EventBus."""
-    mock = AsyncMock()
+    mock = MagicMock()
     mock.publish = AsyncMock()
+    mock.publish_background = MagicMock()
     mock.subscribe = MagicMock()
     return mock
 
@@ -51,12 +55,107 @@ def service(cron, bus, store):
     return ScheduleService(cron=cron, bus=bus, store=store)
 
 
+class TestCommandEventIntegration:
+    async def test_sync_schedule_command_publishes_from_worker_thread(
+        self,
+        cron,
+        store,
+    ):
+        bus = EventBus()
+        delivered = asyncio.Event()
+        received: list[BusEvent] = []
+
+        async def on_created(event: BusEvent) -> None:
+            received.append(event)
+            delivered.set()
+
+        bus.subscribe("schedule.created", on_created)
+        executor = CommandExecutor()
+        executor.register_service(
+            "schedule",
+            ScheduleService(cron=cron, bus=bus, store=store),
+            actions={"add"},
+        )
+
+        result = await executor.execute(
+            ParsedCommand(
+                service="schedule",
+                action="add",
+                params={
+                    "trigger": {"type": "once", "delay": 60},
+                    "task": {"id": "worker_event"},
+                },
+                raw="",
+            )
+        )
+        await asyncio.wait_for(delivered.wait(), timeout=1)
+
+        assert result == {
+            "success": True,
+            "data": {"entry_id": "worker_event", "status": "active"},
+        }
+        assert [event.data["entry_id"] for event in received] == ["worker_event"]
+
+
 # ---------------------------------------------------------------------------
 # add()
 # ---------------------------------------------------------------------------
 
 
 class TestAdd:
+    @pytest.mark.parametrize(
+        ("aisop", "task", "error"),
+        [
+            ({"role": "user"}, {}, "aisop must be a list"),
+            (["bad"], {}, "aisop must be a list of objects"),
+            ([], [], "task must be an object"),
+        ],
+    )
+    def test_add_rejects_invalid_payload_shapes(
+        self,
+        service,
+        aisop,
+        task,
+        error,
+    ):
+        with pytest.raises(ValueError, match=error):
+            service.add(
+                trigger={"type": "once", "delay": 60},
+                aisop=aisop,
+                task=task,
+            )
+
+    @pytest.mark.parametrize("entry_id", ["bad/id", "bad\nid", "x" * 129, 7])
+    def test_add_rejects_invalid_id(self, service, entry_id):
+        with pytest.raises(ValueError, match="Schedule id"):
+            service.add(
+                trigger={"type": "once", "delay": 60},
+                task={"id": entry_id},
+            )
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"task": {"id": "nan_task", "value": float("nan")}},
+            {
+                "trigger": {
+                    "type": "once",
+                    "delay": 60,
+                    "extra": float("inf"),
+                }
+            },
+        ],
+    )
+    def test_add_rejects_non_finite_json(self, service, payload):
+        kwargs = {
+            "trigger": {"type": "once", "delay": 60},
+            "task": {"id": "finite"},
+        }
+        kwargs.update(payload)
+
+        with pytest.raises(ValueError, match="JSON serializable"):
+            service.add(**kwargs)
+
     def test_add_once_trigger(self, service, cron):
         result = service.add(
             trigger={"type": "once", "delay": 300},
@@ -71,6 +170,17 @@ class TestAdd:
         cron.add_job.assert_called_once()
         call_args = cron.add_job.call_args
         assert call_args[0][0] == "sched:remind_water"
+        assert call_args.kwargs["timeout"] == 330
+
+    @pytest.mark.parametrize("timeout", [0, -1, float("inf"), float("nan")])
+    def test_rejects_invalid_execution_timeout(self, cron, bus, store, timeout):
+        with pytest.raises(ValueError, match="positive finite"):
+            ScheduleService(
+                cron=cron,
+                bus=bus,
+                store=store,
+                execution_timeout=timeout,
+            )
 
     def test_add_interval_trigger(self, service, cron):
         result = service.add(
@@ -86,6 +196,17 @@ class TestAdd:
             task={"id": "morning"},
         )
         assert result["entry_id"] == "morning"
+        trigger = cron.add_job.call_args.args[2]
+        assert trigger.hour == 9
+        assert trigger.minute == 0
+
+    def test_add_rejects_invalid_cron_before_persisting(self, service, store):
+        with pytest.raises(ValueError, match="minute"):
+            service.add(
+                trigger={"type": "cron", "minute": 99},
+                task={"id": "invalid_cron"},
+            )
+        assert store.get_entry("invalid_cron") is None
 
     def test_add_auto_id(self, service):
         result = service.add(trigger={"type": "once", "delay": 60}, task={})
@@ -103,14 +224,17 @@ class TestAdd:
             )
 
     def test_add_persists(self, service, store):
+        carrier = {"traceparent": "00-11111111111111111111111111111111-2222222222222222-01"}
         service.add(
             trigger={"type": "once", "delay": 60},
             task={"id": "persist_test"},
+            otel_headers=carrier,
         )
         entry = store.get_entry("persist_test")
         assert entry is not None
         assert entry.id == "persist_test"
         assert entry.status == "active"
+        assert entry.otel_headers == carrier
 
     def test_add_unknown_trigger_raises(self, service):
         with pytest.raises(ValueError, match="Unknown trigger type"):
@@ -131,6 +255,7 @@ class TestListGet:
         service.add(trigger={"type": "once", "delay": 60}, task={"id": "b"})
         result = service.list()
         assert result["count"] == 2
+        assert all("otel_headers" not in entry for entry in result["entries"])
 
     def test_list_filter_status(self, service):
         service.add(trigger={"type": "once", "delay": 60}, task={"id": "a"})
@@ -202,9 +327,10 @@ class TestModify:
         service.add(trigger={"type": "interval", "minutes": 5}, task={"id": "m"})
         result = service.modify(id="m", trigger={"type": "interval", "minutes": 10})
         assert result["status"] == "active"
-        assert cron.remove_job.called
+        cron.remove_job.assert_not_called()
         # add_job called twice: once for original, once for modified
         assert cron.add_job.call_count == 2
+        assert cron.add_job.call_args.kwargs["replace_existing"] is True
 
     def test_modify_paused_reactivates(self, service, cron):
         service.add(trigger={"type": "interval", "minutes": 5}, task={"id": "m2"})
@@ -215,6 +341,125 @@ class TestModify:
     def test_modify_not_found(self, service):
         with pytest.raises(ValueError, match="not found"):
             service.modify(id="missing", trigger={"type": "once", "delay": 60})
+
+    def test_invalid_trigger_keeps_existing_job(self, service, cron):
+        service.add(trigger={"type": "interval", "minutes": 5}, task={"id": "m3"})
+        cron.add_job.reset_mock()
+        cron.remove_job.reset_mock()
+
+        with pytest.raises(ValueError, match="Unknown trigger type"):
+            service.modify(id="m3", trigger={"type": "invalid"})
+
+        assert service.get(id="m3")["trigger_config"] == {
+            "type": "interval",
+            "minutes": 5,
+        }
+        cron.add_job.assert_not_called()
+        cron.remove_job.assert_not_called()
+
+
+class TestPersistenceRollback:
+    def test_add_persistence_failure_does_not_register_job(
+        self,
+        service,
+        cron,
+        store,
+        monkeypatch,
+    ):
+        monkeypatch.setattr(
+            store,
+            "save_entry",
+            MagicMock(side_effect=OSError("disk detail")),
+        )
+
+        with pytest.raises(OSError):
+            service.add(
+                trigger={"type": "once", "delay": 60},
+                task={"id": "persist_fail"},
+            )
+
+        cron.add_job.assert_not_called()
+        with pytest.raises(ValueError, match="not found"):
+            service.get(id="persist_fail")
+
+    def test_cron_add_failure_removes_new_persisted_entry(
+        self,
+        service,
+        cron,
+        store,
+    ):
+        cron.add_job.side_effect = RuntimeError("cron detail")
+
+        with pytest.raises(RuntimeError):
+            service.add(
+                trigger={"type": "once", "delay": 60},
+                task={"id": "cron_fail"},
+            )
+
+        assert store.get_entry("cron_fail") is None
+        with pytest.raises(ValueError, match="not found"):
+            service.get(id="cron_fail")
+
+    def test_cancel_persistence_failure_keeps_active_job(
+        self,
+        service,
+        cron,
+        store,
+        monkeypatch,
+    ):
+        service.add(
+            trigger={"type": "interval", "minutes": 5},
+            task={"id": "cancel_fail"},
+        )
+        cron.remove_job.reset_mock()
+        monkeypatch.setattr(
+            store,
+            "save_entry",
+            MagicMock(side_effect=OSError("disk detail")),
+        )
+
+        with pytest.raises(OSError):
+            service.cancel(id="cancel_fail")
+
+        assert service.get(id="cancel_fail")["status"] == "active"
+        cron.remove_job.assert_not_called()
+
+    def test_pause_runtime_failure_rolls_back_database(
+        self,
+        service,
+        cron,
+        store,
+    ):
+        service.add(
+            trigger={"type": "interval", "minutes": 5},
+            task={"id": "pause_fail"},
+        )
+        cron.pause_job.return_value = False
+
+        with pytest.raises(RuntimeError, match="could not be paused"):
+            service.pause(id="pause_fail")
+
+        assert service.get(id="pause_fail")["status"] == "active"
+        assert store.get_entry("pause_fail").status == "active"
+
+    def test_modify_runtime_failure_restores_old_trigger(
+        self,
+        service,
+        cron,
+        store,
+    ):
+        old_trigger = {"type": "interval", "minutes": 5}
+        service.add(trigger=old_trigger, task={"id": "modify_fail"})
+        cron.add_job.side_effect = RuntimeError("cron detail")
+
+        with pytest.raises(RuntimeError):
+            service.modify(
+                id="modify_fail",
+                trigger={"type": "interval", "minutes": 10},
+            )
+
+        assert service.get(id="modify_fail")["trigger_config"] == old_trigger
+        assert store.get_entry("modify_fail").trigger_config == old_trigger
 
 
 # ---------------------------------------------------------------------------
@@ -233,16 +478,13 @@ class TestBuildTrigger:
         assert isinstance(t, OnceTrigger)
 
     def test_interval(self):
-        t = ScheduleService._build_trigger(
-            {"type": "interval", "seconds": 30, "minutes": 1}
-        )
+        t = ScheduleService._build_trigger({"type": "interval", "seconds": 30, "minutes": 1})
         assert isinstance(t, IntervalTrigger)
 
     def test_cron(self):
-        t = ScheduleService._build_trigger(
-            {"type": "cron", "minute": "0", "hour": "9"}
-        )
+        t = ScheduleService._build_trigger({"type": "cron", "minute": "0", "hour": "9"})
         assert isinstance(t, CronTrigger)
+        assert (t.hour, t.minute) == (9, 0)
 
     def test_unknown_raises(self):
         with pytest.raises(ValueError, match="Unknown trigger type"):
@@ -290,7 +532,9 @@ class TestOnFired:
             )
 
         service = ScheduleService(
-            cron=cron, bus=bus, runner_factory=mock_runner_factory,
+            cron=cron,
+            bus=bus,
+            runner_factory=mock_runner_factory,
             store=store,
         )
         service.add(
@@ -322,7 +566,9 @@ class TestOnFired:
             yield  # make it a generator  # noqa: E501
 
         service = ScheduleService(
-            cron=cron, bus=bus, runner_factory=failing_factory,
+            cron=cron,
+            bus=bus,
+            runner_factory=failing_factory,
             store=store,
         )
         service.add(
@@ -333,7 +579,8 @@ class TestOnFired:
 
         entry = service.get(id="err_test")
         assert entry["last_error"] is not None
-        assert "LLM exploded" in entry["last_error"]
+        assert entry["last_error"] == "RuntimeError"
+        assert "LLM exploded" not in entry["last_error"]
 
     async def test_concurrent_entries_not_blocked(self, cron, bus, store):
         """Different entries can execute concurrently (per-entry lock)."""
@@ -341,6 +588,7 @@ class TestOnFired:
 
         async def slow_factory(agent_name, message, context):
             from soulbot.events.event import Content, Event, Part
+
             execution_order.append(f"start:{agent_name}")
             await asyncio.sleep(0.05)
             execution_order.append(f"end:{agent_name}")
@@ -350,7 +598,9 @@ class TestOnFired:
             )
 
         service = ScheduleService(
-            cron=cron, bus=bus, runner_factory=slow_factory,
+            cron=cron,
+            bus=bus,
+            runner_factory=slow_factory,
             store=store,
         )
         service.add(
@@ -384,6 +634,7 @@ class TestOnFired:
 
         async def slow_factory(agent_name, message, context):
             from soulbot.events.event import Content, Event, Part
+
             nonlocal call_count
             call_count += 1
             await asyncio.sleep(0.1)
@@ -393,7 +644,9 @@ class TestOnFired:
             )
 
         service = ScheduleService(
-            cron=cron, bus=bus, runner_factory=slow_factory,
+            cron=cron,
+            bus=bus,
+            runner_factory=slow_factory,
             store=store,
         )
         service.add(
@@ -410,6 +663,56 @@ class TestOnFired:
 
         # Only one execution should have happened
         assert call_count == 1
+
+    async def test_entry_lock_is_released_after_execution(self, service):
+        service.add(
+            trigger={"type": "interval", "minutes": 5},
+            task={"id": "lock_cleanup", "message": "task"},
+        )
+        await service._on_fired("lock_cleanup")
+        assert "lock_cleanup" not in service._entry_locks
+
+    async def test_concurrent_modify_is_not_overwritten_by_stale_completion(
+        self,
+        cron,
+        bus,
+        store,
+    ):
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def controlled_factory(agent_name, message, context):
+            from soulbot.events.event import Content, Event, Part
+
+            started.set()
+            await release.wait()
+            yield Event(
+                author=agent_name,
+                content=Content(role="model", parts=[Part(text="old result")]),
+            )
+
+        service = ScheduleService(
+            cron=cron,
+            bus=bus,
+            runner_factory=controlled_factory,
+            store=store,
+        )
+        service.add(
+            trigger={"type": "interval", "minutes": 5},
+            task={"id": "changing", "message": "task"},
+            to_agent="worker",
+        )
+        firing = asyncio.create_task(service._on_fired("changing"))
+        await started.wait()
+
+        new_trigger = {"type": "interval", "minutes": 10}
+        service.modify(id="changing", trigger=new_trigger)
+        release.set()
+        await firing
+
+        assert service.get(id="changing")["trigger_config"] == new_trigger
+        assert store.get_entry("changing").trigger_config == new_trigger
+        assert store.get_entry("changing").last_result is None
 
 
 # ---------------------------------------------------------------------------
@@ -485,6 +788,44 @@ class TestPersistence:
         svc = ScheduleService(cron=cron, bus=bus, store=store)
         count = svc.restore()
         assert count == 1
+
+    def test_restore_aware_future_once(self, cron, bus, store):
+        future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+        store.save_entry(
+            ScheduleEntry(
+                id="aware_future",
+                trigger_config={"type": "once", "run_at": future},
+                task={"message": "later"},
+                status="active",
+            )
+        )
+
+        svc = ScheduleService(cron=cron, bus=bus, store=store)
+        assert svc.restore() == 1
+        trigger = cron.add_job.call_args.args[2]
+        assert trigger.run_at.tzinfo is None
+
+    def test_bad_entry_does_not_block_later_valid_restore(self, cron, bus, store):
+        store.save_entry(
+            ScheduleEntry(
+                id="bad_first",
+                trigger_config={"type": "cron", "minute": 99},
+                status="active",
+            )
+        )
+        store.save_entry(
+            ScheduleEntry(
+                id="good_second",
+                trigger_config={"type": "interval", "minutes": 5},
+                status="active",
+            )
+        )
+
+        svc = ScheduleService(cron=cron, bus=bus, store=store)
+        assert svc.restore() == 1
+        assert svc.get(id="bad_first")["status"] == "completed"
+        assert svc.get(id="good_second")["status"] == "active"
+        cron.add_job.assert_called_once()
 
     def test_restore_skips_completed(self, cron, bus, store):
         """Completed entries are not re-registered."""
@@ -596,7 +937,9 @@ class TestAisopSupport:
             )
 
         service = ScheduleService(
-            cron=cron, bus=bus, runner_factory=capture_factory,
+            cron=cron,
+            bus=bus,
+            runner_factory=capture_factory,
             store=store,
         )
         service.add(

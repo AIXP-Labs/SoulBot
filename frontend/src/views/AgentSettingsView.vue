@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, computed, watch } from 'vue'
+import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAgentStore } from '@/stores/agent'
 import type { AisopInfo, AispInfo } from '@/types'
@@ -27,8 +27,47 @@ const envOriginal = ref('')
 const envLoading = ref(true)
 const envSaving = ref(false)
 const envStatus = ref('')
-const envHideSecrets = ref(false)
+const envHideSecrets = ref(true)
+let envDraftRevision = 0
+const envSupported = ref(true)
+const envCapabilityNote = ref('')
+const resourceMutationSupported = ref(false)
+const resourceCapabilityNote = ref('')
+const resourceCapabilityLoading = ref(false)
+let resourceCapabilityEpoch = 0
 const envDirty = computed(() => envContent.value !== envOriginal.value)
+let viewActive = true
+let viewEpoch = 0
+let viewController = new AbortController()
+
+function ownsView(agentName: string, epoch: number): boolean {
+  return viewActive && props.name === agentName && viewEpoch === epoch
+}
+
+async function loadResourceCapability(agentName: string, epoch: number, signal: AbortSignal) {
+  const request = ++resourceCapabilityEpoch
+  resourceMutationSupported.value = false
+  resourceCapabilityLoading.value = true
+  resourceCapabilityNote.value = '正在核对资源管理能力…'
+  const owns = () => ownsView(agentName, epoch) && request === resourceCapabilityEpoch
+  try {
+    const info = await agentStore.readAgentInfo(agentName, signal)
+    if (!owns()) return
+    // Only a successful old response without the field enables compatibility.
+    resourceMutationSupported.value = info.capabilities?.resource_mutation !== false
+    resourceCapabilityNote.value = resourceMutationSupported.value ? '' : info.capabilities?.resource_mutation_note?.trim()
+      || '单文件入口 Agent 不支持资源包写入；可查看现有资源，不会创建目录或迁移入口。'
+  } catch (error) {
+    if (owns()) resourceCapabilityNote.value = `资源管理能力暂不可用，请重试。${error instanceof Error ? error.message : String(error)}`
+  } finally {
+    if (owns()) resourceCapabilityLoading.value = false
+  }
+}
+
+function retryResourceCapability() {
+  if (!viewActive || resourceCapabilityLoading.value) return
+  void loadResourceCapability(props.name, viewEpoch, viewController.signal)
+}
 
 // Mask values of keys ending with TOKEN/SECRET/KEY/PASSWORD when hide is on.
 const SECRET_KEY_RE = /^([A-Z][A-Z0-9_]*(?:TOKEN|SECRET|KEY|PASSWORD))=(.*)$/
@@ -46,78 +85,145 @@ const envDisplay = computed(() => {
     .join('\n')
 })
 
-async function loadEnv() {
-  envLoading.value = true
+function updateEnvDraft(event: Event) {
+  envDraftRevision += 1
+  envContent.value = (event.target as HTMLTextAreaElement).value
+}
+
+async function loadEnv(agentName: string, epoch: number, signal: AbortSignal,
+  submittedDraft?: Readonly<{ revision: number; content: string }>): Promise<string | null> {
+  // A saved-version read updates the baseline without hiding the editor or
+  // replacing a later draft. Initial loads still own the usual loading state.
+  if (submittedDraft === undefined && ownsView(agentName, epoch)) envLoading.value = true
   try {
-    const data = await agentStore.loadAgentEnv(props.name)
-    envContent.value = data.content
-    envOriginal.value = data.content
-    envStatus.value = data.exists ? '' : 'No .env file (will be created on save)'
+    const data = await agentStore.loadAgentEnv(agentName, signal)
+    if (!ownsView(agentName, epoch)) return null
+    // An edit followed by undo advances the revision but can still be exactly
+    // the acknowledged submission. Compare the complete input, never masked
+    // values or individual secrets, before adopting its canonical read-back.
+    const newerDraft = submittedDraft !== undefined
+      && envDraftRevision !== submittedDraft.revision
+      && envContent.value !== submittedDraft.content
+    envSupported.value = data.supported !== false
+    envCapabilityNote.value = data.note?.trim() || '单文件 Agent 没有独立的 .env 目录，无法在此编辑；不会创建同名目录或修改共享环境。'
+    envOriginal.value = envSupported.value ? data.content : ''
+    if (!newerDraft || !envSupported.value) {
+      envContent.value = envOriginal.value
+      envHideSecrets.value = true
+    }
+    envStatus.value = !envSupported.value ? '' : data.exists
+      ? (data.redacted_keys.length ? `${data.redacted_keys.length} stored secret value(s) protected` : '')
+      : 'No .env file (will be created on save)'
+    return null
   } catch (e: unknown) {
-    envStatus.value = `Load failed: ${e instanceof Error ? e.message : String(e)}`
+    const message = e instanceof Error ? e.message : String(e)
+    if (ownsView(agentName, epoch)) {
+      envStatus.value = `Load failed: ${message}`
+    }
+    return message
   } finally {
-    envLoading.value = false
+    if (submittedDraft === undefined && ownsView(agentName, epoch)) envLoading.value = false
   }
 }
 
 async function saveEnv() {
+  if (!envSupported.value || envLoading.value || envSaving.value) return
+  const agentName = props.name
+  const epoch = viewEpoch
+  const signal = viewController.signal
+  const content = envContent.value
+  const revision = envDraftRevision
   envSaving.value = true
   envStatus.value = ''
   try {
-    const result = await agentStore.saveAgentEnv(props.name, envContent.value)
-    envOriginal.value = envContent.value
-    envStatus.value = `Saved (${result.bytes} bytes). Reloading agent...`
+    const result = await agentStore.saveAgentEnv(agentName, content)
+    // The ACK confirms this submitted version, not edits made while it waited.
+    // Keep that known baseline even when the following read is unavailable.
+    if (ownsView(agentName, epoch)) envOriginal.value = content
+    const readError = await loadEnv(agentName, epoch, signal, { revision, content })
+    const savedStatus = (message: string) => `${message}${readError ? ` Read-back failed: ${readError}` : ''}${envDirty.value ? ' Current draft is not saved.' : ''}`
+    if (ownsView(agentName, epoch)) {
+      envStatus.value = savedStatus(`Saved (${result.bytes} bytes). Reloading agent...`)
+    }
     // Hot-reload this agent only (other agents unaffected, in-flight runs
     // keep the old agent instance until they complete).
     try {
-      const reload = await agentStore.reloadAgent(props.name)
-      envStatus.value = `Saved (${result.bytes} bytes). Reloaded — model: ${reload.model}`
+      const reload = await agentStore.reloadAgent(agentName)
+      if (ownsView(agentName, epoch)) {
+        envStatus.value = savedStatus(`Saved (${result.bytes} bytes). Reloaded — model: ${reload.model}`)
+      }
     } catch (e: unknown) {
-      envStatus.value = `Saved (${result.bytes} bytes), but reload failed: ${e instanceof Error ? e.message : String(e)}. Restart SoulBot manually.`
+      if (ownsView(agentName, epoch)) {
+        envStatus.value = savedStatus(`Saved (${result.bytes} bytes), but reload failed: ${e instanceof Error ? e.message : String(e)}. Restart SoulBot manually.`)
+      }
     }
   } catch (e: unknown) {
-    envStatus.value = `Save failed: ${e instanceof Error ? e.message : String(e)}`
+    if (ownsView(agentName, epoch)) {
+      envStatus.value = `Save failed: ${e instanceof Error ? e.message : String(e)}`
+    }
   } finally {
-    envSaving.value = false
+    if (ownsView(agentName, epoch)) envSaving.value = false
   }
 }
 
 async function reloadEnv() {
+  envDraftRevision += 1
   envContent.value = envOriginal.value
   envStatus.value = 'Reverted to last saved'
 }
 
 async function loadAll() {
+  viewController.abort()
+  viewController = new AbortController()
+  const signal = viewController.signal
+  const agentName = props.name
+  const epoch = ++viewEpoch
+  envDraftRevision += 1
   // Clear stale state immediately so user doesn't see previous agent's data
   // while the new agent's data is being fetched.
   envContent.value = ''
   envOriginal.value = ''
   envStatus.value = ''
+  envSupported.value = true
+  envCapabilityNote.value = ''
+  resourceMutationSupported.value = false
+  resourceCapabilityNote.value = ''
   aisops.value = []
   libraryAisops.value = []
   aisps.value = []
   libraryAisps.value = []
   loading.value = true
+  envLoading.value = true
+  envSaving.value = false
+  envHideSecrets.value = true
+  deleteTarget.value = null
+  deleteGroupTarget.value = null
+  deleteAispTarget.value = null
+  expandedGroups.value = new Set()
+  expandedLibGroups.value = new Set()
+  void loadResourceCapability(agentName, epoch, signal)
 
   try {
     const [agentAisops, libData, agentAisps, libAisps] = await Promise.all([
-      agentStore.loadAisops(props.name).catch(() => [] as AisopInfo[]),
-      agentStore.loadAisopLibrary().catch(() => [] as AisopInfo[]),
-      agentStore.loadAisps(props.name).catch(() => [] as AispInfo[]),
-      agentStore.loadAispLibrary().catch(() => [] as AispInfo[]),
+      agentStore.loadAisops(agentName, signal).catch(() => [] as AisopInfo[]),
+      agentStore.loadAisopLibrary(signal).catch(() => [] as AisopInfo[]),
+      agentStore.loadAisps(agentName, signal).catch(() => [] as AispInfo[]),
+      agentStore.loadAispLibrary(signal).catch(() => [] as AispInfo[]),
     ])
+    if (!ownsView(agentName, epoch)) return
     aisops.value = agentAisops
     libraryAisops.value = libData
     aisps.value = agentAisps
     libraryAisps.value = libAisps
   } catch {
+    if (!ownsView(agentName, epoch)) return
     aisops.value = []
     libraryAisops.value = []
     aisps.value = []
     libraryAisps.value = []
   }
   loading.value = false
-  await loadEnv()
+  await loadEnv(agentName, epoch, signal)
 }
 
 onMounted(loadAll)
@@ -127,6 +233,20 @@ onMounted(loadAll)
 // props.name to reload data when the user switches agent in the same view —
 // otherwise the .env editor and AIAP list keep showing the previous agent.
 watch(() => props.name, loadAll)
+
+function deactivateView() {
+  viewActive = false
+  viewEpoch += 1
+  viewController.abort()
+}
+
+onDeactivated(deactivateView)
+onBeforeUnmount(deactivateView)
+onActivated(() => {
+  if (viewActive) return
+  viewActive = true
+  void loadAll()
+})
 
 // AIAP package count (groups + ungrouped non-main files)
 function aiapCount(items: AisopInfo[], mainFile: string): number {
@@ -216,42 +336,56 @@ function toggleGroup(group: string) {
 }
 
 async function handleAddFromLibrary(group: string) {
+  if (!viewActive || !resourceMutationSupported.value) return
+  const agentName = props.name
+  const epoch = viewEpoch
   try {
-    await agentStore.addAisopFromLibrary(props.name, group)
+    await agentStore.addAisopFromLibrary(agentName, group)
     // Refresh both lists
     const [agentData, libData] = await Promise.all([
-      agentStore.loadAisops(props.name).catch(() => [] as AisopInfo[]),
-      agentStore.loadAisopLibrary().catch(() => [] as AisopInfo[]),
+      agentStore.loadAisops(agentName, viewController.signal).catch(() => [] as AisopInfo[]),
+      agentStore.loadAisopLibrary(viewController.signal).catch(() => [] as AisopInfo[]),
     ])
+    if (!ownsView(agentName, epoch)) return
     aisops.value = agentData
     libraryAisops.value = libData
   } catch (e: unknown) {
-    alert(e instanceof Error ? e.message : String(e))
+    if (ownsView(agentName, epoch)) alert(e instanceof Error ? e.message : String(e))
   }
 }
 
 async function handleDelete() {
+  if (!viewActive || !resourceMutationSupported.value) return
   if (!deleteTarget.value) return
+  const agentName = props.name
+  const epoch = viewEpoch
   const path = deleteTarget.value.path
   deleteTarget.value = null
   try {
-    await agentStore.deleteAisop(props.name, path)
-    aisops.value = aisops.value.filter(a => a.path !== path)
+    await agentStore.deleteAisop(agentName, path)
+    if (ownsView(agentName, epoch)) {
+      aisops.value = aisops.value.filter(a => a.path !== path)
+    }
   } catch (e: unknown) {
-    alert(e instanceof Error ? e.message : String(e))
+    if (ownsView(agentName, epoch)) alert(e instanceof Error ? e.message : String(e))
   }
 }
 
 async function handleDeleteGroup() {
+  if (!viewActive || !resourceMutationSupported.value) return
   if (!deleteGroupTarget.value) return
+  const agentName = props.name
+  const epoch = viewEpoch
   const group = deleteGroupTarget.value
   deleteGroupTarget.value = null
   try {
-    await agentStore.deleteAisop(props.name, `${dirName.value}/${group}`)
-    aisops.value = aisops.value.filter(a => a.group !== group)
-    expandedGroups.value.delete(group)
+    await agentStore.deleteAisop(agentName, `${dirName.value}/${group}`)
+    if (ownsView(agentName, epoch)) {
+      aisops.value = aisops.value.filter(a => a.group !== group)
+      expandedGroups.value.delete(group)
+    }
   } catch (e: unknown) {
-    alert(e instanceof Error ? e.message : String(e))
+    if (ownsView(agentName, epoch)) alert(e instanceof Error ? e.message : String(e))
   }
 }
 
@@ -268,33 +402,42 @@ function riskClass(risk: string): string {
   return `risk-${(risk || 'unknown').toLowerCase()}`
 }
 
-async function refreshAisps() {
+async function refreshAisps(agentName: string, epoch: number) {
   const [agentData, libData] = await Promise.all([
-    agentStore.loadAisps(props.name).catch(() => [] as AispInfo[]),
-    agentStore.loadAispLibrary().catch(() => [] as AispInfo[]),
+    agentStore.loadAisps(agentName, viewController.signal).catch(() => [] as AispInfo[]),
+    agentStore.loadAispLibrary(viewController.signal).catch(() => [] as AispInfo[]),
   ])
+  if (!ownsView(agentName, epoch)) return
   aisps.value = agentData
   libraryAisps.value = libData
 }
 
 async function handleAddAisp(skill: string) {
+  if (!viewActive || !resourceMutationSupported.value) return
+  const agentName = props.name
+  const epoch = viewEpoch
   try {
-    await agentStore.addAispFromLibrary(props.name, skill)
-    await refreshAisps()
+    await agentStore.addAispFromLibrary(agentName, skill)
+    await refreshAisps(agentName, epoch)
   } catch (e: unknown) {
-    alert(e instanceof Error ? e.message : String(e))
+    if (ownsView(agentName, epoch)) alert(e instanceof Error ? e.message : String(e))
   }
 }
 
 async function handleDeleteAisp() {
+  if (!viewActive || !resourceMutationSupported.value) return
   if (!deleteAispTarget.value) return
+  const agentName = props.name
+  const epoch = viewEpoch
   const path = deleteAispTarget.value.path
   deleteAispTarget.value = null
   try {
-    await agentStore.deleteAisp(props.name, path)
-    aisps.value = aisps.value.filter(s => s.path !== path)
+    await agentStore.deleteAisp(agentName, path)
+    if (ownsView(agentName, epoch)) {
+      aisps.value = aisps.value.filter(s => s.path !== path)
+    }
   } catch (e: unknown) {
-    alert(e instanceof Error ? e.message : String(e))
+    if (ownsView(agentName, epoch)) alert(e instanceof Error ? e.message : String(e))
   }
 }
 
@@ -316,6 +459,10 @@ function goBack() {
     <template v-else>
       <div class="settings-grid">
       <div class="settings-left">
+      <div v-if="resourceCapabilityNote" class="env-note" role="status" data-testid="resource-capability-note">
+        {{ resourceCapabilityNote }}
+        <button :disabled="resourceCapabilityLoading" class="btn-secondary" @click="retryResourceCapability">重试能力查询</button>
+      </div>
       <!-- Tabs -->
       <div class="tabs">
         <button class="tab" :class="{ active: activeTab === 'aiap' }" @click="activeTab = 'aiap'">
@@ -350,6 +497,7 @@ function goBack() {
                 <button
                   v-if="!isMain(item)"
                   class="btn-text-delete"
+                  :disabled="!resourceMutationSupported"
                   @click="deleteTarget = item"
                 >Delete</button>
               </div>
@@ -372,6 +520,7 @@ function goBack() {
               </button>
               <button
                 class="btn-text-delete"
+                :disabled="!resourceMutationSupported"
                 @click="deleteGroupTarget = group"
               >Delete</button>
             </div>
@@ -409,6 +558,7 @@ function goBack() {
               </button>
               <button
                 class="btn-text-add"
+                :disabled="!resourceMutationSupported"
                 @click="handleAddFromLibrary(group)"
               >Add</button>
             </div>
@@ -463,7 +613,7 @@ function goBack() {
               <div class="aisop-header-left">
                 <span class="aisop-filename">{{ skill.id }}</span>
                 <span class="risk-badge" :class="riskClass(skill.risk_level)">{{ skill.risk_level || 'unknown' }}</span>
-                <button class="btn-text-delete" @click="deleteAispTarget = skill">Uninstall</button>
+                <button class="btn-text-delete" :disabled="!resourceMutationSupported" @click="deleteAispTarget = skill">Uninstall</button>
               </div>
               <span v-if="skill.version" class="aisop-version">v{{ skill.version }}</span>
             </div>
@@ -489,7 +639,7 @@ function goBack() {
               <div class="aisop-header-left">
                 <span class="aisop-filename">{{ skill.id }}</span>
                 <span class="risk-badge" :class="riskClass(skill.risk_level)">{{ skill.risk_level || 'unknown' }}</span>
-                <button class="btn-text-add" @click="handleAddAisp(skill.id)">Install</button>
+                <button class="btn-text-add" :disabled="!resourceMutationSupported" @click="handleAddAisp(skill.id)">Install</button>
               </div>
               <span v-if="skill.version" class="aisop-version">v{{ skill.version }}</span>
             </div>
@@ -507,39 +657,42 @@ function goBack() {
           <div class="section-header">
             <h3>Environment (.env)</h3>
             <label class="hide-secrets-toggle">
-              <input type="checkbox" v-model="envHideSecrets" />
+              <input type="checkbox" v-model="envHideSecrets" :disabled="!envSupported" />
               Hide secrets
             </label>
           </div>
           <div v-if="envLoading" class="empty-state">Loading .env...</div>
           <template v-else>
+            <div v-if="!envSupported" class="env-note" role="status" data-testid="env-unsupported">{{ envCapabilityNote }}</div>
             <textarea
               class="env-editor"
               :value="envDisplay"
-              @input="envContent = ($event.target as HTMLTextAreaElement).value"
-              :disabled="envHideSecrets"
+              @input="updateEnvDraft"
+              :disabled="envHideSecrets || !envSupported"
               spellcheck="false"
               placeholder="# KEY=value&#10;# Each line is one variable&#10;# Lines starting with # are comments"
             ></textarea>
             <div class="env-status" v-if="envStatus">{{ envStatus }}</div>
+            <div v-if="envSupported" class="env-note">保存与重载表示请求配置已加载；模型和权限选项仍需连接会话确认。不支持的显式 Codex 权限请求会被拒绝。</div>
             <div class="env-actions">
               <button
                 class="btn btn-secondary"
                 @click="reloadEnv"
-                :disabled="envSaving || !envDirty"
+                :disabled="!envSupported || envSaving || !envDirty"
               >
                 Revert
               </button>
               <button
                 class="btn btn-primary"
                 @click="saveEnv"
-                :disabled="envSaving || !envDirty || envHideSecrets"
+                :disabled="!envSupported || envSaving || !envDirty || envHideSecrets"
               >
                 {{ envSaving ? 'Saving...' : (envDirty ? 'Save' : 'Saved') }}
               </button>
             </div>
-            <div v-if="envHideSecrets" class="env-note">
-              Editing disabled while secrets are hidden. Uncheck to edit.
+            <div v-if="envSupported && envHideSecrets" class="env-note">
+              Editing is locked. Stored secret values are never returned by the API; uncheck to
+              edit, and leave redacted placeholders unchanged to preserve their current values.
             </div>
           </template>
         </div>

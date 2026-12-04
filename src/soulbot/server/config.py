@@ -20,5 +20,7 @@ def load_dotenv(agents_dir: str | Path | None = None) -> None:
 
     if agents_dir is not None:
         env_file = Path(agents_dir) / ".env"
+        if env_file.is_symlink():
+            raise ValueError("Symbolic-link .env files are not allowed")
         if env_file.is_file():
             _load(env_file, override=False)

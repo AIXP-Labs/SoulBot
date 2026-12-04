@@ -1,4 +1,5 @@
-"""Tests for ChatHistoryService — InMemory + SQLite implementations (Doc 22).
+# ruff: noqa: E402
+"""Tests for ChatHistoryService — InMemory + SQLite implementations.
 
 Covers:
 - ChatMessage model
@@ -9,6 +10,8 @@ Covers:
 - Session-scoped queries
 """
 
+import asyncio
+import threading
 import time
 
 import pytest
@@ -68,6 +71,36 @@ class TestInMemoryHistoryService:
         assert msgs[0].role == "user"
         assert msgs[1].role == "assistant"
 
+    async def test_query_results_do_not_mutate_in_memory_history(self):
+        svc = InMemoryChatHistoryService()
+        await svc.add_message("u1", "agent_a", "s1", "user", "original")
+
+        first = await svc.get_session_history("s1")
+        first[0].content = "mutated"
+        second = await svc.get_agent_history("u1", "agent_a")
+        second[0].content = "mutated again"
+
+        assert (await svc.search("u1", "agent_a", "original"))[0].content == "original"
+
+    async def test_session_history_can_be_scoped_by_owner(self):
+        svc = InMemoryChatHistoryService()
+        await svc.add_message("u1", "agent_a", "shared", "user", "u1")
+        await svc.add_message("u2", "agent_a", "shared", "user", "u2")
+
+        msgs = await svc.get_session_history("shared", user_id="u1")
+        deleted = await svc.delete_session_history("shared", user_id="u1")
+
+        assert [message.content for message in msgs] == ["u1"]
+        assert deleted == 1
+        assert await svc.count("u1") == 0
+        assert await svc.count("u2") == 1
+
+    @pytest.mark.parametrize("limit", [0, -1, 1001, True, "10"])
+    async def test_invalid_query_limit_is_rejected(self, limit):
+        svc = InMemoryChatHistoryService()
+        with pytest.raises(ValueError, match="limit must be"):
+            await svc.get_session_history("s1", limit=limit)
+
     async def test_get_agent_history_newest_first(self):
         svc = InMemoryChatHistoryService()
         await svc.add_message("u1", "agent_a", "s1", "user", "first")
@@ -104,6 +137,18 @@ class TestInMemoryHistoryService:
         await svc.add_message("u1", "agent_a", "s1", "user", "hello")
         results = await svc.search("u1", "agent_a", "nonexistent")
         assert results == []
+
+    @pytest.mark.parametrize("keyword", ["%", "_", "\\"])
+    async def test_search_treats_sql_wildcards_as_literal_text(self, keyword):
+        svc = InMemoryChatHistoryService()
+        await svc.add_message("u1", "agent_a", "s1", "user", "ordinary text")
+        await svc.add_message(
+            "u1", "agent_a", "s1", "user", f"contains {keyword} marker",
+        )
+
+        results = await svc.search("u1", "agent_a", keyword)
+
+        assert [result.content for result in results] == [f"contains {keyword} marker"]
 
     async def test_delete_agent_history(self):
         svc = InMemoryChatHistoryService()
@@ -154,6 +199,54 @@ class TestInMemoryHistoryService:
 
 
 class TestSqliteHistoryService:
+    async def test_concurrent_first_access_initializes_schema_once(self, tmp_path):
+        db = str(tmp_path / "history.db")
+        svc = SqliteChatHistoryService(db)
+
+        await asyncio.gather(*(svc._ensure_db() for _ in range(12)))
+
+        async with aiosqlite.connect(db) as connection:
+            cursor = await connection.execute("PRAGMA table_info(chat_history)")
+            columns = {row[1] for row in await cursor.fetchall()}
+        assert "l2_json" in columns
+
+    def test_concurrent_first_access_across_event_loops(self, tmp_path):
+        svc = SqliteChatHistoryService(str(tmp_path / "cross_loop_history.db"))
+        started = threading.Event()
+        release = threading.Event()
+        errors: list[BaseException] = []
+        original_initialize = svc._initialize_db
+
+        async def delayed_initialize() -> None:
+            started.set()
+            await asyncio.to_thread(release.wait, 3)
+            await original_initialize()
+
+        svc._initialize_db = delayed_initialize
+
+        def count(user_id: str) -> None:
+            async def run() -> None:
+                await asyncio.wait_for(svc.count(user_id), timeout=4)
+
+            try:
+                asyncio.run(run())
+            except BaseException as exc:
+                errors.append(exc)
+
+        first = threading.Thread(target=count, args=("first",), daemon=True)
+        second = threading.Thread(target=count, args=("second",), daemon=True)
+        first.start()
+        assert started.wait(2)
+        second.start()
+        time.sleep(0.1)
+        release.set()
+        first.join(5)
+        second.join(5)
+
+        assert not first.is_alive()
+        assert not second.is_alive()
+        assert errors == []
+
     async def test_add_and_count(self, tmp_path):
         db = str(tmp_path / "history.db")
         svc = SqliteChatHistoryService(db)
@@ -170,6 +263,28 @@ class TestSqliteHistoryService:
         assert msgs[0].role == "user"
         assert msgs[1].role == "assistant"
         assert msgs[0].id > 0  # autoincrement ID
+
+    async def test_session_history_scope_and_l2_round_trip(self, tmp_path):
+        svc = SqliteChatHistoryService(str(tmp_path / "history.db"))
+        await svc.add_message(
+            "u1", "agent_a", "shared", "assistant", "u1", '{"audit":true}'
+        )
+        await svc.add_message("u2", "agent_a", "shared", "user", "u2")
+
+        msgs = await svc.get_session_history("shared", user_id="u1")
+        deleted = await svc.delete_session_history("shared", user_id="u1")
+
+        assert [message.content for message in msgs] == ["u1"]
+        assert msgs[0].l2_json == '{"audit":true}'
+        assert deleted == 1
+        assert await svc.count("u1") == 0
+        assert await svc.count("u2") == 1
+
+    @pytest.mark.parametrize("limit", [0, -1, 1001, True, "10"])
+    async def test_invalid_query_limit_is_rejected(self, tmp_path, limit):
+        svc = SqliteChatHistoryService(str(tmp_path / "history.db"))
+        with pytest.raises(ValueError, match="limit must be"):
+            await svc.search("u1", "agent_a", "term", limit=limit)
 
     async def test_get_agent_history_newest_first(self, tmp_path):
         db = str(tmp_path / "history.db")
@@ -203,6 +318,20 @@ class TestSqliteHistoryService:
         await svc.add_message("u1", "agent_a", "s1", "user", "hello")
         results = await svc.search("u1", "agent_a", "nonexistent")
         assert results == []
+
+    @pytest.mark.parametrize("keyword", ["%", "_", "\\"])
+    async def test_search_treats_sql_wildcards_as_literal_text(
+        self, tmp_path, keyword,
+    ):
+        svc = SqliteChatHistoryService(str(tmp_path / "history.db"))
+        await svc.add_message("u1", "agent_a", "s1", "user", "ordinary text")
+        await svc.add_message(
+            "u1", "agent_a", "s1", "user", f"contains {keyword} marker",
+        )
+
+        results = await svc.search("u1", "agent_a", keyword)
+
+        assert [result.content for result in results] == [f"contains {keyword} marker"]
 
     async def test_delete_agent_history(self, tmp_path):
         db = str(tmp_path / "history.db")

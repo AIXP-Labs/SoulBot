@@ -4,11 +4,21 @@ from __future__ import annotations
 
 import inspect
 import logging
-from typing import Any, Callable, Optional, Union, get_args, get_origin
+import threading
+import types
+from concurrent.futures import Future
+from typing import Annotated, Any, Callable, Literal, Optional, Union, get_args, get_origin
+from typing import get_type_hints
 
 import pydantic
-from pydantic import BaseModel
+from pydantic import (
+    BaseModel,
+    PydanticSchemaGenerationError,
+    PydanticUserError,
+    TypeAdapter,
+)
 
+from .._async_worker import run_tracked_sync_callable
 from .base_tool import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -26,18 +36,25 @@ _PY_TYPE_TO_JSON: dict[type, str] = {
 }
 
 
+class _ToolArgumentValidationError(ValueError):
+    """A privacy-safe validation failure for one model-supplied argument."""
+
+
 def _type_to_json_schema(annotation: Any) -> dict:
     """Convert a Python type annotation to a JSON Schema property dict."""
     if annotation is inspect.Parameter.empty or annotation is Any:
         return {}
 
-    # Handle Optional[T] → Union[T, None]
+    # The advertised alternatives must match strict runtime validation.
     origin = get_origin(annotation)
-    if origin is Union:
-        args = [a for a in get_args(annotation) if a is not type(None)]
-        if len(args) == 1:
-            return _type_to_json_schema(args[0])
-        return {}
+    if origin is Annotated:
+        return _type_to_json_schema(get_args(annotation)[0])
+    if origin in (Union, types.UnionType):
+        return {"anyOf": [_type_to_json_schema(a) for a in get_args(annotation)]}
+    if annotation is type(None):
+        return {"type": "null"}
+    if origin is Literal:
+        return TypeAdapter(annotation).json_schema()
 
     # Primitive types
     if annotation in _PY_TYPE_TO_JSON:
@@ -62,9 +79,23 @@ def _type_to_json_schema(annotation: Any) -> dict:
     return {}
 
 
+def _resolved_type_hints(func: Callable) -> dict[str, Any]:
+    """Resolve postponed annotations for functions and callable objects."""
+    target = func
+    if not (inspect.isfunction(func) or inspect.ismethod(func)):
+        target = func.__call__
+    try:
+        return get_type_hints(target, include_extras=True)
+    except (AttributeError, NameError, TypeError, SyntaxError):
+        # An unresolved application-specific forward reference should not make
+        # an otherwise callable tool impossible to register.
+        return {}
+
+
 def _build_parameters_schema(func: Callable, ignore_params: set[str]) -> dict:
     """Build a JSON Schema 'parameters' object from a function signature."""
     sig = inspect.signature(func)
+    type_hints = _resolved_type_hints(func)
     properties: dict[str, dict] = {}
     required: list[str] = []
 
@@ -77,7 +108,7 @@ def _build_parameters_schema(func: Callable, ignore_params: set[str]) -> dict:
         ):
             continue
 
-        prop = _type_to_json_schema(param.annotation)
+        prop = _type_to_json_schema(type_hints.get(name, param.annotation))
 
         # Extract description from docstring param lines (simple parser)
         # For now, just use the type info
@@ -199,15 +230,45 @@ class FunctionTool(BaseTool):
     - **parameters schema** from type hints
     """
 
-    def __init__(self, func: Callable[..., Any]) -> None:
+    def __init__(
+        self,
+        func: Callable[..., Any],
+        *,
+        timeout: float | None = None,
+        parallel_safe: bool = True,
+    ) -> None:
         name = getattr(func, "__name__", func.__class__.__name__)
         doc = inspect.cleandoc(func.__doc__ or "") if func.__doc__ else ""
         # Use first line of docstring as description
         description = doc.split("\n")[0] if doc else ""
 
-        super().__init__(name=name, description=description)
+        super().__init__(
+            name=name,
+            description=description,
+            timeout=timeout,
+            parallel_safe=parallel_safe,
+        )
         self.func = func
         self._ignore_params = {"tool_context"}
+        self._sync_completions: set[Future[Any]] = set()
+        self._sync_lock = threading.Lock()
+
+    @property
+    def has_pending_sync_work(self) -> bool:
+        with self._sync_lock:
+            return any(not future.done() for future in self._sync_completions)
+
+    def _track_sync_completion(self, completion: Future[Any]) -> None:
+        with self._sync_lock:
+            if any(not future.done() for future in self._sync_completions):
+                raise RuntimeError("Previous synchronous tool execution is still pending")
+            self._sync_completions.add(completion)
+
+        def release(future: Future[Any]) -> None:
+            with self._sync_lock:
+                self._sync_completions.discard(future)
+
+        completion.add_done_callback(release)
 
     def get_declaration(self) -> Optional[dict]:
         """Build an OpenAI-compatible function declaration."""
@@ -227,7 +288,10 @@ class FunctionTool(BaseTool):
 
     async def run_async(self, *, args: dict[str, Any], tool_context: Any) -> Any:
         """Execute the wrapped function."""
-        args_to_call = self._preprocess_args(args)
+        try:
+            args_to_call = self._preprocess_args(args)
+        except _ToolArgumentValidationError as exc:
+            return {"error": str(exc)}
 
         sig = inspect.signature(self.func)
         valid_params = set(sig.parameters)
@@ -255,37 +319,67 @@ class FunctionTool(BaseTool):
             return {"error": f"Missing required parameters: {', '.join(missing)}"}
 
         # Invoke (handle sync and async)
-        result = self.func(**args_to_call)
-        if inspect.iscoroutine(result):
+        call_method = self.func.__call__
+        is_async_callable = inspect.iscoroutinefunction(
+            self.func
+        ) or inspect.iscoroutinefunction(call_method)
+        if is_async_callable:
+            result = self.func(**args_to_call)
+        else:
+            # A synchronous tool must not block the agent's event loop.  This
+            # also lets the LlmAgent's existing wait_for timeout take effect.
+            result = await run_tracked_sync_callable(
+                lambda: self.func(**args_to_call),
+                operation_name=f"tool {self.name}",
+                completion_callback=(
+                    self._track_sync_completion if not self.parallel_safe else None
+                ),
+            )
+        if inspect.isawaitable(result):
             result = await result
         return result
 
     def _preprocess_args(self, args: dict[str, Any]) -> dict[str, Any]:
-        """Convert dict args to Pydantic models where expected."""
+        """Validate and convert all model-supplied annotated arguments."""
         sig = inspect.signature(self.func)
+        type_hints = _resolved_type_hints(self.func)
         converted = args.copy()
         for pname, param in sig.parameters.items():
-            if pname not in args or param.annotation is inspect.Parameter.empty:
+            if pname in self._ignore_params or pname not in args:
                 continue
-            target = param.annotation
-            # Unwrap Optional[T]
-            if get_origin(target) is Union:
-                non_none = [a for a in get_args(target) if a is not type(None)]
-                if len(non_none) == 1:
-                    target = non_none[0]
+            target = type_hints.get(pname, param.annotation)
             if (
-                inspect.isclass(target)
-                and issubclass(target, pydantic.BaseModel)
-                and isinstance(args[pname], dict)
+                target is inspect.Parameter.empty
+                or target is Any
+                or isinstance(target, str)
             ):
-                try:
-                    converted[pname] = target.model_validate(args[pname])
-                except pydantic.ValidationError as exc:
-                    logger.warning(
-                        "Tool '%s' param '%s' Pydantic validation failed "
-                        "(%d error(s)). Falling back to raw dict.",
-                        self.name,
-                        pname,
-                        exc.error_count(),
-                    )
+                continue
+
+            try:
+                adapter = TypeAdapter(target)
+            except (PydanticSchemaGenerationError, PydanticUserError, TypeError):
+                # Preserve compatibility for application-specific arbitrary
+                # types that Pydantic cannot represent as an LLM input schema.
+                logger.debug(
+                    "Tool '%s' cannot build a validator for parameter '%s'",
+                    self.name,
+                    pname,
+                )
+                continue
+
+            try:
+                # JSON Schema types are strict at the model boundary. Avoid
+                # silently converting values such as "3" to int or 1 to bool.
+                converted[pname] = adapter.validate_python(args[pname], strict=True)
+            except pydantic.ValidationError as exc:
+                logger.warning(
+                    "Tool '%s' rejected invalid parameter '%s' (%d error(s))",
+                    self.name,
+                    pname,
+                    exc.error_count(),
+                )
+                raise _ToolArgumentValidationError(
+                    f"Invalid value for parameter '{pname}' "
+                    f"({exc.error_count()} validation error(s))"
+                ) from None
         return converted

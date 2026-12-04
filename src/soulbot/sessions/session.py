@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 import uuid
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from ..events.event import Event
 from .state import State
@@ -30,6 +30,9 @@ class Session(BaseModel):
     model_config = {"arbitrary_types_allowed": True}
 
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    # Empty is the pre-generation compatibility identity. Official services
+    # assign a new UUID on creation; it is Host metadata, never user state.
+    lifecycle_id: str = Field(default="", frozen=True, repr=False)
     app_name: str = ""
     user_id: str = ""
     agent_name: str = ""
@@ -39,3 +42,10 @@ class Session(BaseModel):
     state: State = Field(default_factory=State)
     events: list[Event] = Field(default_factory=list)
     last_update_time: float = Field(default_factory=time.time)
+
+    @field_validator("lifecycle_id")
+    @classmethod
+    def _validate_lifecycle_id(cls, value: str) -> str:
+        if value and str(uuid.UUID(value)) != value:
+            raise ValueError("Session lifecycle identity must be a canonical UUID")
+        return value

@@ -20,10 +20,14 @@ library only) and human-auditable. It MUST NOT: access the network; import
 third-party packages; execute package code; modify any file except
 aiap_list.json when --json is explicitly used; read files outside the aiap/
 directory. The reference implementation below meets all of these: it imports
-only `json` and `sys` from the stdlib, globs only `*_aiap/main.aisop.json`
+only the standard library, checks plain in-root paths, scans only `*_aiap/main.aisop.json`
 under its own directory, and writes only `aiap_list.json`.
 """
-import json, sys
+import json
+import os
+import stat
+import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -38,12 +42,85 @@ Options:
   --help   show this help
 """
 
+def _plain(path, *, directory=False, output=False):
+    """Reject aliases and special files before catalog I/O, including Windows junctions."""
+    info = path.lstat()
+    if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
+        raise ValueError("catalog aliases are not supported")
+    if not (stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode)):
+        raise ValueError("catalog path has an invalid kind")
+    if not path.resolve(strict=True).is_relative_to(ROOT):
+        raise ValueError("catalog path is outside its root")
+    if output and info.st_nlink != 1:
+        raise ValueError("catalog index must not be hard linked")
+    return info
+
+
+def _identity(info):
+    return info.st_dev, info.st_ino
+
+
+def _read_scoped(path, *, output=False):
+    """Validate both the package directory and the opened entry before reading bytes."""
+    parents = [ROOT] if path.parent == ROOT else [ROOT, path.parent]
+    if path.parent != ROOT and path.parent.parent != ROOT:
+        raise ValueError("catalog path is outside its root")
+    identities = [(parent, _plain(parent, directory=True)) for parent in parents]
+    expected = _plain(path, output=output)
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    with os.fdopen(os.open(path, flags), "rb") as handle:
+        opened = os.fstat(handle.fileno())
+        if not stat.S_ISREG(opened.st_mode) or _identity(opened) != _identity(expected):
+            raise ValueError("catalog file changed before reading")
+        if any(_identity(_plain(parent, directory=True)) != _identity(info)
+               for parent, info in identities):
+            raise ValueError("catalog directory changed before reading")
+        return handle.read().decode("utf-8-sig")
+
+
+def _write_scoped(path, text):
+    """Replace a same-directory index atomically without following an existing alias."""
+    if path.parent != ROOT:
+        raise ValueError("catalog index is outside its root")
+    directory = _plain(ROOT, directory=True)
+    existing = None
+    try:
+        existing = _plain(path, output=True)
+    except FileNotFoundError:
+        pass
+    descriptor, name = tempfile.mkstemp(prefix=".soulbot-index-", suffix=".tmp", dir=ROOT)
+    temporary = Path(name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+            if existing is not None and hasattr(os, "fchmod"):
+                os.fchmod(handle.fileno(), stat.S_IMODE(existing.st_mode))
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if _identity(_plain(ROOT, directory=True)) != _identity(directory):
+            raise ValueError("catalog directory changed before writing")
+        try:
+            _plain(path, output=True)
+        except FileNotFoundError:
+            pass
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def discover():
     packages = []
     errors = []
-    for f in sorted(ROOT.glob("*_aiap/main.aisop.json")):
+    for package in sorted(ROOT.glob("*_aiap")):
+        f = package / "main.aisop.json"
         try:
-            data = json.loads(f.read_text(encoding="utf-8-sig"))
+            _plain(ROOT, directory=True)
+            _plain(package, directory=True)
+            try:
+                text = _read_scoped(f)
+            except FileNotFoundError:
+                continue  # Preserve discovery of installed entry files only.
+            data = json.loads(text)
             sc = data[0]["content"]                  # system: self-describing metadata
         except Exception as e:
             errors.append(f"{f}: {e}")
@@ -97,7 +174,11 @@ def main():
         if not out.exists():
             print(f"{out} is missing; run python -B aiap_list.py --json", file=sys.stderr)
             return 1
-        actual = out.read_text(encoding="utf-8-sig")
+        try:
+            actual = _read_scoped(out, output=True)
+        except (OSError, ValueError):
+            print("ERROR: cannot read catalog index safely", file=sys.stderr)
+            return 1
         if normalized(actual) != normalized(expected):
             print(f"{out} is stale; run python -B aiap_list.py --json", file=sys.stderr)
             return 1
@@ -105,7 +186,11 @@ def main():
         return 0
     if "--json" in sys.argv:
         out = ROOT / "aiap_list.json"
-        out.write_text(expected, encoding="utf-8", newline="\n")
+        try:
+            _write_scoped(out, expected)
+        except (OSError, ValueError):
+            print("ERROR: cannot write catalog index safely", file=sys.stderr)
+            return 1
         print(f"Wrote {out}")
     return 0
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import { api, apiPost } from '@/composables/useApi'
+import { createLatestRequestOwner, type RequestLease } from '@/composables/requestOwner'
 import type { ScheduleEntry } from '@/types'
 
 const schedules = ref<ScheduleEntry[]>([])
@@ -8,33 +9,71 @@ const loading = ref(true)
 const errorMsg = ref('')
 const expandedIds = ref<Set<string>>(new Set())
 const cancellingIds = ref<Set<string>>(new Set())
+let viewActive = true
+const loadOwner = createLatestRequestOwner()
 
-onMounted(async () => {
-  await loadSchedules()
-})
+interface CancelResult {
+  entry_id: string
+  status: string
+}
 
-async function loadSchedules() {
-  loading.value = true
-  errorMsg.value = ''
+function ownsLoad(lease: RequestLease): boolean {
+  return viewActive && loadOwner.owns(lease)
+}
+
+function reconcileExpanded(entries: ScheduleEntry[]) {
+  const ids = new Set(entries.map(entry => entry.id))
+  expandedIds.value = new Set([...expandedIds.value].filter(id => ids.has(id)))
+}
+
+async function loadSchedules(): Promise<boolean> {
+  const lease = loadOwner.begin()
+  if (ownsLoad(lease)) {
+    loading.value = true
+    errorMsg.value = ''
+  }
   try {
     // Backend (schedule_service.list) returns {entries, count}.
     // Accept both shapes — wrapped dict or direct array — for resilience.
     const resp = await api<{ entries: ScheduleEntry[]; count: number } | ScheduleEntry[]>(
       '/schedule/list',
+      { signal: lease.signal },
     )
     const raw = Array.isArray(resp) ? resp : (resp?.entries ?? [])
-    schedules.value = sortSchedules(raw)
+    if (!ownsLoad(lease)) return false
+    const entries = sortSchedules(raw)
+    schedules.value = entries
+    reconcileExpanded(entries)
+    return true
   } catch (e: unknown) {
+    if (!ownsLoad(lease)) return false
     if (e instanceof Error && e.message.includes('404')) {
       errorMsg.value = 'Schedule service not available (no schedule_service configured)'
     } else {
       errorMsg.value = e instanceof Error ? e.message : String(e)
     }
-    schedules.value = []
+    return false
   } finally {
-    loading.value = false
+    if (ownsLoad(lease)) loading.value = false
   }
 }
+
+onMounted(() => {
+  void loadSchedules()
+})
+
+function deactivateView() {
+  viewActive = false
+  loadOwner.cancel()
+}
+
+onDeactivated(deactivateView)
+onBeforeUnmount(deactivateView)
+onActivated(() => {
+  if (viewActive) return
+  viewActive = true
+  void loadSchedules()
+})
 
 // Best-effort next-fire time computation (client-side). Returns a millisecond
 // timestamp; Infinity if we can't determine (sorted to the end).
@@ -113,7 +152,7 @@ function isCancellable(s: ScheduleEntry): boolean {
 
 async function cancelSchedule(s: ScheduleEntry, event: MouseEvent) {
   event.stopPropagation()  // prevent row expand toggle
-  if (!isCancellable(s)) return
+  if (!isCancellable(s) || cancellingIds.value.has(s.id)) return
   const ok = window.confirm(
     `Cancel scheduled task "${s.id}"?\n\n` +
     `This will stop future triggers. The record will be kept with status=completed ` +
@@ -123,12 +162,22 @@ async function cancelSchedule(s: ScheduleEntry, event: MouseEvent) {
 
   cancellingIds.value.add(s.id)
   try {
-    await apiPost(`/schedule/${encodeURIComponent(s.id)}/cancel`, {})
+    const result = await apiPost<CancelResult>(
+      `/schedule/${encodeURIComponent(s.id)}/cancel`,
+      {},
+    )
+    if (!viewActive) return
+    schedules.value = schedules.value.map(entry => (
+      entry.id === s.id ? { ...entry, status: result.status } : entry
+    ))
     await loadSchedules()
   } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : String(e)
-    window.alert(`Cancel failed:\n${msg}`)
+    if (viewActive) {
+      const msg = e instanceof Error ? e.message : String(e)
+      window.alert(`Cancel failed:\n${msg}`)
+    }
   } finally {
+    // Cleanup belongs to this operation, independently of visible-page updates.
     cancellingIds.value.delete(s.id)
   }
 }
@@ -188,15 +237,21 @@ function formatTask(task: ScheduleEntry['task']): string {
     <div class="page-header">
       <h2>Schedules</h2>
       <span class="badge">{{ schedules.length }}</span>
-      <button class="btn-refresh" @click="loadSchedules">Refresh</button>
+      <button
+        class="btn-refresh"
+        :disabled="cancellingIds.size > 0"
+        @click="loadSchedules"
+      >
+        {{ loading ? '...' : 'Refresh' }}
+      </button>
     </div>
 
-    <div v-if="loading" class="loading">Loading schedules...</div>
-    <div v-else-if="errorMsg" class="error-msg">{{ errorMsg }}</div>
+    <div v-if="errorMsg" class="error-msg">{{ errorMsg }}</div>
+    <div v-if="loading && schedules.length === 0" class="loading">Loading schedules...</div>
 
-    <div v-else-if="schedules.length === 0" class="empty">No scheduled tasks</div>
+    <div v-else-if="schedules.length === 0 && !errorMsg" class="empty">No scheduled tasks</div>
 
-    <div v-else class="schedule-table-wrap">
+    <div v-else-if="schedules.length > 0" class="schedule-table-wrap">
       <table class="schedule-table">
         <thead>
           <tr>

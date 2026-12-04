@@ -28,6 +28,7 @@ class TransferToAgentTool(BaseTool):
         super().__init__(
             name=self.TOOL_NAME,
             description="Transfer the conversation to another agent.",
+            parallel_safe=False,
         )
         self.agent_names = agent_names
 

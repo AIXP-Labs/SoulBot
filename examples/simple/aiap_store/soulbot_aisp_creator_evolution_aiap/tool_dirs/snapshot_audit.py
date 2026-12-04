@@ -22,7 +22,6 @@ import hashlib
 import json
 import os
 import sys
-from pathlib import Path
 
 
 # Hard-coded snapshot manifest - source of truth for expected files

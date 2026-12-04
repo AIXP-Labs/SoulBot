@@ -1,6 +1,5 @@
-"""Tests for AISOP/AISIP shared extensions and node type inference."""
+"""Tests for AISOP extensions and JSON-flow node type inference."""
 
-import pytest
 
 from soulbot.aisop.extensions import (
     RESERVED_KEYS,

@@ -57,6 +57,7 @@ class TestModelRegistry:
     def test_cache_invalidation(self):
         ModelRegistry.register(r"cached-.*", DummyLlm)
         llm1 = ModelRegistry.resolve("cached-v1")
+        assert isinstance(llm1, DummyLlm)
 
         # Re-registering should invalidate cache
         class OtherLlm(DummyLlm):
@@ -65,6 +66,7 @@ class TestModelRegistry:
         ModelRegistry.register(r"cached-.*", OtherLlm)
         llm2 = ModelRegistry.resolve("cached-v1")
         assert isinstance(llm2, OtherLlm)
+        assert llm2 is not llm1
 
     def test_reset(self):
         ModelRegistry.register(r"test-.*", DummyLlm)

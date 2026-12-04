@@ -1,0 +1,1224 @@
+{
+  "scoring_scale": "1-5",
+  "version": "1.24.4",
+  "trust_level": 3,
+  "snapshot_date": "2026-08-25",
+  "pipeline_run_id": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+  "cache_schema_version": "1.0",
+  "three_dim_test": {
+    "tier": "Standard",
+    "weights": "C*0.25+I*0.45+D*0.30",
+    "weights_authority": "AIAP_Standard.core.aisop.json::dynamic_weights.rules standard authority (sha256 e8246a956bff61bc0394544a21c78d0238e5c30b9443426da0b358a55f6e7f67). The v1.21.0 block declared C*0.35+I*0.35+D*0.30; QualityGate registered that mismatch as a medium defect and recomputed under the authority vector.",
+    "scoring_method_marker": "tier=Standard|weights=C:0.25I:0.45D:0.30|cognitive_cap=4.5_INDEPENDENT_AGENT",
+    "cognitive": {
+      "avg": 4.4571,
+      "note": "c1/c2/c3/c5/c6/c7 sit pinned at exactly the [INDEPENDENT_AGENT] 4.5 ceiling applied this cycle; c4 4.2 is the standing constraint-block density advisory and is the only free sub-dimension below it. Cap-neutralised the average is 4.886. The v1.21.0 baseline 4.957 was scored with NO cap, so the two numbers are not like-for-like."
+    },
+    "intrinsic": {
+      "avg": 4.9615,
+      "note": "i1 4.8 and i12 4.8 are the standing tool-annotation advisories; the remaining 11 sub-dimensions are 5.0. i2 security 5.0."
+    },
+    "detail": {
+      "avg": 4.9,
+      "generate2_avg": 4.82,
+      "note": "Reconciled by ReviewFinalize (P23). Generate2 raw D=4.82 with d6 VERSION SYNC and d10 DESCRIPTION held at the neutral 4.5. Post-TRI-SYNC re-measurement: d6 -> 5.0 (version identical across 5 carriers, canonical hash c8a23695 identical across all 5 hash carriers including the mcp manifest, CR9 name field in sync); d10 -> 4.8, NOT 5.0, because the R7 version-self-label finding raised at ValidateStep is still open against system.content.description and Generate1 independently measured the same artifact at 4.8. D final = 4.9."
+    },
+    "dimension_scores": {
+      "C": {
+        "c1": 4.5,
+        "c2": 4.5,
+        "c3": 4.5,
+        "c4": 4.2,
+        "c5": 4.5,
+        "c6": 4.5,
+        "c7": 4.5
+      },
+      "I": {
+        "i1": 4.8,
+        "i2": 5.0,
+        "i3": 5.0,
+        "i4": 4.9,
+        "i5": 5.0,
+        "i6": 5.0,
+        "i7": 5.0,
+        "i8": 5.0,
+        "i9": 5.0,
+        "i10": 5.0,
+        "i11": 5.0,
+        "i12": 4.8,
+        "i13": 5.0
+      },
+      "D": {
+        "d1": 5.0,
+        "d2": 4.8,
+        "d3": 4.5,
+        "d4": 4.9,
+        "d5": 5.0,
+        "d6": 5.0,
+        "d7": 5.0,
+        "d8": 5.0,
+        "d9": 5.0,
+        "d10": 4.8
+      }
+    },
+    "deferred_sub_dimensions": [],
+    "weighted_score": 4.8169,
+    "grade": "S",
+    "generate2_weighted_pre_finalize": 4.7929,
+    "generate2_weighted_as_generate_applied": 4.7425,
+    "score_scope": "full",
+    "scored_files": [
+      "main.aisop.json"
+    ],
+    "run_id": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+    "score_provenance": {
+      "status": "MEASURED",
+      "measured_at_version": "1.22.0",
+      "measured_run_id": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+      "carried_through": [],
+      "note": "MEASURED against this version's own content by run e850c1ff. This replaces the INHERITED block that carried run 45bae093 (a v1.21.0 measurement) unchanged through 1.21.1, 1.21.2 and 1.21.3. The recorded score goes DOWN from 4.953; that is the facade being removed, not the program getting worse."
+    },
+    "final_adjusted_weighted": 4.8169,
+    "deferred_reconciled": {
+      "generate2_weighted": 4.7929,
+      "final_weighted": 4.8169,
+      "deferred_items_rescored": [
+        "d6",
+        "d10"
+      ],
+      "d6": {
+        "from": 4.5,
+        "to": 5.0
+      },
+      "d10": {
+        "from": 4.5,
+        "to": 4.8
+      },
+      "reconciled_by": "ReviewFinalize (P23)",
+      "version": "1.22.0",
+      "governance_hash": "c8a2369585b115051e2be5dc1a502ec8623f4f6d7dbd5868ee99e2752ce48af8"
+    }
+  },
+  "simulation": {
+    "scenarios_run": 60,
+    "pass_count": 52,
+    "fail_count": 0,
+    "yellow_count": 8,
+    "red_count": 0,
+    "coverage_pct": 100,
+    "risk_weighted_coverage_pct": 88.5,
+    "path_coverage": "21/21 (6 intent + 15 error)",
+    "node_coverage": "12/12 (11 functional + endNode)",
+    "edge_coverage": "26/26",
+    "dead_nodes": 0,
+    "tier": "Standard (threshold 10, budget 60, category R trimmed 33->3)",
+    "simulate_quality_indicator": "YELLOW",
+    "regression_detected": false,
+    "scenario_count_note": "The scenario matrix sums to 51 PASS / 9 YELLOW because Y7 carries scenario_id 'G/E' and is counted in two categories while registered once. The header 52/8 and the 8 distinct registered issues are the authoritative reading; the indicator is YELLOW under both.",
+    "run_id": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+    "score_provenance": {
+      "status": "MEASURED",
+      "measured_at_version": "1.22.0",
+      "measured_run_id": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4"
+    },
+    "score_scope": "full",
+    "paths_enumerated": 21,
+    "precondition_coverage": "11/11",
+    "mutation": {
+      "total": 5,
+      "killed": 5,
+      "survived": 0,
+      "honest_disclosure": "包内 tool_dirs/aiap_schema.py 独立捕获 5 例中的 1 例；其已产出 orphans 与 assert_without_required 事实却未接线为门禁（已埋点未接线），其余 4 例由流程外判据捕获。"
+    },
+    "note": "先前一次报出的边覆盖 25/26 系 20 条路径上限产生的假阳；全枚举 21 条路径后归正为 26/26。"
+  },
+  "validation": {
+    "pass_count": 27,
+    "total_checks": 34,
+    "blocking_schema_type_errors": 0,
+    "red_blocking": 0,
+    "yellow_nonblocking": 7,
+    "blocking": false,
+    "run_id": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+    "score_provenance": {
+      "status": "MEASURED",
+      "measured_at_version": "1.22.0",
+      "measured_run_id": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4"
+    },
+    "score_scope": "full",
+    "note": "27/34 with 0 RED and 0 blocking. The 7 YELLOW are non-blocking advisories. The v1.21.0 block recorded 125/129 against a different check enumeration; the counts are not comparable and the 0-RED/0-blocking result is.",
+    "quality_baseline_gate": "WARNING —— 现值低于 .evolution_snapshot 基线 4.8169；已由 review.Review 的主权门 q002-81c91326 人裁 finalize（回滚选项已呈示并被放弃），不重复设门",
+    "qrg2_cumulative_drift": "NOT_COMPUTABLE —— .version_history/ 无历史基线，3 版窗口不可构成；单版窗口保守评估 -0.2864 为 YELLOW，未触 -0.3 的 RED 线，RED 阻断条件不成立",
+    "simulate_gate": "非 RED / 非 BLOCKED —— 不阻断",
+    "localization_sync": "AIAP.md 与 AIAP_cn.md version / governance_hash 同步；AIAP_cn.md 无 quality 区块（结构性差异，非漂移），且缺 v1.23.1 历史条目（上游既存缺口，本轮据实记录不追补）"
+  },
+  "modules": 1,
+  "nodes": 11,
+  "pattern": "A",
+  "governance_hash": "fbd1cea5b6d29bb41e3997e102c71a796883b40e9e09706a45adee0139d57ff6",
+  "governance_hash_verified": true,
+  "evolution_history": {
+    "v1.21.1": {
+      "changes": 5,
+      "effective": 5,
+      "effectiveness_rate": 1.0,
+      "has_level_a": true,
+      "mode": "EVOLVE",
+      "direction": "Human-authorized correctness patch: fix bottom-to-top trigram bit order; move the complete 64-hexagram King Wen lookup and primary/changed/mutual/reverse/inverse derivation into tool_dirs/cast_hexagram.py; require AISOP consumers to use tool identities; add distinguishing deterministic fixtures; retain two known wrong records and mark them SUSPECT_MAPPING_V1 instead of deleting or silently rewriting history.",
+      "weighted_score": 4.953,
+      "grade": "S",
+      "score_scope": "not_rescored_inherited_v1.21.0",
+      "traffic": "targeted deterministic mapping tests PASS; full repository result recorded in Execute Engine v6.19.12 implementation document",
+      "governance_hash": "a4bd248794b0ba6c299bea2a1857b9b1b5289c367e9f4f6810128a99d6c3326a",
+      "pipeline_run_id": "codex-yijing-v1.21.1-deterministic-mapping",
+      "user_gate": "Human explicitly authorized repair, real tests, documentation, and safe slimming.",
+      "governance_hash_correction": {
+        "recorded_value_preserved_verbatim": "a4bd248794b0ba6c299bea2a1857b9b1b5289c367e9f4f6810128a99d6c3326a",
+        "recorded_value_is_wrong": true,
+        "why": "a4bd2487… is the governance_hash of v1.21.0, not of v1.21.1. It was carried forward into this row by mistake. attestation_chain['v1.21.1'] — written by attestation_advance.py, the sole attestation authority — records efcad306… for the same version.",
+        "authoritative_value": "efcad3067ae6e25108e854a9e9c755ada667790f247b3cf826c5100dfa2f1c40",
+        "authority": "attestation_chain (attestation_advance.py, SOLE AUTHORITY)",
+        "repair_method": "ANNOTATED, NOT OVERWRITTEN. evolution_history is an append-only governance ledger; silently replacing a sealed value would destroy the evidence that the divergence ever existed and would make this very correction unauditable. The wrong value stays exactly where it was, with this record beside it.",
+        "corrected_in": "v1.22.0 (C2)"
+      }
+    },
+    "v1.21.2": {
+      "changes": 1,
+      "effective": 1,
+      "effectiveness_rate": 1.0,
+      "has_level_a": false,
+      "mode": "EVOLVE",
+      "direction": "CastHexagram gained the explicit machine-readable declaration \"user_gate\": true. Behaviour unchanged — the executing engine already enforced the gate unconditionally at the door and in post-hoc audit; this made the program's own declaration agree with the machine's enforcement.",
+      "weighted_score": 4.953,
+      "grade": "S",
+      "score_scope": "not_rescored_inherited_v1.21.0",
+      "governance_hash": "7cd6d72b7f7d0c3f475a73b5ffe6a3d980ed030dd23522edd2eaa45102cff871",
+      "pipeline_run_id": "45bae093-6e15-4d00-8e68-ac8badfc5771",
+      "ledger_repair": "APPENDED BY C2 (v1.22.0). This row was missing from evolution_history while attestation_chain carried it, so the two ledgers disagreed about which versions exist. Field values are taken from attestation_chain['v1.21.2'] and from the v1.21.2 changelog in AIAP.md; nothing was invented and no sealed row was rewritten."
+    },
+    "v1.21.3": {
+      "changes": 1,
+      "effective": 1,
+      "effectiveness_rate": 1.0,
+      "has_level_a": false,
+      "mode": "EVOLVE",
+      "direction": "CastHexagram gate declaration corrected from true to \"conditional\". The program's intent was always a conditional gate (skip when there is no history and no similar question); true was an over-declaration introduced in v1.21.2. Engines still enforce conditional gates as always-present because the condition is not yet machine-evaluable, so behaviour is unchanged and only the declaration became honest.",
+      "weighted_score": 4.953,
+      "grade": "S",
+      "score_scope": "not_rescored_inherited_v1.21.0",
+      "governance_hash": "f3aaba78da6cb3b262d57108c45e8f180c1d9bbb2ff1c3b2b6a64c5fcc6306c9",
+      "pipeline_run_id": "45bae093-6e15-4d00-8e68-ac8badfc5771",
+      "ledger_repair": "APPENDED BY C2 (v1.22.0). Same divergence as v1.21.2. Values sourced from attestation_chain['v1.21.3'] and the v1.21.3 changelog in AIAP.md."
+    },
+    "v1.22.0": {
+      "changes": 16,
+      "effective": 16,
+      "effectiveness_rate": 1.0,
+      "has_level_a": true,
+      "mode": "EVOLVE",
+      "direction": "Declared the bundled executable surface structurally so the Code Trust Gate can fire on it (A1), settled the CAC anthropomorphic-service question from the Art.2 text rather than by assertion (B1), corrected a trust_level justification that contradicted this same front matter (C4), repaired the evolution_history/attestation_chain divergence by appending rather than rewriting (C2), and removed the inherited-score facade by re-measuring all three quality blocks (C8).",
+      "weighted_score": 4.8169,
+      "grade": "S",
+      "dim_scores": {
+        "cognitive": 4.4571,
+        "intrinsic": 4.9615,
+        "detail": 4.9
+      },
+      "score_scope": "full",
+      "scoring_method_marker": "tier=Standard|weights=C:0.25I:0.45D:0.30|cognitive_cap=4.5_INDEPENDENT_AGENT",
+      "traffic": {
+        "green": 6,
+        "yellow": 6,
+        "red": 0
+      },
+      "simulate": {
+        "scenarios": 60,
+        "pass": 52,
+        "yellow": 8,
+        "red": 0,
+        "indicator": "YELLOW"
+      },
+      "validate": {
+        "pass": 27,
+        "total": 34,
+        "red": 0,
+        "blocking": 0
+      },
+      "nihil_density": {
+        "ratio": 0.03239,
+        "status": "GREEN"
+      },
+      "governance_hash": "c8a2369585b115051e2be5dc1a502ec8623f4f6d7dbd5868ee99e2752ce48af8",
+      "pipeline_run_id": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+      "user_gate": {
+        "question_id": "choice_705ecf2cb4c8ca51",
+        "answer": "1",
+        "label": "定版（OK）",
+        "finalize_mode": "user_gated",
+        "finalize_risk": true,
+        "risk_trigger": "nodes_status.ValidateStep=DEGRADED (engine defect ENGINE-OUTWARD-LITERAL-001, not a target validation failure)",
+        "auto_approved": false
+      },
+      "accepted_items": {
+        "LEVEL_A": [
+          "A1",
+          "C-adv-3"
+        ],
+        "LEVEL_B": [
+          "B1",
+          "B2",
+          "B3",
+          "B5",
+          "B6"
+        ],
+        "LEVEL_C": [
+          "C1",
+          "C2",
+          "C3",
+          "C4",
+          "C5",
+          "C6",
+          "C7",
+          "C8",
+          "PA-2"
+        ]
+      },
+      "deferred_by_human": [
+        "PA-1",
+        "PA-3",
+        "PA-4",
+        "PA-5",
+        "PA-6"
+      ],
+      "deferred_reason": "AGENT_CARD GUARD obeyed at choice_64571127a462c814; no waiver record written.",
+      "deferred_reconciled": {
+        "generate2_weighted": 4.7929,
+        "final_weighted": 4.8169,
+        "deferred_items_rescored": [
+          "d6",
+          "d10"
+        ],
+        "note": "P23 reconciliation at v1.22.0; governance_hash c8a2369585b115051e2be5dc1a502ec8623f4f6d7dbd5868ee99e2752ce48af8"
+      }
+    },
+    "v1.24.0": {
+      "date": "2026-09-17",
+      "level": "LEVEL_B + LEVEL_C",
+      "weighted_score": 4.5455,
+      "grade": "S",
+      "changes": [
+        "[LEVEL_B] 新增包内经传数据文件 main_hexagram_texts_v1.json（64 卦五层，公有领域古籍 CC0 1.0）；InterpretHexagram 取文纪律反转为 LOCAL-FIRST，联网降为校验或补充且绝不覆盖本地正文，冲突以本地为准并显名披露分歧，缺失时降级并记 WARNING HEXAGRAM_TEXTS_UNAVAILABLE（绝不静默）。",
+        "[LEVEL_C] 单条历史记录上限 10 KB -> 16 KB，shared_constraints 声明 / SaveRecord 步骤正文 / tool_dirs/save_record.py 三处同步；SaveRecord step1 要求调用脚本前先按上限裁剪长字段，一次通过。",
+        "[LEVEL_A] 无 —— 用户明令不改流程图，节点 11、边 26 未动。"
+      ],
+      "deferred_reconciled": {
+        "generate2_weighted": 4.5305,
+        "final_weighted": 4.5455,
+        "deferred_items_rescored": [
+          "D6"
+        ],
+        "deferred_items_not_rescored": [
+          "D10"
+        ],
+        "note": "Provenance synced by attestation_advance.py to v1.24.0 (governance_hash 66a49c49a217082beac652c750503c2f36e736d83a52230e80d2cd81db59ccaa); D6/D8/D10 cite current version + current SOLE-AUTHORITY governance_hash. D6 由 4.5 升至 5.0：评分者原文记 D6 Multilingual 完全通过、VERSION SYNC 按 P23 持中不扣分，治理载体现已同为 1.24.0，中性占位解除。D10 维持 4.0：其扣分源自 description_hygiene（五段版本历史），评分者明示「不在 P23 豁免范围」，不以重算抹平。"
+      },
+      "honesty_constraints": [
+        "经传正文逐字核验为抽样 7/64 = 10.9%，非普查；不得声称「64 卦经传已逐字核验」。",
+        "同轮 Generate1 4.5928 / Generate2 4.5305 差 -0.0623，草案逐字节相同（5691485846c53090…），属判据读法差异；与上一版 4.8169 的比较属跨周期跨权重口径，不可直接相减。",
+        "虚密度 0.03239 -> 0.006722 的改善判为 INDETERMINATE（基线 GH3 重复检测本轮以 PLACEHOLDER 代理未真跑，chars_removed 两轮均 0，分母增长 6.3%，GH1 由 235 升至 401）。",
+        "QRG2 三版累计漂移窗口不可构成（.version_history/ 无历史基线），记 NOT_COMPUTABLE 而非 PASS。"
+      ]
+    }
+  },
+  "evolution_directions": {
+    "next_version": "1.25.0",
+    "generated_at_version": "1.24.0",
+    "generated_by": "ReviewFinalize.step4",
+    "supersedes": {
+      "next_version": "1.23.0",
+      "generated_at_version": "1.22.0",
+      "note": "The previous block was generated at v1.22.0 and targeted v1.23.0; it was two cycles stale on disk. Its two HIGH items were re-checked against the live v1.24.0 files and both are still open, so they are carried forward below with carry_forward=true rather than silently dropped."
+    },
+    "suggestions": [
+      {
+        "priority": "HIGH",
+        "title": "建立 .version_history/ 历史基线帧，让 QRG2 / 分数轨迹脱离 NOT_COMPUTABLE",
+        "description": "本轮多项分析（QRG2 三版累计漂移、YELLOW 持续性升级、逐维趋势、MTBF）被判 NOT_COMPUTABLE，共同根因是 .version_history/ 没有历史 quality_baseline 帧。本轮已写入第一帧 .version_history/quality_archive.json，下轮起每次 Finalize 归档一帧即可在第三轮凑满三版窗口。这是本轮登记的两条 HIGH advisory 中 ROI 最高的一条，且不触碰用户流程图约束。",
+        "source": "deferred_advisories::HISTORY-ARCHIVE (Observability, HIGH, cycles_deferred=1)",
+        "carry_forward": false
+      },
+      {
+        "priority": "HIGH",
+        "title": "消除 permissions 自相矛盾并补 permissions.network 结构化条目",
+        "description": "两处同源：(a) permissions.file_write=false 与 files[3].writes_files=true 直接矛盾，AST 亦证其确有写调用（d4/I13(c)）；(b) AIAP.md::permissions 至今只声明 file_system.scope='./'，而 web_search/web_fetch 是 open_world:true 且被 ExplainHexagram 真实调用——网络策略只活在 trust_level 散文里，没有可机检的结构化条目（本节点已逐行复核 AIAP.md：permissions 块内无 network 键，第 66/71/76/81 行的 network:false 是 tool_dirs 脚本的工具级注解，不是程序权限声明）。本轮因用户明令只改声明/步骤正文/脚本/数据文件/版本号而未施加。",
+        "source": "deferred_advisories::d4/I13(c) (ThreeDimTest-G2, HIGH, cycles_deferred=1) + v1.22.0 方向第 1 条",
+        "carry_forward": true
+      },
+      {
+        "priority": "HIGH",
+        "title": "json_schema 孤儿输出字段与产出方对齐（SIM-Y5）",
+        "description": "v1.22.0 就已登记，本节点在 v1.24.0 的 main.aisop.json 上复测仍然成立：memory_continuity_note 在全文出现次数为 1，即只在 json_schema 里被声明、零产出方；另有 4 个 _name 后缀不匹配项。这是数据契约级改动，必须在能重跑 Validate/Simulate 的轮次里做，不能在 ReviewFinalize 事后补。",
+        "source": "v1.22.0 方向第 2 条（SIM-Y5），本轮磁盘复测仍开",
+        "carry_forward": true
+      },
+      {
+        "priority": "MEDIUM",
+        "title": "把 aiap_schema.py 已产出的事实接线为门禁（已埋点未接线）",
+        "description": "tool_dirs/aiap_schema.py 已能产出 orphans 与 assert_without_required 两类事实，却没有任何门禁消费它们，导致 5 例变异中仅 1 例被独立捕获。接线成本低且直接抬升 I 维；与上一条 HIGH（孤儿输出字段）互为因果，建议同轮做。",
+        "source": "deferred_advisories::SCHEMA-GATE-UNWIRED (PostSimulateGate, MEDIUM, cycles_deferred=1)",
+        "carry_forward": false
+      },
+      {
+        "priority": "MEDIUM",
+        "title": "mcp_tools/mcp_server.json 的 governance_hash 纳入工具统一管辖",
+        "description": "该文件的 governance.governance_hash 仍是 89bcbbec…，与四载体的 66a49c49… 分叉。它不在 governance_hash.py 的 TRI-SYNC/QUAD-SYNC 目标集内，手工改写属红线，因此连续两轮只能登记不能修。正解是让 governance_hash.py 把它纳入写入目标（工具侧改动），而不是让任何节点手改。",
+        "source": "deferred_advisories::MF16/i9(1) (ThreeDimTest-G2, MEDIUM, cycles_deferred=1)",
+        "carry_forward": false
+      },
+      {
+        "priority": "MEDIUM",
+        "title": "NLU.output 显式声明 user_input",
+        "description": "下游五处 [ASSERT] Required: user_input 在契约层没有可机检的生产者。v1.23.0 已把 Start.output.user_input 暴露出来，NLU 一侧仍缺声明，补齐后断言链才完整可校验。",
+        "source": "deferred_advisories::i9/d3 (ThreeDimTest-G2, MEDIUM, cycles_deferred=1)",
+        "carry_forward": false
+      },
+      {
+        "priority": "MEDIUM",
+        "title": "处置幽灵参数 params.language",
+        "description": "params.language 零函数引用，违反「每个 parameter 至少被 1 个函数引用」。二选一：接线到实际的语言选择逻辑，或删除该参数。不建议继续留着——它会在每轮 ThreeDimTest 里重复扣分。",
+        "source": "deferred_advisories::c4/i7/d7 (ThreeDimTest-G2, MEDIUM, cycles_deferred=1)",
+        "carry_forward": false
+      },
+      {
+        "priority": "MEDIUM",
+        "title": "补齐 identity.publisher 与 agent_card.provider",
+        "description": "两者均为空字符串，而 status=active 且 trust_level=3。一个声明为 active、要求 Supervised 信任的程序没有可追溯的发布者，是身份链上的实质空洞，不是排版问题。",
+        "source": "deferred_advisories::i11 (ThreeDimTest-G2, MEDIUM, cycles_deferred=1)",
+        "carry_forward": false
+      },
+      {
+        "priority": "MEDIUM",
+        "title": "收窄 permissions.file_system.scope 到实际写入目录",
+        "description": "scope 声明为整个程序目录，而 trust_level.constraints 已把写入收敛到 {yijing_history,yijing_memory}/。前者过宽，两处声明不一致；按最小权限原则应以后者为准改写 scope。与第 2 条 HIGH 同属 permissions 声明族，建议合并为一次改动。",
+        "source": "deferred_advisories::i10 (ThreeDimTest-G2, MEDIUM, cycles_deferred=1)",
+        "carry_forward": false
+      },
+      {
+        "priority": "MEDIUM",
+        "title": "为 attestation_chain 的历史缺口增加显名声明位（不得回补伪造）",
+        "description": "attestation_chain 跳过 v1.23.0 与 v1.23.1（键从 v1.22.2 直接到 v1.24.0，length=8）。attestation_advance.py 是 append-only，缺口在数据上不可回补，本轮也没有手工伪造。建议在工具层增加一个 known_gaps 声明位，把「缺口存在且不可回补」变成机器可读的事实，而不是只活在报告散文里——否则每轮都要靠人重新发现。",
+        "source": "本轮 ReviewFinalize 实测（chain keys v1.22.2 -> v1.24.0）",
+        "carry_forward": false
+      },
+      {
+        "priority": "MEDIUM",
+        "title": "把经传正文核验从抽样提升为确定性全量校验",
+        "description": "本轮 main_hexagram_texts_v1.json（140105 B，64 卦五层）只做了 7/64 = 10.9% 的抽样逐字核验。下轮可写一个确定性校验脚本（卦序×卦名×爻数×空值三重结构检验 + 与第二独立来源的差异清单），把「已逐字核验」从散文承诺变成可复算的产物。在 LOCAL-FIRST 取文纪律下，本地正文的正确性现在是唯一权威，值得这笔投入。",
+        "source": "本轮 honesty_constraints 第 1 条",
+        "carry_forward": false
+      }
+    ],
+    "omitted": "LOW-priority mechanical items are deliberately not listed here (MF13 persistence schema_version, c1/edge_completeness, d10/R7 description hygiene, GB45438 citation verification, GH3-PROXY duplicate detection); they live in deferred_advisories with cycles_deferred counters that auto-escalate them per P30 if they persist.",
+    "authority_note": "Written by ReviewFinalize.step4 after human gate q003-c4a499e7 (intent write_ledger_and_rebuild_snapshot). The v1.24.0 evolution snapshot was rebuilt and re-audited in the same node under that authorisation, so this write does not leave the seal divergent."
+  },
+  "strategy_memory": {
+    "v1.16.0_strategy": {
+      "pattern": "maintenance_cycle",
+      "b_items_applied": 1,
+      "c_items_applied": 5,
+      "a_items_applied": 0,
+      "score_outcome": "+0.028 (deferred reconciliation)",
+      "regression_detected": false,
+      "effective_strategies": [
+        "regulatory_text_refresh",
+        "metadata_sync"
+      ],
+      "note": "Targeted maintenance B-item (TAKE IT DOWN Act enforcement update) + C-items (version sync, governance hash) continues stable S-grade ceiling pattern. Deferred D6/D10 reconciliation recovered 0.030 points."
+    },
+    "v1.17.0_strategy": {
+      "pattern": "new_tool_integration",
+      "b_items_applied": 1,
+      "c_items_applied": 6,
+      "a_items_applied": 1,
+      "score_outcome": "-0.051 (new-tool I12/I13 advisory; D6/D10 reconciled up)",
+      "regression_detected": false,
+      "regression_note": "Negative delta is an EXPECTED new-tool advisory cost (I12/I13 Intrinsic 5.0->4.92), NOT a structural regression: SIMULATE GREEN 16/16 100%, VALIDATE PASS, 0 node deletion/edge change, all 9 non-CastHexagram nodes + compliance framework frozen and unchanged. User-gated OK at ReviewPresent finalize gate.",
+      "effective_strategies": [
+        "stdlib_csprng_tool_extraction",
+        "node_wire_with_degrade_fallback",
+        "disclaimer_flip_truthful_annotation"
+      ],
+      "note": "First tool-integration cycle for a previously zero-tool Pattern A normal-mode program: replaced LLM-simulated random casting with Python secrets CSPRNG via a new READ-only stdlib tool wired into CastHexagram.step3 with graceful degrade. Lesson: adding a tool incurs a temporary I12/I13 annotation-completeness cost recoverable next cycle by formalizing tool-run annotations. Honest: weighted dipped 5.0->4.949 by design (true-random correctness gain > cosmetic Intrinsic dip)."
+    },
+    "v1.18.0_strategy": {
+      "pattern": "new_feature_plus_open_world_tools",
+      "b_items_applied": 3,
+      "c_items_applied": 7,
+      "a_items_applied": 1,
+      "score_outcome": "-0.048 (new-feature Cognitive dip C 5.0->4.786 + new open_world web-tool I12/I13 advisory; D6/D10 reconciled up to 5.0)",
+      "regression_detected": false,
+      "regression_note": "Negative delta is an EXPECTED new-feature + new-tool advisory cost, NOT a structural regression: SIMULATE GREEN 16/16 100% (path coverage 6/6, +1 new explain path), VALIDATE 20/20 0 blocking RED, NihilDensity 0.0 GREEN, 0 node deletion, all 10 prior nodes + compliance framework preserved, +1 additive ExplainHexagram node, 0 breaking changes (MINOR). Per-dimension drops C-0.214/I-0.020/D+0.050 all < 0.3 regression threshold; SimulateStep |drop|=0.059 < 0.1 RED threshold. User-gated OK at EvolveStep ('all') + ReviewPresent finalize gate ('ok', real human reply).",
+      "effective_strategies": [
+        "deterministic_five_hexagram_algorithm_with_symmetric_edge_case",
+        "open_world_web_tool_with_untrusted_data_treatment",
+        "additive_node_with_graceful_degrade_fallback",
+        "dual_ai_content_labeling_compliance"
+      ],
+      "note": "First open_world (web_search/web_fetch) integration cycle for this program. Added a deterministic five-hexagram (本/变/互/综/错) computation layer (independently re-verified: 8 symmetric self-reverse hexagrams, all-64 错卦!=本卦) plus a web-research explanation node with full injection guardrails (query sanitization, http(s)-only fetch, untrusted-data treatment, OWASP LLM01) and graceful degrade to local 《周易》. Lesson: a feature that adds both cognitive surface AND a new open_world tool incurs a combined C + I12/I13 advisory dip that is recoverable by formalizing tool annotations and adding worked-example fixtures next cycle; the additive correctness/utility gain (five-hexagram detailed explanation) justifies the cosmetic score dip by design."
+    },
+    "v1.21.0_strategy": {
+      "pattern": "mature_program_mainflow_deepening_reuse_single_source",
+      "b_items_applied": 6,
+      "c_items_applied": 8,
+      "a_items_applied": 0,
+      "score_outcome": "+0.020 (4.933->4.953 like-for-like reconciled; i9 QF-1 producer-consumer key binding fix + five-hexagram main-flow depth built by REUSING the existing ExplainHexagram.step2 single-source algorithm instead of duplicating hexagram math)",
+      "regression_detected": false,
+      "regression_note": "Positive delta on a ceiling-mature S program: SIMULATE 43/43 GREEN 100% (21/21 paths, mutations 5/5 KILLED), VALIDATE 125/129 0 blocking RED, NihilDensity 0.0119 GREEN, node_count unchanged 11, 0 breaking changes (MINOR). Raw pre-reconcile -0.010 was the d6/d10 deferred-placeholder artifact, adjudicated NOT-regression at ReviewPresent (B-3).",
+      "effective_strategies": [
+        "REUSE-single-source: extending main flow by reusing ExplainHexagram.step2 deterministic five-hexagram algorithm (0 duplicated math, i9 binding kept clean via QF-1 rename)",
+        "additive-capability MINOR on mature Pattern A (21-version streak continues; 203/203 cumulative changes effective)",
+        "ModifyStep minimal-touch: 1 fixed / 2 skipped (INFO no-change directives honored, no over-editing)"
+      ]
+    },
+    "v1.22.0_strategy": {
+      "pattern": "governance_honesty_cycle",
+      "a_items_applied": 2,
+      "b_items_applied": 5,
+      "c_items_applied": 9,
+      "items_deferred_by_human": 5,
+      "score_outcome": "4.953 (inherited) -> 4.8169 (measured). Method-aligned, cap-neutralised, deferred-excluded like-for-like movement is -0.025.",
+      "regression_detected": false,
+      "regression_note": "NOT a regression. The 4.953 figure was measured once at v1.21.0 by run 45bae093 and carried unmeasured through 1.21.1/1.21.2/1.21.3. This cycle re-measured under the standard authority weight vector (C.25/I.45/D.30 instead of the baseline's C.35/I.35/D.30) AND under a 4.5 [INDEPENDENT_AGENT] cognitive ceiling that was never applied to the baseline: 6 of 7 cognitive sub-dimensions sit pinned at exactly 4.5. Cap-neutralised, cognitive is 4.886 against the baseline's 4.957. The recorded drop is the facade being removed.",
+      "effective_strategies": [
+        "structural_declaration_so_an_existing_control_can_fire (A1 — the Code Trust Gate could never fire on cast_hexagram.py because nothing declared it structurally)",
+        "regulatory_applicability_settled_from_source_text (B1 — CAC Art.2 read directly, so the 'not applicable' finding is re-testable rather than asserted)",
+        "append_only_ledger_repair (C2 — corrective rows appended; sealed rows byte-preserved)",
+        "self_contradiction_correction_over_deletion (C4 — the false 'No network access required' line was corrected against the tool table rather than quietly dropped)",
+        "score_facade_removal_with_disclosed_method_change (C8 + this node's P23)"
+      ],
+      "ineffective_or_costly": [
+        "A 16-item cycle spanning governance, compliance, tooling and scoring left 8 new YELLOW advisories unresolved at finalize. Breadth bought coverage of every prior direction suggestion (direction_continuity HIGH, 4/4 engaged) at the cost of depth on each."
+      ],
+      "b_item_type_outcomes": {
+        "compliance_currency (B1/B2/B3)": "no score movement — compliance items protect the score floor rather than raise it",
+        "observability_enablement (B5/C6)": "no score movement THIS cycle by construction; unlocks measurement next cycle",
+        "behavioural_addition (B6)": "no cognitive gain — the ceiling pinned 6 of 7 sub-dimensions, so a genuine capability addition was invisible to the score"
+      },
+      "lesson": "When the scoring METHOD changes in the same cycle as the content, the score stops being a usable signal of the content change. Both were changed here deliberately and the method change is recorded in scoring_method_marker so a future consumer can separate them; the next cycle should hold the method fixed to get one clean content-only reading.",
+      "governance_hash": "c8a2369585b115051e2be5dc1a502ec8623f4f6d7dbd5868ee99e2752ce48af8",
+      "pipeline_run_id": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4"
+    },
+    "v1.22.1": {
+      "changes": 1,
+      "effective": 1,
+      "effectiveness_rate": 1.0,
+      "has_level_a": false,
+      "mode": "PATCH",
+      "direction": "Deterministic repeat-history guard hardening: enumerate every exact match, exclude SUSPECT and invalid records, and preserve machine-owned result ordering.",
+      "weighted_score": 4.8169,
+      "grade": "S",
+      "score_scope": "not_rescored_inherited_v1.22.0",
+      "governance_hash": "8c0ebb6957192aacf1aa9d85d5239390cc7c32a12c890d6d030b0fdc823a263a",
+      "pipeline_run_id": "manual-yijing-v1.22.1-repeat-guard",
+      "ledger_repair": "Backfilled at v1.22.2 from the existing v1.22.1 CHANGELOG and attestation entry; no sealed row was overwritten."
+    },
+    "v1.22.2": {
+      "changes": 1,
+      "effective": 1,
+      "effectiveness_rate": 1.0,
+      "has_level_a": false,
+      "mode": "PATCH",
+      "direction": "Establish deterministic divination_question authority by preserving raw_user_message and stripping only declared leading invocation prefixes before repeat matching, persistence, and episodic topic extraction.",
+      "weighted_score": 4.8169,
+      "grade": "S",
+      "score_scope": "not_rescored_inherited_v1.22.0",
+      "governance_hash": "5afa73b1415157af35f2d2accdc7cff3a9cf25a87b18124b6cc28250be4bd6ec",
+      "pipeline_run_id": "manual-yijing-v1.22.2-question-authority",
+      "verification": "15 targeted repeat-guard and deterministic-mapping tests passed before final governance verification."
+    },
+    "v1.22.3": {
+      "changes": 2,
+      "effective": 2,
+      "effectiveness_rate": 1.0,
+      "has_level_a": false,
+      "mode": "PATCH",
+      "direction": "Replace every directory placeholder ({DIR_OF_PROGRAM}, {workspace_dir}/soulbot_yijing_divination_aiap/) with the explicit <程序目录> wording defined once in shared_constraints.program_dir, and raise runtime.timeout_seconds to the v7 whole-execution advisory (1800).",
+      "weighted_score": 4.8169,
+      "grade": "S",
+      "score_scope": "not_rescored_inherited_v1.22.0",
+      "governance_hash": "affe6b0d6dda40796ade3577e90153f359e91cd46d6fa397783285d05ce58477",
+      "pipeline_run_id": "manual-yijing-v1.22.3-program-dir-wording",
+      "verification": "Offline placeholder scan (zero placeholders left), JSON validity, function/graph sets unchanged, engine conformance check FATAL 0, governance TRI-SYNC verify-only PASS (04 series doc 42)."
+    },
+    "v1.23.0": {
+      "changes": 3,
+      "effective": 3,
+      "effectiveness_rate": 1.0,
+      "has_level_a": false,
+      "mode": "PATCH",
+      "direction": "Replace model-written SaveRecord scripts with the deterministic tool_dirs/save_record.py single writer (schema, atomic write, lazy purge + audit, sanitised bounded memory); expose Start.output.user_input; manifest the new tool.",
+      "weighted_score": 4.8169,
+      "grade": "S",
+      "score_scope": "not_rescored_inherited_v1.22.0",
+      "governance_hash": "89bcbbec741968910e0f398e2af210c1f60733c3fd7a74999aacb546fca02e52",
+      "pipeline_run_id": "manual-yijing-v1.23.0-save-record-tool",
+      "verification": "tests/test_aisop/test_yijing_save_record.py (10 cases), engine aiap_conformance_check FATAL 0, governance verify-only PASS (04 series doc 44)."
+    },
+    "v1.24.0": {
+      "changes": 2,
+      "effective": 2,
+      "effectiveness_rate": 1.0,
+      "has_level_a": false,
+      "mode": "MINOR",
+      "direction": "Bundle the 64-hexagram classical corpus inside the package (main_hexagram_texts_v1.json, public-domain CC0 1.0) and invert InterpretHexagram's text-sourcing discipline to LOCAL-FIRST (network demoted to verification/supplement, never overwriting local text, divergence disclosed by name, degradation never silent); raise the single-record cap 10 KB -> 16 KB synchronously in shared_constraints, the SaveRecord step text and tool_dirs/save_record.py. No flow-graph change (user constraint).",
+      "weighted_score": 4.5455,
+      "grade": "S",
+      "score_scope": "full",
+      "governance_hash": "66a49c49a217082beac652c750503c2f36e736d83a52230e80d2cd81db59ccaa",
+      "pipeline_run_id": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+      "verification": "Validate 38 criteria 34 PASS / 3 RED (all governance-carrier items, closed by Finalize) / 9 YELLOW, step10 blocking 0; Simulate 27 scenarios 26 PASS / 1 YELLOW / 0 RED, edge coverage 26/26, precondition 11/11, mutation 5/5 KILLED; aiap_schema.py blocking 0 / advisory 4; governance QUAD-SYNC verify-only PASS 4/4; snapshot .evolution_snapshot/v1.24.0/ audit PASS.",
+      "strategy_outcomes": [
+        "LEVEL_B data-localization (bundle an authoritative corpus + reverse the fetch discipline to LOCAL-FIRST) applied cleanly with zero structural change: nodes 11 / edges 26 unchanged, LEVEL_A count 0. This B-item type is a low-regression, high-determinism shape and is recommended again.",
+        "LEVEL_C three-site constant synchronisation (declaration + step text + script constant) also applied first-pass; the paired 'truncate long fields before calling the writer' step-text clause is what made it pass without a retry.",
+        "Research2 produced 9 items and ModifyStep applied 0 (LEVEL_A 0, LEVEL_B 3 human-decision, LEVEL_C 6 outside the user's declared scope). Lesson: when the user pins a narrow change scope, research-sourced suggestions do not convert; they must be routed to deferred_advisories with cycles_deferred counters rather than pushed, which is what happened this cycle (13 items).",
+        "Regression watch: the weighted score moved 4.5305 (Generate2) -> 4.5455 (post-P23 D6 recomputation). No B-item was linked to a score drop this cycle."
+      ],
+      "score_comparability": "NOT directly comparable to the v1.22.x/v1.23.0 rows above: those carry score_scope='not_rescored_inherited_v1.22.0' (4.8169 inherited, never re-scored) while this row is a full re-score under the current weights. The -0.2714 delta against 4.8169 is a cross-cycle, cross-rubric figure and must not be read as a quality regression.",
+      "honesty_notes": [
+        "Classical-text verification was a 7/64 = 10.9% sample, not a census.",
+        "attestation_chain still lacks v1.23.0 and v1.23.1; attestation_advance.py is append-only and nothing was hand-forged.",
+        "mcp_tools/mcp_server.json governance_hash remains 89bcbbec... (outside the TRI-SYNC target set; untouched by hand)."
+      ],
+      "written_by": "ReviewFinalize.step5 after human gate q003-c4a499e7 (intent write_ledger_and_rebuild_snapshot); the v1.24.0 snapshot was rebuilt and re-audited in the same node under that authorisation."
+    }
+  },
+  "bootstrap_advisory": {
+    "features_pending_verification": [
+      "A1 结构化 tool_dirs 声明 + mcp_tools/mcp_server.json 哈希清单 —— 代码信任门是否在下轮 DependencyCheck.step5 clause (b) 上真实触发（本轮只证明声明落盘，未证明门被触发）",
+      "C7 tool_dirs/aiap_schema.py —— 下轮 ValidateStep 是否真的走确定性校验路径而非 fallback_cognitive",
+      "C6 stage_timings 埋点 —— 本轮只落了消费端契约，rows 为空；需一次真实目标程序运行产出行数据",
+      "B5 .version_history 每版本快照 —— 本轮为基线首帧，需下轮第二帧才能让 score_trajectory/QRG2/QRG4 脱离 insufficient_data",
+      "B6 会话时长提醒以回合数计量（非墙钟）+ 危机资源路由 —— 生产会话端到端行为验证",
+      "B3 COPPA 2026 §312.10 书面留存政策的用户可见告知 —— 生产环境审计轨迹完整性验证（carry-over）"
+    ]
+  },
+  "nihil_data": {
+    "version": "1.24.0",
+    "gh_rule_set_version": "GH1-GH7.2",
+    "gh_rule_set_bump_reason": "GH1_SCAN broadened: new inline-tag form + C1-C5 classification + FALLBACK-8 over-match gate",
+    "baseline_reset": true,
+    "baseline_reset_effect": "next run TrendAnalysis.step4 detects old != new -> clears NIHIL_REGRESSION marks and marks BASELINE_RESET, so the broadened GH1 does not produce a false NIHIL_REGRESSION",
+    "scan_mode": "pipeline_evolve",
+    "aggregate_nihil_ratio": 0.006722,
+    "denominator_chars": 59658,
+    "denominator_basis": "full content domain: function fields + system strings + mermaid",
+    "denominator_basis_note": "与 1.22.0 基线同口径；ApplyGH 本轮的 0.009473 是仅函数字段口径（35154 分母），不可与本值混用",
+    "last_analysis_version": "1.24.0",
+    "files": {
+      "main.aisop.json": {
+        "nihil_density": 0.006722,
+        "status": "GREEN",
+        "trend": "INDETERMINATE",
+        "trend_reason": "检测覆盖面在两轮之间变化：基线 GH3(1569c, 86.3%) 为重复检测，本轮 GH3 因规格缺失代理为 PLACEHOLDER 且命中 0；两轮 chars_removed 均为 0，分母 +6.3%，唯一可比的 GH1 由 235 升至 401",
+        "functions_audited": 11,
+        "gh_contribution": {
+          "GH1": {
+            "chars": 401,
+            "pct_of_gap": 1.0
+          }
+        },
+        "anomaly_flag": "over_match_suspected (FALLBACK-8: 10 NEW-form AUTO_FIX candidates > 5)",
+        "gh_coverage": {
+          "GH1": "full spec (ApplyGH.step1)",
+          "GH4": "full spec",
+          "GH2": "proxy FILLER",
+          "GH3": "proxy PLACEHOLDER",
+          "GH5": "proxy VACUOUS",
+          "GH6": "NOT_CHECKED",
+          "GH7": "NOT_CHECKED"
+        }
+      }
+    },
+    "chars_removed": 0,
+    "chars_suggested": 158,
+    "files_modified": 0,
+    "gate_result": "PASS",
+    "suggestions": [
+      {
+        "file": "main.aisop.json",
+        "function": "Start",
+        "field": "step1",
+        "rule": "GH1",
+        "form": "NEW",
+        "persistence_count": 1,
+        "status": "open"
+      },
+      {
+        "file": "main.aisop.json",
+        "function": "Start",
+        "field": "constraints",
+        "rule": "GH1",
+        "form": "NEW",
+        "persistence_count": 1,
+        "status": "open"
+      },
+      {
+        "file": "main.aisop.json",
+        "function": "InterpretHexagram",
+        "field": "step1",
+        "rule": "GH1",
+        "form": "NEW",
+        "persistence_count": 1,
+        "status": "open",
+        "note": "v1.24.0 current-version tag, C4 excluded from AUTO_FIX"
+      },
+      {
+        "file": "main.aisop.json",
+        "function": "InterpretHexagram",
+        "field": "step5",
+        "rule": "GH1",
+        "form": "NEW",
+        "persistence_count": 1,
+        "status": "open"
+      },
+      {
+        "file": "main.aisop.json",
+        "function": "GiveAdvice",
+        "field": "step3",
+        "rule": "GH1",
+        "form": "NEW",
+        "persistence_count": 1,
+        "status": "open"
+      },
+      {
+        "file": "main.aisop.json",
+        "function": "GiveAdvice",
+        "field": "constraints",
+        "rule": "GH1",
+        "form": "NEW",
+        "persistence_count": 1,
+        "status": "open"
+      },
+      {
+        "file": "main.aisop.json",
+        "function": "SaveRecord",
+        "field": "step1",
+        "rule": "GH1",
+        "form": "NEW",
+        "persistence_count": 1,
+        "status": "open",
+        "note": "v1.24.0 current-version tag, C4 excluded from AUTO_FIX"
+      },
+      {
+        "file": "main.aisop.json",
+        "function": "SaveRecord",
+        "field": "constraints",
+        "rule": "GH1",
+        "form": "NEW",
+        "persistence_count": 1,
+        "status": "open"
+      }
+    ],
+    "suggestions_note": "1.22.0 基线仅存聚合 chars_suggested 而未存逐条位置，致持久化追踪无法跨轮工作；本轮起按 step2 schema 落逐条位置，下一轮可真实累计 persistence_count",
+    "history": [
+      {
+        "version": "1.22.0",
+        "ratio": 0.03239,
+        "status": "GREEN",
+        "per_category": {
+          "GH1": 235,
+          "GH2": 0,
+          "GH3": 1569,
+          "GH4": 14,
+          "GH5": 0,
+          "GH6": 0,
+          "GH7": 0
+        },
+        "timestamp": "2026-08-25T08:20:00Z"
+      },
+      {
+        "version": "1.24.0",
+        "ratio": 0.006722,
+        "status": "GREEN",
+        "per_category": {
+          "GH1": 401,
+          "GH2": 0,
+          "GH3": 0,
+          "GH4": 0,
+          "GH5": 0,
+          "GH6": null,
+          "GH7": null
+        },
+        "denominator_chars": 59658,
+        "note": "GH6/GH7 记 null 表示 NOT_CHECKED（无可用规格），非 0 命中"
+      }
+    ],
+    "regression_warning": false,
+    "regression_note": "本轮未标 NIHIL_REGRESSION 亦未标 NIHIL_IMPROVEMENT。同口径 0.03239 -> 0.006722 虽满足改善判据，但属检测口径伪影：基线 residual 86.3% 的 GH3 重复检测本轮未执行。保留上一轮 regression_warning 的历史记录于 history[]，未因技术性理由清除。",
+    "timestamp": "2026-09-17T05:38:18.154023-04:00"
+  },
+  "deferred_advisories": [
+    {
+      "source": "ThreeDimTest-G2",
+      "id": "d4/I13(c)",
+      "severity": "HIGH",
+      "description": "permissions.file_write=false 与 files[3].writes_files=true 直接矛盾，AST 亦证其确有写调用",
+      "target_module": "main.aisop.json",
+      "first_seen_cycle": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+      "cycles_deferred": 1
+    },
+    {
+      "source": "ThreeDimTest-G2",
+      "id": "i9/d3",
+      "severity": "MEDIUM",
+      "description": "NLU.output 未声明 user_input，下游五处 Required: user_input 断言在契约层无可机检的生产者",
+      "target_module": "main.aisop.json",
+      "first_seen_cycle": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+      "cycles_deferred": 1
+    },
+    {
+      "source": "ThreeDimTest-G2",
+      "id": "c4/i7/d7",
+      "severity": "MEDIUM",
+      "description": "幽灵参数 params.language 零函数引用，违反「每个 parameter 至少被 1 个函数引用」",
+      "target_module": "main.aisop.json",
+      "first_seen_cycle": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+      "cycles_deferred": 1
+    },
+    {
+      "source": "ThreeDimTest-G2",
+      "id": "i11",
+      "severity": "MEDIUM",
+      "description": "identity.publisher 与 agent_card.provider 均为空字符串，而 status=active 且 trust_level=3",
+      "target_module": "AIAP.md / agent_card.json",
+      "first_seen_cycle": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+      "cycles_deferred": 1
+    },
+    {
+      "source": "ThreeDimTest-G2",
+      "id": "i10",
+      "severity": "MEDIUM",
+      "description": "permissions.file_system.scope 声明为整个程序目录，与 trust_level.constraints 收敛到 {yijing_history,yijing_memory}/ 的声明不一致，前者过宽",
+      "target_module": "AIAP.md",
+      "first_seen_cycle": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+      "cycles_deferred": 1
+    },
+    {
+      "source": "ThreeDimTest-G2",
+      "id": "MF16/i9(1)",
+      "severity": "MEDIUM",
+      "description": "mcp_server.json::governance.governance_hash 89bcbbec… 与 AIAP.md / agent_card.json 分叉",
+      "target_module": "mcp_tools/mcp_server.json",
+      "first_seen_cycle": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+      "cycles_deferred": 1,
+      "status": "RESOLVED_MAINTENANCE",
+      "resolution": {
+        "date": "2026-11-04",
+        "scope": "MCP governance metadata alignment only",
+        "governance_hash_source": "governance_hash.py --verify-only",
+        "record": "docs/09SoulBot/codex/11SoulBot_包治理摘要与认证链一致性_实施验收记录.md",
+        "quality_rescored": false
+      }
+    },
+    {
+      "source": "ThreeDimTest-G2",
+      "id": "MF13",
+      "severity": "LOW",
+      "description": "持久化数据缺 schema_version：save_record.py 写入 yijing_history/*.json 与 yijing_memory 的模板均无该字段",
+      "target_module": "tool_dirs/save_record.py",
+      "first_seen_cycle": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+      "cycles_deferred": 1
+    },
+    {
+      "source": "ThreeDimTest-G2",
+      "id": "c1/edge_completeness",
+      "severity": "LOW",
+      "description": "AnalyzeChange.step1 与 ExplainHexagram.step1 文字描述的三源全空 -> CastHexagram 路由，Mermaid 中无对应边",
+      "target_module": "main.aisop.json",
+      "first_seen_cycle": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+      "cycles_deferred": 1,
+      "blocked_by": "用户本轮明令不改流程图"
+    },
+    {
+      "source": "ThreeDimTest-G2",
+      "id": "d10/R7",
+      "severity": "LOW",
+      "description": "description 长 2044 字符内含五段版本历史，超 description_hygiene「>2 条须压缩」；建议与 R7 自指版本标签一并压缩为 Prior versions added 形式并移入 changelog 区段",
+      "target_module": "main.aisop.json",
+      "first_seen_cycle": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+      "cycles_deferred": 1
+    },
+    {
+      "source": "Observability",
+      "id": "HISTORY-ARCHIVE",
+      "severity": "HIGH",
+      "description": ".version_history/ 缺历史 quality_baseline.json，致 QRG2 三版累计漂移、YELLOW 持续性升级、分数轨迹与维度趋势、MTBF 等全部不可计算（本轮已被判 NOT_COMPUTABLE）；最高 ROI 修复项",
+      "target_module": ".version_history/",
+      "first_seen_cycle": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+      "cycles_deferred": 1
+    },
+    {
+      "source": "Research3",
+      "id": "GB45438",
+      "severity": "LOW",
+      "description": "GB 45438-2025 §4.1/§4.2 条款号仍为 citation_unverified，未经原文核对",
+      "target_module": "AIAP.md 合规与出处",
+      "first_seen_cycle": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+      "cycles_deferred": 1
+    },
+    {
+      "source": "NihilDensity",
+      "id": "GH3-PROXY",
+      "severity": "LOW",
+      "description": "GH3 重复检测本轮以 PLACEHOLDER 代理未真跑，致与基线不同基不可比；需接入真实重复检测方可判改善",
+      "target_module": "quality_baseline.json::nihil_data",
+      "first_seen_cycle": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+      "cycles_deferred": 1
+    },
+    {
+      "source": "PostSimulateGate",
+      "id": "SCHEMA-GATE-UNWIRED",
+      "severity": "MEDIUM",
+      "description": "tool_dirs/aiap_schema.py 已产出 orphans 与 assert_without_required 事实却未接线为门禁（已埋点未接线），致 5 例变异仅独立捕获 1 例",
+      "target_module": "tool_dirs/aiap_schema.py",
+      "first_seen_cycle": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+      "cycles_deferred": 1
+    }
+  ],
+  "weighted_score": 4.5455,
+  "grade": "S",
+  "attestation_chain": {
+    "v1.21.0": {
+      "version": "v1.21.0",
+      "from": null,
+      "governance_hash": "a4bd248794b0ba6c299bea2a1857b9b1b5289c367e9f4f6810128a99d6c3326a",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": "45bae093-6e15-4d00-8e68-ac8badfc5771",
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v1.21.1": {
+      "version": "v1.21.1",
+      "from": "v1.21.0",
+      "governance_hash": "efcad3067ae6e25108e854a9e9c755ada667790f247b3cf826c5100dfa2f1c40",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": "45bae093-6e15-4d00-8e68-ac8badfc5771",
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v1.21.2": {
+      "version": "v1.21.2",
+      "from": "v1.21.1",
+      "governance_hash": "7cd6d72b7f7d0c3f475a73b5ffe6a3d980ed030dd23522edd2eaa45102cff871",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": "45bae093-6e15-4d00-8e68-ac8badfc5771",
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v1.21.3": {
+      "version": "v1.21.3",
+      "from": "v1.21.2",
+      "governance_hash": "f3aaba78da6cb3b262d57108c45e8f180c1d9bbb2ff1c3b2b6a64c5fcc6306c9",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": "45bae093-6e15-4d00-8e68-ac8badfc5771",
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v1.22.0": {
+      "version": "v1.22.0",
+      "from": "v1.21.3",
+      "governance_hash": "c8a2369585b115051e2be5dc1a502ec8623f4f6d7dbd5868ee99e2752ce48af8",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v1.22.1": {
+      "version": "v1.22.1",
+      "from": "v1.22.0",
+      "governance_hash": "8c0ebb6957192aacf1aa9d85d5239390cc7c32a12c890d6d030b0fdc823a263a",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v1.22.2": {
+      "version": "v1.22.2",
+      "from": "v1.22.1",
+      "governance_hash": "5afa73b1415157af35f2d2accdc7cff3a9cf25a87b18124b6cc28250be4bd6ec",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v1.24.0": {
+      "version": "v1.24.0",
+      "from": "v1.22.2",
+      "governance_hash": "66a49c49a217082beac652c750503c2f36e736d83a52230e80d2cd81db59ccaa",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v1.24.1": {
+      "version": "v1.24.1",
+      "from": "v1.24.0",
+      "kind": "maintenance",
+      "verification_scope": "governance_metadata_alignment",
+      "governance_hash": "3bdd919502b2b9a33bd273413e93a743d3ea68aa99c1ed253a724a5b37463886",
+      "governance_hash_canonical_version": "1.0",
+      "all_pass": false,
+      "pipeline_run_id": null,
+      "full_evaluation": "NOT_PERFORMED",
+      "full_pipeline_completed": false,
+      "quality_claim": "NOT_REASSESSED",
+      "maintenance_run_id": "maintenance-312e2adc077b436caebef74de6807702",
+      "recorded_at": "2026-11-05T11:35:30.523342+00:00",
+      "evidence": {
+        "path": ".maintenance_evidence/maintenance-312e2adc077b436caebef74de6807702/evidence.json",
+        "sha256": "2c442be222f6cb5dace5c4f8697d67a61b002ef7d74b1c64864e419e475c30a5"
+      },
+      "preserved_baseline_sha256": "6912317d0fb142aec605122ec34e0831143ca43b1c42ab265585b17a7677420f",
+      "attested_by": "attestation_advance.py (MAINTENANCE AUTHORITY)"
+    },
+    "v1.24.2": {
+      "version": "v1.24.2",
+      "from": "v1.24.1",
+      "kind": "maintenance",
+      "verification_scope": "governance_metadata_alignment",
+      "governance_hash": "25855ab63344afd92881e857678caa8a759307579d81f69870069b526b776c10",
+      "governance_hash_canonical_version": "1.0",
+      "all_pass": false,
+      "pipeline_run_id": null,
+      "full_evaluation": "NOT_PERFORMED",
+      "full_pipeline_completed": false,
+      "quality_claim": "NOT_REASSESSED",
+      "maintenance_run_id": "maintenance-af90721b0d0d4b34ad7231685adccf55",
+      "recorded_at": "2026-11-05T15:05:08.312897+00:00",
+      "evidence": {
+        "path": ".maintenance_evidence/maintenance-af90721b0d0d4b34ad7231685adccf55/evidence.json",
+        "sha256": "70571f11fd742de6227268d96d546d76279c8c90c03e32748ae3474f25f55b31"
+      },
+      "preserved_baseline_sha256": "5b617678effc0a86aede996a57086ddd70763500b584866899a794c585d7b58d",
+      "attested_by": "attestation_advance.py (MAINTENANCE AUTHORITY)"
+    },
+    "v1.24.3": {
+      "version": "v1.24.3",
+      "from": "v1.24.2",
+      "kind": "maintenance",
+      "verification_scope": "governance_metadata_alignment",
+      "governance_hash": "ff06fac38df394bf908332decc530ce6459e9d84b71140451ebf9fea3cb9aa1e",
+      "governance_hash_canonical_version": "1.0",
+      "all_pass": false,
+      "pipeline_run_id": null,
+      "full_evaluation": "NOT_PERFORMED",
+      "full_pipeline_completed": false,
+      "quality_claim": "NOT_REASSESSED",
+      "maintenance_run_id": "maintenance-3ec7cd818f984197b958213425a96e57",
+      "recorded_at": "2026-11-05T20:25:09.268361+00:00",
+      "evidence": {
+        "path": ".maintenance_evidence/maintenance-3ec7cd818f984197b958213425a96e57/evidence.json",
+        "sha256": "d6fd57ad688ca797d0454f06e1c9950259a851e3e1a733b2b6ce8371409136ef"
+      },
+      "preserved_baseline_sha256": "069a06f6f83df40f00966c8df01b2fa7d9124b1e221de5a3872dfafece53f4a8",
+      "attested_by": "attestation_advance.py (MAINTENANCE AUTHORITY)"
+    },
+    "v1.24.4": {
+      "version": "v1.24.4",
+      "from": "v1.24.3",
+      "kind": "maintenance",
+      "verification_scope": "governance_metadata_alignment",
+      "governance_hash": "fbd1cea5b6d29bb41e3997e102c71a796883b40e9e09706a45adee0139d57ff6",
+      "governance_hash_canonical_version": "1.0",
+      "all_pass": false,
+      "pipeline_run_id": null,
+      "full_evaluation": "NOT_PERFORMED",
+      "full_pipeline_completed": false,
+      "quality_claim": "NOT_REASSESSED",
+      "maintenance_run_id": "maintenance-5eac63dce19c4e4bb3351d0b3f0da20a",
+      "recorded_at": "2026-11-05T21:56:50.351703+00:00",
+      "evidence": {
+        "path": ".maintenance_evidence/maintenance-5eac63dce19c4e4bb3351d0b3f0da20a/evidence.json",
+        "sha256": "66ddddcb972212ff75bec6410dc8c18e5486c1d187a7a75d5504c05fbaea8c6f"
+      },
+      "preserved_baseline_sha256": "775e329e9d3567400f445bdc3ee633dc1ba8fcebf52d3cbf726f26770dc46ba7",
+      "attested_by": "attestation_advance.py (MAINTENANCE AUTHORITY)"
+    }
+  },
+  "attestation_chain_length": 12,
+  "evolution_history_corrections": [
+    {
+      "sequence": 1,
+      "corrected_at_version": "1.22.0",
+      "item": "C2",
+      "target_row": "evolution_history['v1.21.1'].governance_hash",
+      "recorded_value": "a4bd248794b0ba6c299bea2a1857b9b1b5289c367e9f4f6810128a99d6c3326a",
+      "authoritative_value": "efcad3067ae6e25108e854a9e9c755ada667790f247b3cf826c5100dfa2f1c40",
+      "action": "ANNOTATE_ONLY — sealed row byte-preserved; correction recorded here and inline.",
+      "detection": "Research1 direct measurement, 2026-08-24: evolution_history and attestation_chain disagreed on v1.21.1's governance_hash and on whether v1.21.2 / v1.21.3 exist at all."
+    },
+    {
+      "sequence": 2,
+      "corrected_at_version": "1.22.0",
+      "item": "C2",
+      "target_row": "attestation_chain[*].pipeline_run_id",
+      "observation": "All four attestation entries (v1.21.0 .. v1.21.3) reuse pipeline_run_id 45bae093-6e15-4d00-8e68-ac8badfc5771, which is the v1.21.0 run. v1.21.1 was produced by a different run entirely (evolution_history records 'codex-yijing-v1.21.1-deterministic-mapping').",
+      "action": "RECORDED, NOT REWRITTEN. attestation_chain is written exclusively by attestation_advance.py, which Generate1 is not and must not impersonate. The defect is documented here so the attestation authority can repair its own ledger.",
+      "owner": "attestation_advance.py (SOLE AUTHORITY)",
+      "status": "OPEN"
+    }
+  ],
+  "score_inheritance_summary": {
+    "declared_version": "1.22.0",
+    "scores_describe_version": "1.22.0",
+    "gap_versions": [],
+    "status": "RESOLVED_THIS_CYCLE",
+    "why_it_existed": "v1.21.1 was a human-authorized correctness patch run outside the creator pipeline; v1.21.2 and v1.21.3 were declaration-only corrections. None re-ran ThreeDimTest, SimulateStep or ValidateStep, so weighted_score 4.953 / grade S was inherited across four version labels.",
+    "resolution": "This pipeline re-measured all three blocks. ReviewFinalize wrote MEASURED v1.22.0 scores with an explicit scoring_method marker, which raises the QS-1 admissible baseline count from 1 to 2 and unlocks QRG4 / per-dimension trends on the next cycle (ObservabilityStep recommendation 3).",
+    "prior_recorded_weighted_score": 4.953
+  },
+  "_archive_meta": {
+    "archived_to": ".version_history/quality_archive.json",
+    "max_inline_history": 5,
+    "last_archive_event": {
+      "at_version": "1.22.0",
+      "keys_archived": 21,
+      "inline_kept": [
+        "v1.21.0",
+        "v1.21.1",
+        "v1.21.2",
+        "v1.21.3",
+        "v1.22.0"
+      ],
+      "pipeline_run_id": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4"
+    },
+    "total_lineage_rows": 26,
+    "note": "Rows moved out of the inline ledger are byte-preserved in the archive file, not deleted. The inline window is the recent-history view; the archive is the full lineage.",
+    "archived_this_run": [
+      "v1.21.0"
+    ],
+    "archive_path": ".version_history/quality_archive.json",
+    "inline_count_after": 5,
+    "key_normalization": "全部键已为 v{X.Y.Z} 规范形，无重复、无未版本化条目需归并",
+    "format_coercion": "changes 值全部为数组，无字符串需转换",
+    "stale_planned_detection": "无非当前谱系条目",
+    "known_gap": "evolution_history 缺 v1.23.0 与 v1.23.1 两条（上游手工 PATCH 未回写）；本轮不伪造补录，据实记录。"
+  },
+  "pipeline_metadata_archive": {
+    "archived": [
+      "three_dim_test scores",
+      "evolution_history",
+      "bootstrap_advisory",
+      "nihil history",
+      "strategy_memory",
+      "deferred_advisories",
+      "evolution_directions"
+    ],
+    "discarded": [
+      "intermediate stage outputs",
+      "debug data",
+      "per-node engine cache payloads",
+      "raw simulation transcripts"
+    ],
+    "pipeline_run_id": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
+    "pipeline_mode": "Evolve",
+    "stage_timings": {
+      "rows": [],
+      "note": "C6 landed the instrumentation contract in the target this cycle; no target run has emitted rows yet. Recorded as an empty consumer, not as a measurement."
+    },
+    "note": "Runtime-only fields are not persisted into the package baseline; they remain in the engine execution cache for this turn."
+  },
+  "dim_scores": {
+    "C": 4.5714,
+    "I": 4.4615,
+    "D": 4.65,
+    "weights": {
+      "C": 0.25,
+      "I": 0.45,
+      "D": 0.3,
+      "source": "AIAP_Standard.core.aisop.json::dynamic_weights.rules.Standard"
+    },
+    "tier": "Standard",
+    "traffic": "YELLOW",
+    "blocking_issues": 0,
+    "scored_by": "INDEPENDENT_AGENT #2（无写码上下文）; P23 由 ReviewFinalize 在治理载体更新后重算 d6",
+    "score_scope": "full"
+  },
+  "maintenance_history": {"v1.24.1": {
+    "version": "1.24.1",
+    "kind": "maintenance",
+    "status": "SCOPED_LOCAL_CHECKS_PASSED",
+    "scope": "governance_metadata_alignment",
+    "full_evaluation": "NOT_PERFORMED",
+    "full_pipeline_completed": false,
+    "quality_claim": "NOT_REASSESSED",
+    "inherited_from_baseline_version": "1.24.0",
+    "note": "Historical scores, pipeline_run_id, simulation/validation, evolution_history and sealed attestation entries retain their original provenance. They are not measurements of this patch. Only actual local governance/code-integrity/regression receipts may support its scoped maintenance entry.",
+    "all_pass": false,
+    "pipeline_run_id": null,
+    "maintenance_run_id": "maintenance-312e2adc077b436caebef74de6807702",
+    "evidence": {
+      "path": ".maintenance_evidence/maintenance-312e2adc077b436caebef74de6807702/evidence.json",
+      "sha256": "2c442be222f6cb5dace5c4f8697d67a61b002ef7d74b1c64864e419e475c30a5"
+    },
+    "actual_regression_receipt_sha256": "81ec558cb5439448ca4b073d140fe13bb91824c570f568708b157429eb887961"
+  },
+    "v1.24.2": {
+    "version": "1.24.2",
+    "kind": "maintenance",
+    "status": "SCOPED_LOCAL_CHECKS_PASSED",
+    "scope": "governance_metadata_alignment",
+    "all_pass": false,
+    "pipeline_run_id": null,
+    "full_evaluation": "NOT_PERFORMED",
+    "full_pipeline_completed": false,
+    "quality_claim": "NOT_REASSESSED",
+    "inherited_from_baseline_version": "1.24.1",
+    "note": "Previous current-version note is preserved byte-for-byte in maintenance_history. Historical scores, existing history and sealed ledger blocks retain provenance; none is a fresh quality measurement for this patch.",
+    "maintenance_run_id": "maintenance-af90721b0d0d4b34ad7231685adccf55",
+    "evidence": {
+      "path": ".maintenance_evidence/maintenance-af90721b0d0d4b34ad7231685adccf55/evidence.json",
+      "sha256": "70571f11fd742de6227268d96d546d76279c8c90c03e32748ae3474f25f55b31"
+    },
+    "actual_regression_receipt_sha256": "b0a072e573e922b84a37638de3401f16be4e3afc8abfe548383b7f5d29ae2c11"
+  },
+    "v1.24.3": {
+    "version": "1.24.3",
+    "kind": "maintenance",
+    "status": "SCOPED_LOCAL_CHECKS_PASSED",
+    "scope": "governance_metadata_alignment",
+    "all_pass": false,
+    "pipeline_run_id": null,
+    "full_evaluation": "NOT_PERFORMED",
+    "full_pipeline_completed": false,
+    "quality_claim": "NOT_REASSESSED",
+    "inherited_from_baseline_version": "1.24.2",
+    "note": "Scoped atomic-temp lifecycle correction; original scores/chain and prior current note remain raw-preserved. No new full-quality assessment.",
+    "maintenance_run_id": "maintenance-3ec7cd818f984197b958213425a96e57",
+    "evidence": {
+      "path": ".maintenance_evidence/maintenance-3ec7cd818f984197b958213425a96e57/evidence.json",
+      "sha256": "d6fd57ad688ca797d0454f06e1c9950259a851e3e1a733b2b6ce8371409136ef"
+    },
+    "actual_regression_receipt_sha256": "6382523bf5cb56c2a8d0f2044b675a98fe51a1fe2d8f0c8d404ef64362dac059"
+  }
+  },
+  "current_version_maintenance": {
+    "version": "1.24.4",
+    "kind": "maintenance",
+    "status": "SCOPED_LOCAL_CHECKS_PASSED",
+    "scope": "governance_metadata_alignment",
+    "all_pass": false,
+    "pipeline_run_id": null,
+    "full_evaluation": "NOT_PERFORMED",
+    "full_pipeline_completed": false,
+    "quality_claim": "NOT_REASSESSED",
+    "inherited_from_baseline_version": "1.24.3",
+    "note": "Required clear gate, validated decision consistency and single-use clear; current output declarations. Original scores and ledger raw values preserved, not a new quality evaluation.",
+    "maintenance_run_id": "maintenance-5eac63dce19c4e4bb3351d0b3f0da20a",
+    "evidence": {
+      "path": ".maintenance_evidence/maintenance-5eac63dce19c4e4bb3351d0b3f0da20a/evidence.json",
+      "sha256": "66ddddcb972212ff75bec6410dc8c18e5486c1d187a7a75d5504c05fbaea8c6f"
+    },
+    "actual_regression_receipt_sha256": "5a14a03ebe7624f8079cf7add98611f0c1d9cced3611d11cd324e53705b9ebf7"
+  }
+}

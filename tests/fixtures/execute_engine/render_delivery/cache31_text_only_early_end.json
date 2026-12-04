@@ -1,0 +1,20 @@
+{
+  "fixture_id": "cache31_text_only_early_end",
+  "source": "sanitized_real_failure",
+  "provider": {
+    "model": "claude-opus-5",
+    "stop_reason": "end_turn",
+    "tool_use_count": 0,
+    "elapsed_ms": 6840,
+    "transport_status": "OK"
+  },
+  "cache": {
+    "status": "in_progress",
+    "target": null,
+    "loading_mode": null,
+    "nodes_status_count": 0,
+    "render_claim_count": 0
+  },
+  "public_text": "I'll route this request through the SoulBot Execute Engine. Starting with the match phase.\n\nI will execute node-by-node mechanically; for EACH node I first emit a NEXT-NODE PLAN (per node_engine step3) then the full node-info; I will not skip nodes or shortcut.\n\n**Router: [match=soulbot_stock_analyzer -> classify=specialized_package -> route=engine:normal]**",
+  "expected_contract_classification": "EARLY_END_INVALID"
+}

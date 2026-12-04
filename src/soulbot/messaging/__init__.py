@@ -1,4 +1,4 @@
-"""Messaging — async agent-to-agent message dispatch (Doc 08)."""
+"""Messaging — async agent-to-agent message dispatch."""
 
 from .message_entry import (
     ALL_ERROR_CODES,

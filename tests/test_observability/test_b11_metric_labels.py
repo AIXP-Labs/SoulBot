@@ -1,6 +1,6 @@
 """B11 — metric labels must stay on the low-cardinality whitelist.
 
-Doc 12 v2.3 §9.1 property layering rules:
+Property layering rules:
 
 - Metric label layer accepts only:
     gen_ai.operation.name  (~5 values)

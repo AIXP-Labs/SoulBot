@@ -1,0 +1,467 @@
+name: CI
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,sqlite,telegram,observability]"
+          python -m pip check
+      - name: Lint package and tests
+        if: matrix.python-version == '3.14'
+        run: python -m ruff check src tests tools start.py
+      - name: Validate documentation
+        if: matrix.python-version == '3.14'
+        run: python -m tools.check_docs
+      - name: Verify the Execute Engine (installed SoulRun)
+        if: matrix.python-version == '3.14'
+        run: soulrun --verify-engine
+      - name: Test
+        run: python -m pytest -q -m "not live"
+
+  windows-smoke:
+    name: Windows / Python ${{ matrix.python-version }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install
+        run: |
+          # PyYAML 6.0.3 has no cp315 Windows wheel; use its supported Python backend.
+          if ("${{ matrix.python-version }}" -eq "3.15") { $env:PYYAML_FORCE_LIBYAML = "0" }
+          python -m pip install --upgrade pip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install -e ".[dev,sqlite,telegram,observability]"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Lint package and tests
+        run: python -m ruff check src tests tools start.py
+      - name: Validate documentation
+        run: python -m tools.check_docs
+      - name: Verify the Execute Engine (installed SoulRun)
+        run: soulrun --verify-engine
+      - name: Test
+        run: python -m pytest -q -m "not live"
+
+  windows-native-symlinks:
+    name: Native Windows symlinks / Python ${{ matrix.python-version }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install
+        run: |
+          if ("${{ matrix.python-version }}" -eq "3.15") { $env:PYYAML_FORCE_LIBYAML = "0" }
+          python -m pip install --upgrade pip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install -e ".[dev,sqlite,telegram,observability]"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Require native symlink capability and all 28 boundary cases
+        run: >-
+          python -B -m tools.windows_native_symlink_gate
+          --output-dir "$env:RUNNER_TEMP/soulbot-native-symlinks-${{ matrix.python-version }}"
+      - name: Show fixed native gate report
+        if: always()
+        run: |
+          $report = "$env:RUNNER_TEMP/soulbot-native-symlinks-${{ matrix.python-version }}/report.json"
+          if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw }
+
+  frontend:
+    name: Frontend / Node ${{ matrix.node-version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["22.23.1", "24.18.0", "26.5.0"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        working-directory: frontend
+        run: npm ci
+      - name: Audit dependencies
+        working-directory: frontend
+        run: npm audit --audit-level=moderate
+      - name: Test
+        working-directory: frontend
+        run: npm test
+      - name: Type-check and build
+        working-directory: frontend
+        run: npm run build -- --outDir "$RUNNER_TEMP/soulbot-web-ui"
+      - name: Verify committed Web UI bundle
+        working-directory: frontend
+        shell: python
+        run: |
+          import hashlib
+          import os
+          import re
+          from pathlib import Path
+
+          def file_hashes(root):
+              if not root.is_dir() or root.is_symlink():
+                  raise SystemExit(f"Invalid static directory: {root}")
+              hashes = {}
+              for path in root.rglob("*"):
+                  if path.is_symlink():
+                      raise SystemExit(f"Static symlink is not allowed: {path}")
+                  if path.is_dir():
+                      continue
+                  if not path.is_file():
+                      raise SystemExit(f"Static path is not a regular file: {path}")
+                  with path.open("rb") as stream:
+                      hashes[path.relative_to(root).as_posix()] = hashlib.file_digest(
+                          stream, "sha256"
+                      ).hexdigest()
+              return hashes
+
+          committed = file_hashes(Path("../src/soulbot/server/static"))
+          built = file_hashes(Path(os.environ["RUNNER_TEMP"]) / "soulbot-web-ui")
+          legacy = {}
+          for line in Path("static-compatibility.sha256").read_text(encoding="ascii").splitlines():
+              match = re.fullmatch(r"([0-9a-f]{64})  (assets/[A-Za-z0-9_.-]+\.(?:css|js))", line)
+              if not match:
+                  raise SystemExit("Invalid static compatibility manifest entry")
+              digest, name = match.groups()
+              if name in legacy:
+                  raise SystemExit(f"Duplicate compatibility path: {name}")
+              legacy[name] = digest
+
+          if "index.html" not in built:
+              raise SystemExit("Build did not produce index.html")
+          for name, digest in legacy.items():
+              if committed.get(name) != digest:
+                  raise SystemExit(f"Compatibility file missing or changed: {name}")
+              if name in built:
+                  raise SystemExit(f"Compatibility file is now in the active build: {name}")
+
+          active = {name: digest for name, digest in committed.items() if name not in legacy}
+          if active != built:
+              missing = sorted(active.keys() - built.keys())
+              extra = sorted(built.keys() - active.keys())
+              changed = sorted(name for name in active.keys() & built.keys() if active[name] != built[name])
+              raise SystemExit(f"Web UI does not match build: missing={missing}, extra={extra}, changed={changed}")
+          print(f"Verified {len(active)} built files and {len(legacy)} compatibility files")
+
+  repository-size:
+    name: Repository size budget
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.14"
+      - name: Check tracked size and growth
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          args=(--tracked-only --check)
+          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]]; then
+            if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+              git fetch --no-tags --no-recurse-submodules --depth=1 origin "$BASE_SHA"
+              git cat-file -e "${BASE_SHA}^{commit}"
+            fi
+            args+=(--base-ref "$BASE_SHA")
+          fi
+          python -m tools.repo_size_report "${args[@]}"
+
+  example-tools:
+    name: AIBP tools / Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.14"]
+    defaults:
+      run:
+        working-directory: examples/simple/aiap_store/soulbot_aibp_bot_aiap/python_tools
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: |
+            examples/simple/aiap_store/soulbot_aibp_bot_aiap/python_tools/pyproject.toml
+            examples/simple/aiap_store/soulbot_aibp_bot_aiap/python_tools/requirements.lock
+      - name: Install locked runtime and optional test features
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.lock
+          python -m pip install ".[test,outlook,parser]"
+          python -m pip check
+      - name: Lint
+        run: python -m ruff check .
+      - name: Test
+        run: python -m pytest -q
+
+  security:
+    name: Security audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.14"
+          cache: pip
+      - name: Install audit tools only
+        run: |
+          python - <<'PY'
+          import subprocess
+          import sys
+          import tomllib
+          from pathlib import Path
+
+          project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+          tools = project["project"]["optional-dependencies"]["security"]
+          subprocess.run(
+              [sys.executable, "-m", "pip", "--isolated", "install",
+               "--only-binary=:all:", "--index-url", "https://pypi.org/simple",
+               "uv>=0.7.21,<1", *tools],
+              check=True,
+          )
+          PY
+      - name: Check and export both dependency locks
+        id: dependency_locks
+        run: |
+          audit_dir="$RUNNER_TEMP/soulbot-dependency-audit"
+          aibp_dir="examples/simple/aiap_store/soulbot_aibp_bot_aiap/python_tools"
+          mkdir -p "$audit_dir/root" "$audit_dir/aibp"
+          uv_options=(--offline --no-config --no-python-downloads --no-sources --default-index https://pypi.org/simple)
+          uv lock --check "${uv_options[@]}"
+          uv lock --directory "$aibp_dir" --check "${uv_options[@]}"
+          uv export --quiet --locked --no-emit-project --format pylock.toml "${uv_options[@]}" \
+            --all-extras --output-file "$audit_dir/root/pylock.toml"
+          uv export --quiet --directory "$aibp_dir" --locked --no-emit-project \
+            --format pylock.toml "${uv_options[@]}" --extra test --extra outlook --extra parser \
+            --output-file "$audit_dir/aibp/pylock.toml"
+      - name: Static security scan
+        run: >-
+          python -m bandit -r
+          src/soulbot
+          examples/simple/aiap_store/soulbot_aibp_bot_aiap/python_tools
+          -x src/soulbot/templates,examples/simple/aiap_store/soulbot_aibp_bot_aiap/python_tools/tests
+          -ll
+      - name: Audit locked SoulBot dependencies
+        if: ${{ !cancelled() && steps.dependency_locks.outcome == 'success' }}
+        run: >-
+          python -m pip_audit --vulnerability-service pypi
+          --cache-dir "$RUNNER_TEMP/soulbot-dependency-audit/pypi-cache"
+          --strict --locked "$RUNNER_TEMP/soulbot-dependency-audit/root"
+      - name: Audit locked AIBP dependencies
+        if: ${{ !cancelled() && steps.dependency_locks.outcome == 'success' }}
+        run: >-
+          python -m pip_audit --vulnerability-service pypi
+          --cache-dir "$RUNNER_TEMP/soulbot-dependency-audit/pypi-cache"
+          --strict --locked "$RUNNER_TEMP/soulbot-dependency-audit/aibp"
+
+  package:
+    name: Package validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Scan the checked-out Git tree for private data
+        run: python -B -m tools.check_release_privacy --tree HEAD
+      - name: Build
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[release]"
+          python -m build
+          python -m twine check dist/*
+      - name: Inspect archive paths
+        shell: python
+        run: |
+          import pathlib
+          import sys
+
+          sys.path.insert(0, str(pathlib.Path.cwd()))
+          from tools.check_release_privacy import (
+              archive_files, display_path, private_path_category, scan_payload,
+          )
+
+          archives = sorted(pathlib.Path("dist").iterdir())
+          assert len(archives) == 2
+          assert sum(path.name.endswith(".whl") for path in archives) == 1
+          assert sum(path.name.endswith(".tar.gz") for path in archives) == 1
+          for archive in archives:
+              is_sdist = archive.name.endswith(".tar.gz")
+              # SoulBot carries the thin entry; SoulRun owns its verified engine.
+              assert archive.stat().st_size < 6_500_000, archive.stat().st_size
+              members = list(archive_files(archive))
+              assert members
+              if is_sdist:
+                  assert len({path.parts[0] for path, _ in members}) == 1
+                  assert all(len(path.parts) > 1 for path, _ in members)
+              package_root = pathlib.PurePosixPath("src/soulbot" if is_sdist else "soulbot")
+              packaged = {}
+              for path, payload in members:
+                  name = path.as_posix()
+                  label = display_path(name)
+                  category = private_path_category(path)
+                  assert category is None, (label, category)
+                  assert not any(
+                      part.endswith(".bak") or ".backup" in part
+                      for part in path.parts
+                  ), label
+                  archive_relative = pathlib.PurePosixPath(*path.parts[1:]) if is_sdist else path
+                  if is_sdist:
+                      assert archive_relative == pathlib.PurePosixPath("frontend/README.md") or archive_relative.parts[0] not in {
+                          ".claude",
+                          ".github",
+                          "examples",
+                          "frontend",
+                          "tests",
+                      }, label
+                  findings = list(scan_payload(name, payload, in_archive=True))
+                  findings.extend(scan_payload(name, name.encode("utf-8"), in_archive=True))
+                  assert not findings, (label, findings)
+                  if archive_relative.is_relative_to(package_root):
+                      relative_path = archive_relative.relative_to(package_root)
+                      packaged[pathlib.PurePosixPath("soulbot") / relative_path] = payload
+
+              basic = pathlib.PurePosixPath("soulbot/templates/basic")
+              aiap_index = basic / "aiap/aiap_list.json"
+              aisp_index = basic / "aisp/aisp_list.json"
+              assert aiap_index not in packaged, (archive.name, aiap_index)
+              assert aisp_index not in packaged, (archive.name, aisp_index)
+
+              entry = packaged[basic / "agent.py"].decode("utf-8")
+              assert "from soulrun import run as _soulrun" in entry
+              assert "engine_backend='soulrun'" in entry
+              assert not any(
+                  part in {"soulbot_execute_engine_aiap", "soulrun_aiap"}
+                  for path in packaged
+                  if basic in path.parents
+                  for part in path.relative_to(basic).parts
+              ), archive.name
+
+              forbidden_parts = {
+                  ".env",
+                  ".execution_cache",
+                  ".soulrun_cache",
+                  ".evolution_snapshot",
+                  ".pipeline_cache",
+                  ".pytest_cache",
+                  ".ruff_cache",
+                  "__pycache__",
+              }
+              for path in packaged:
+                  if basic not in path.parents:
+                      continue
+                  assert not forbidden_parts.intersection(path.parts), path
+                  relative = path.relative_to(basic)
+                  if len(relative.parts) > 1 and relative.parts[0] == "aiap":
+                      assert not relative.parts[1].endswith("_aiap"), path
+                  if len(relative.parts) > 1 and relative.parts[0] == "aisp":
+                      assert not relative.parts[1].endswith("_aisp"), path
+      - name: Install wheel without observability extra
+        run: |
+          python -m venv .wheel-smoke
+          .wheel-smoke/bin/python -m pip install --upgrade pip
+          .wheel-smoke/bin/python -m pip install dist/*.whl
+          .wheel-smoke/bin/python - <<'PY'
+          import importlib.util
+          import json
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          import soulbot
+          from soulbot.observability.span_reader import read_spans_jsonl
+          from soulbot.server.api_server import create_app
+          from soulbot.templates import scaffold_agent
+
+          # Core dependencies may bring the API namespace; SDK/exporters remain optional.
+          if importlib.util.find_spec("opentelemetry") is not None:
+              assert importlib.util.find_spec("opentelemetry.sdk") is None
+              assert importlib.util.find_spec("opentelemetry.exporter") is None
+          assert soulbot.__version__
+          assert callable(read_spans_jsonl)
+          assert callable(create_app)
+
+          with tempfile.TemporaryDirectory() as directory:
+              agent = scaffold_agent("Package_Smoke", "basic", Path(directory))
+              assert json.loads((agent / "aiap/aiap_list.json").read_text())["packages"] == []
+              assert json.loads((agent / "aisp/aisp_list.json").read_text())["skills"] == []
+              assert not list((agent / "aiap").glob("*_aiap"))
+              assert not list((agent / "aisp").glob("*_aisp"))
+              assert not any(
+                  path.name in {".execution_cache", ".evolution_snapshot", "__pycache__"}
+                  for path in agent.rglob("*")
+              )
+              entry = (agent / "agent.py").read_text(encoding="utf-8")
+              assert "from soulrun import run as _soulrun" in entry
+              assert "engine_backend='soulrun'" in entry
+              assert not (agent / "soulbot_execute_engine_aiap").exists()
+              assert not (agent / "soulrun_aiap").exists()
+              report = subprocess.run(
+                  [
+                      sys.executable,
+                      "-m", "soulrun", "--verify-engine",
+                  ],
+                  check=False,
+                  capture_output=True,
+                  text=True,
+              )
+              assert report.returncode == 0, report.stdout + report.stderr
+          PY

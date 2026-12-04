@@ -93,27 +93,6 @@ body {
   vertical-align: middle;
 }
 
-/* Thinking dots animation */
-@keyframes thinking-bounce {
-  0%, 80%, 100% { opacity: 0.3; transform: translateY(0); }
-  40% { opacity: 1; transform: translateY(-4px); }
-}
-.thinking-dots {
-  display: flex;
-  gap: 4px;
-  padding: 4px 0;
-}
-.thinking-dots span {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  background: var(--text-muted);
-  border-radius: 50%;
-  animation: thinking-bounce 1.4s infinite ease-in-out;
-}
-.thinking-dots span:nth-child(2) { animation-delay: 0.2s; }
-.thinking-dots span:nth-child(3) { animation-delay: 0.4s; }
-
 /* Markdown content */
 .markdown-body p { margin: 0.4em 0; }
 .markdown-body p:first-child { margin-top: 0; }
@@ -191,3 +170,47 @@ body {
 .markdown-body strong { color: #fff; }
 [data-theme="light"] .markdown-body strong { color: #1a1a2e; }
 .markdown-body em { color: var(--text-muted); font-style: italic; }
+
+.markdown-body .preserved-report {
+  margin: 12px 0;
+  min-width: 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.markdown-body .preserved-report > summary {
+  padding: 10px 12px;
+  color: var(--text);
+  background: var(--accent-bg);
+  font-weight: 600;
+  line-height: 1.5;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.markdown-body .preserved-report summary::marker { color: var(--accent); }
+.markdown-body .preserved-report summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.markdown-body .preserved-report-body { padding: 14px 12px; line-height: 1.65; overflow-wrap: anywhere; }
+.markdown-body .preserved-report-body > :first-child { margin-top: 0; }
+.markdown-body .preserved-report-body table { display: block; max-width: 100%; overflow-x: auto; }
+.markdown-body .preserved-report-body h1, .markdown-body .preserved-report-body h2 { font-size: 1.1em; }
+.markdown-body .preserved-report-source { margin: 0 12px 12px; border-top: 1px dashed var(--border); }
+.markdown-body .preserved-report-source > summary { padding-top: 8px; color: var(--text-muted); font-size: 0.9em; cursor: pointer; }
+.markdown-body .preserved-report-source > pre { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; font-size: 0.9em; }
+
+/* doc 74 W4 (+ the streamed Report card, user 2026-09-14): Markdown inside engine block cards - one typographic system, theme tokens only */
+:is(.eb, .msg-report) .markdown-body h1, :is(.eb, .msg-report) .markdown-body h2 { font-size: 1.12em; line-height: 1.35; margin: 0.85em 0 0.35em; padding-left: 0.5em; border-left: 3px solid var(--accent); }
+:is(.eb, .msg-report) .markdown-body h2 { font-size: 1.06em; }
+:is(.eb, .msg-report) .markdown-body h3 { font-size: 1em; font-weight: 700; margin: 0.7em 0 0.3em; }
+:is(.eb, .msg-report) .markdown-body h4, :is(.eb, .msg-report) .markdown-body h5, :is(.eb, .msg-report) .markdown-body h6 { font-size: 0.96em; margin: 0.6em 0 0.25em; color: var(--text-muted); }
+:is(.eb, .msg-report) .markdown-body h1:first-child, :is(.eb, .msg-report) .markdown-body h2:first-child, :is(.eb, .msg-report) .markdown-body h3:first-child { margin-top: 0.2em; }
+:is(.eb, .msg-report) .markdown-body p { margin: 0.45em 0; }
+:is(.eb, .msg-report) .markdown-body ul, :is(.eb, .msg-report) .markdown-body ol { margin: 0.35em 0; padding-left: 1.4em; }
+:is(.eb, .msg-report) .markdown-body li + li { margin-top: 0.15em; }
+:is(.eb, .msg-report) .markdown-body table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 0.5em 0; font-size: 0.94em; }
+:is(.eb, .msg-report) .markdown-body th { text-align: left; font-weight: 600; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+:is(.eb, .msg-report) .markdown-body tbody tr:nth-child(even) { background: color-mix(in srgb, var(--text) 4%, transparent); }
+:is(.eb, .msg-report) .markdown-body th, :is(.eb, .msg-report) .markdown-body td { padding: 5px 9px; border: 1px solid var(--border); vertical-align: top; }
+:is(.eb, .msg-report) .markdown-body blockquote { margin: 0.5em 0; padding: 2px 10px; border-left: 3px solid var(--border); color: var(--text-muted); }
+:is(.eb, .msg-report) .markdown-body hr { border: 0; border-top: 1px dashed var(--border); margin: 0.8em 0; }
+:is(.eb, .msg-report) .markdown-body pre { padding: 8px 10px; font-size: 0.9em; line-height: 1.45; border-radius: 6px; overflow-x: auto; }
+:is(.eb, .msg-report) .markdown-body code:not(pre code) { padding: 0 4px; border-radius: 4px; font-size: 0.92em; background: color-mix(in srgb, var(--text) 8%, transparent); }
+:is(.eb, .msg-report) .markdown-body p.eb-note { color: var(--text-muted); font-size: 0.9em; padding-left: 8px; border-left: 2px dotted var(--border); }

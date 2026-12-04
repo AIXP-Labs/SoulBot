@@ -1,4 +1,4 @@
-"""Tests for the loop guard (Doc 08 §4.7).
+"""Tests for the loop guard.
 
 NOTE: Layer 3 (chain-based loop detection) was removed during implementation
 after testing showed it false-positives on the basic callback pattern (A→B

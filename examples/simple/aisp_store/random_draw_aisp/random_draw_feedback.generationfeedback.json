@@ -1,0 +1,20 @@
+{
+  "schema": "ainp.v1.0.0.generationfeedback",
+  "generationfeedback": {
+    "generation_id": "random_draw",
+    "source": "human",
+    "verdict": "accept",
+    "issues": [
+      {
+        "id": "FB-USER-003",
+        "description": "(用户反馈 2026-07-19)目前一次只能抽一个,希望支持一次抽取 N 个互不重复的选项(如从 10 人中抽 3 人),仍保持等概率无偏。"
+      }
+    ],
+    "suggested_changes": [
+      {
+        "field": "disposition:FB-USER-003",
+        "change": "digested from FB-USER-003, landed random_draw v1.1.0; status: resolved — 新增可选 --distinct 标志实现无放回抽取:一次抽取 N 个互不重复的选项(如从 10 人中抽 3 人),仍保持等概率无偏(secrets.SystemRandom().sample / 播种路径 random.Random(seed).sample,内部拒绝采样,无模偏置);n>len(options) 越界即拒(exit 2)。同轮另新增可选 --seed 参数支持结果可复现。默认(无 --distinct/--seed)行为字节等价保持不变,纯追加。revision_targets=1 全部落实,verdict 由 revise 翻转为 accept。"
+      }
+    ]
+  }
+}

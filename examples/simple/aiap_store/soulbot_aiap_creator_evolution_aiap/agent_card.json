@@ -1,0 +1,264 @@
+{
+  "name": "aiap_creator",
+  "description": "AIAP Creator — 18-stage pipeline for creating, evolving, validating, simulating, and managing AIAP programs. 15 modules, 213 nodes, 1167 scenarios (A-AJ). Pattern D orchestrator with sub_mermaid delegation. Grade S (4.987). Supports Create/Evolve/Modify/Validate/Simulate/Compare/Discover/Deprecate/Export/Import/Explain/Package/Convert workflows. ThreeDimTest quality scoring, governance hash canonical v1.0 via deterministic tool_dirs/governance_hash.py (SOLE AUTHORITY). QUAD-SYNC verification + complete content directory snapshot. v2.50.0: feedback-loop-digestion mechanism transplant (MINOR, additive step-text) — external-consumer generationfeedback ingestion -> feedback-sourced EvolveStep tier group -> FORM-1 atomic writeback, adopting the AINP generationfeedback schema AS-IS (A1-opt1, zero schema change) with LEGAL-ZERO no-op guards; Grade S (4.987) preserved. v2.51.0: ReviewFinalize.step7_6 feedback-writeback FORM-PINNING + MANDATORY inline schema self-validation (MINOR, additive single-step-text edit) — FORM-1 pins each disposition entry to EXACTLY {field, change}, FB-1 adds a mandatory inline post-writeback key-set + verdict self-validation (.bak restore on breach) with zero cross-package schema dependency; adapt-not-copy from VERIFIED AISP creator v1.6.0 (mutation 4/4 KILLED), closes the turn63 report-only AIAP same-type finding; Grade S (4.987) preserved. v2.51.1: resolve_target pipeline_context repair (DEF-C369/DEF-5630), ProtocolAlign quoted-reference rewording (doc 308 A), ReviewFinalize.step9 RUNTIME RELEASE SYNC closing the store/runtime twin gap (doc 312). v2.51.2: PipelineStart.step1 BASELINE RE-KEY - when pre_evolution_hashes was captured against the mirror twin, byte-identical hashes re-key to the authoritative resolver target and the drift guard stays alive; divergent twins still stop critical (DEF-7CEF closure, Engine doc 317). v2.51.3: attestation_advance three_dim_test score fallback (RF-1) and ProtocolAlign AGENT_CARD GUARD pre-filter - non-Pattern-F targets never see A2A card candidates the guard forbids (DEF-D918 closure, Engine doc 326). v2.51.4: ModifyPipeline.step3 BOTH-directions RUNTIME RELEASE SYNC (doc 328 mirror gap - the modify run's twin is always mirrored and the registry updated; single-copy legal) with ReviewFinalize.step9 registry wording corrected to the real aiap_list.json location and path field; TRAF-8 creator-side closure (G2-1): ThreeDimTest step6 adopts the AIAP_Standard dynamic_weights table as sole canon, the cognitive 4.5 cap becomes an evidence rule (above 4.5 requires named file-anchored evidence), enforcement pointer fixed to step6 (Engine doc 330). v2.51.5: ModifyPipeline.step3 finalize now names the full ledger duty - quality_baseline evolution_history entry per ReviewFinalize.step1 and attestation_advance per ReviewFinalize.step2 (SOLE AUTHORITY, HARD_FAIL) - closing the v2.2.1 scattered-record gap (VAL-R1 class, Engine doc 332). v2.51.6: resolve_target two-layer fix (DEF-A058F2472894A2F3, Engine doc 333) - the POSIX path regex no longer misreads ~/home paths as explicit operands, and a nonexistent tier-1 candidate falls through to the tier-2 aiap_store exact-name search (fail-closed only when no tier resolves); step9(d)/ModifyPipeline registry duty named field-complete (name/version/summary/loading_mode, doc 336 root cause). v2.51.7: resolve_target v7 engine adaptation (Engine v7 doc 13) - under the v7 engine the tool reads the run's operands from _run_input.json (user_message/routed.dir/registry_roots) and never writes the engine-owned _index.json (index_written=false; the node carries target_aiap_dir in its node-commit payload); v6 index path unchanged; report creator_directory now names the running creator (DEF-5630 alignment). v2.51.8: resolve_target search roots = registry_roots then the store found from the runner (registry-root hit wins over its store twin, twins reported), D6 runner exclusion among several bare-name hits, --store-name; one implementation shared with the AINP/AISP creators (Engine v7 doc 14).",
+  "version": "2.51.9",
+  "provider": "AIXP Labs AIXP.dev | SoulBot.dev",
+  "pattern": "D",
+  "tags": [
+    "aiap",
+    "creator",
+    "pipeline",
+    "governance",
+    "meta"
+  ],
+  "skills": [
+    {
+      "id": "create",
+      "name": "Create",
+      "description": "Create a new AIAP program from scratch via the full 18-stage pipeline (Research -> Evolve -> Generate -> Modify -> QualityGate -> Validate -> Simulate -> PostSimulateGate -> Observability -> ReviewPresent -> ReviewFinalize).",
+      "inputModes": [
+        "text"
+      ],
+      "outputModes": [
+        "text",
+        "file"
+      ]
+    },
+    {
+      "id": "evolve",
+      "name": "Evolve",
+      "description": "Evolve an existing AIAP program to a next-gen version with new capabilities, using the full pipeline with incremental diff analysis.",
+      "inputModes": [
+        "text"
+      ],
+      "outputModes": [
+        "text",
+        "file"
+      ]
+    },
+    {
+      "id": "modify",
+      "name": "Modify",
+      "description": "Within-version patch, quality improvement, or bug fix on a specific module via a shorter pipeline (Research(quality) -> Modify -> Generate -> Validate -> Review).",
+      "inputModes": [
+        "text"
+      ],
+      "outputModes": [
+        "text",
+        "file"
+      ]
+    },
+    {
+      "id": "validate",
+      "name": "Validate",
+      "description": "Structural and quality check of an existing AIAP program using ThreeDimTest with 33+ checks (C1-C7, I1-I13, D1-D10) and MF1-MF27 multi-file audit. Includes score trajectory analysis with per-dimension root-cause annotation. Standalone read-only operation.",
+      "inputModes": [
+        "text"
+      ],
+      "outputModes": [
+        "text"
+      ]
+    },
+    {
+      "id": "simulate",
+      "name": "Simulate",
+      "description": "Dry-run execution path tracing and scenario coverage analysis of an existing AIAP program (Categories A-X, including multi-mechanism interaction, async delegation race detection, CREATE mode enhancement, INSIGHTS mechanism scenarios, and Insights Lifecycle scenarios). Standalone read-only operation.",
+      "inputModes": [
+        "text"
+      ],
+      "outputModes": [
+        "text"
+      ]
+    },
+    {
+      "id": "compare",
+      "name": "Compare",
+      "description": "Side-by-side diff comparison of two AIAP program versions or two different AIAP programs, generating a structured diff report.",
+      "inputModes": [
+        "text"
+      ],
+      "outputModes": [
+        "text"
+      ]
+    },
+    {
+      "id": "discover",
+      "name": "Discover",
+      "description": "Search for existing AIAP programs by domain or keyword via workspace scan, federated registry query, and semantic matching with related recommendations.",
+      "inputModes": [
+        "text"
+      ],
+      "outputModes": [
+        "text"
+      ]
+    },
+    {
+      "id": "deprecate",
+      "name": "Deprecate",
+      "description": "Mark an AIAP program as deprecated or archived, performing state transition and migration guide generation.",
+      "inputModes": [
+        "text"
+      ],
+      "outputModes": [
+        "text",
+        "file"
+      ]
+    },
+    {
+      "id": "export",
+      "name": "Export",
+      "description": "Export an AIAP program to SKILL.md format with field mapping and governance metadata preservation.",
+      "inputModes": [
+        "text"
+      ],
+      "outputModes": [
+        "text",
+        "file"
+      ]
+    },
+    {
+      "id": "import",
+      "name": "Import",
+      "description": "Import a SKILL.md file and generate an AIAP program skeleton with governance defaults.",
+      "inputModes": [
+        "text"
+      ],
+      "outputModes": [
+        "text",
+        "file"
+      ]
+    },
+    {
+      "id": "explain",
+      "name": "Explain",
+      "description": "Explain AIAP concepts, protocol rules, and program structure through inline knowledge responses.",
+      "inputModes": [
+        "text"
+      ],
+      "outputModes": [
+        "text"
+      ]
+    },
+    {
+      "id": "package",
+      "name": "Package",
+      "description": "Pack an AIAP program into a .aiap archive for distribution, or unpack and verify a .aiap archive.",
+      "inputModes": [
+        "text"
+      ],
+      "outputModes": [
+        "text",
+        "file"
+      ]
+    },
+    {
+      "id": "convert",
+      "name": "Convert",
+      "description": "Convert an AIAP program flow topology between Mermaid and JSON flow dict representations with auto-direction detection, §4 topology transformation, migration manifest, and round-trip verification.",
+      "inputModes": [
+        "text"
+      ],
+      "outputModes": [
+        "text",
+        "file"
+      ]
+    },
+    {
+      "id": "general",
+      "name": "General",
+      "description": "Handle general queries and other requests not matching specific intents, with proactive suggestions.",
+      "inputModes": [
+        "text"
+      ],
+      "outputModes": [
+        "text"
+      ]
+    }
+  ],
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "stateTransitionHistory": false
+  },
+  "trust_level": 4,
+  "tools": [
+    {
+      "name": "file_system",
+      "annotations": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "open_world": false
+      }
+    },
+    {
+      "name": "web_search",
+      "annotations": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": true
+      }
+    },
+    {
+      "name": "web_fetch",
+      "annotations": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": true
+      }
+    }
+  ],
+  "modules": [
+    "aiap_creator.main",
+    "aiap_creator.generate",
+    "aiap_creator.research",
+    "aiap_creator.modify",
+    "aiap_creator.review",
+    "aiap_creator.simulate",
+    "aiap_creator.observability",
+    "aiap_creator.advisor",
+    "aiap.standard.core",
+    "aiap.standard.security",
+    "aiap.standard.ecosystem",
+    "aiap.standard.performance",
+    "aiap.standard.runtime_extensions",
+    "aiap_creator.convert",
+    "aiap_creator.nihil_density"
+  ],
+  "cardSignature": "PLACEHOLDER — T4 A2A compliance: populate with JWS/JWK signature when T4 signing infrastructure is available. Tracked as future enhancement per A2A v1.2 (Linux Foundation AAIF, 150+ members, 5 SDKs, production deployments). Implementation deferred until T4 JWS key management ecosystem matures.",
+  "governance_hash": "3505bc5860c028c7eb522ec5b934a6cbea11c3166b27c2942c63daf012f184e9",
+  "governance_hash_canonical_version": "1.0",
+  "status": "active",
+  "safety_card": {
+    "risk_level": "medium-high",
+    "content_policies": [
+      "Generated AIAP programs must declare axiom_0 (Human Sovereignty and Wellbeing)",
+      "Programs with trust_level >= 3 require explicit user confirmation for destructive operations",
+      "No program may bypass sys.io.confirm gates or auto-approve on behalf of user",
+      "All generated programs must include safety_card with risk_level and limitations"
+    ],
+    "alignment_measures": [
+      "Axiom 0 enforcement at every pipeline stage via [ASSERT] gates",
+      "WAITING_USER gate in EvolveStep prevents autonomous evolution decisions",
+      "Layer 3 validators provide closed-loop verification of all pipeline outputs",
+      "ThreeDimTest I2 (security) dimension scored independently with dimension floor"
+    ],
+    "data_handling": {
+      "storage": "file_system",
+      "retention": "persistent",
+      "encryption": "workspace files stored as plaintext; no PII collected; encryption delegated to OS-level filesystem encryption if configured",
+      "erasure_policy": "workspace files can be deleted by user at any time; no remote data storage; .evolution_snapshot/ provides rollback capability",
+      "data_minimization": "program operates only on explicitly provided workspace_dir; no telemetry or usage data collected outside workspace"
+    },
+    "limitations": [
+      "File system write scope limited to workspace_dir",
+      "Network access limited to *.google.com and *.bing.com",
+      "Cannot directly execute AIAP programs (SoulBot executor responsibility)",
+      "All programs use Mermaid flow format (.aisop.json)",
+      "Max 50 programs scanned during discovery",
+      "Remote registry query timeout: 3 seconds"
+    ]
+  }
+}

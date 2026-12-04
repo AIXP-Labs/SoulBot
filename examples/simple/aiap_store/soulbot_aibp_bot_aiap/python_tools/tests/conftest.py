@@ -5,8 +5,6 @@ from __future__ import annotations
 import sqlite3
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock
-
 import pytest
 
 # Ensure python_tools/ is in the import path

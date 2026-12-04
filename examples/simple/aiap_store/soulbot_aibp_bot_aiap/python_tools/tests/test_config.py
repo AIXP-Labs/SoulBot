@@ -49,6 +49,30 @@ class TestAibpConfig:
         assert "test-app-password" not in str(mock_config.aibp_email_password)
         assert mock_config.aibp_email_password.get_secret_value() == "test-app-password"
 
+    def test_env_password_backend(self, mock_config):
+        from _config import get_email_password
+
+        password = get_email_password(mock_config)
+        assert password.get_secret_value() == "test-app-password"
+
+    def test_keyring_password_backend(self, mock_config, monkeypatch):
+        from _config import get_email_password
+
+        mock_config.aibp_credential_store = "keyring"
+        monkeypatch.setattr("keyring.get_password", lambda service, username: "keyring-secret")
+
+        password = get_email_password(mock_config)
+        assert password.get_secret_value() == "keyring-secret"
+
+    def test_missing_keyring_password_is_configuration_error(self, mock_config, monkeypatch):
+        from _config import get_email_password
+
+        mock_config.aibp_credential_store = "keyring"
+        monkeypatch.setattr("keyring.get_password", lambda service, username: None)
+
+        with pytest.raises(RuntimeError, match="CONFIG_MISSING"):
+            get_email_password(mock_config)
+
 
 class TestParseAibpType:
     """parse_aibp_type tests"""

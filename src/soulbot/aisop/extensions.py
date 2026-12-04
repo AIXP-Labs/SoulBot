@@ -1,7 +1,6 @@
-"""AISOP/AISIP shared function-layer extension parsing.
+"""AISOP function-layer extension parsing.
 
-Both protocols store extension fields at the **functions** layer (not flow/node layer).
-This module provides unified parsing for both AISOP and AISIP.
+Both flow representations store extensions at the functions layer, not the flow/node layer.
 
 7 RESERVED_KEYS — Runtime parses these before step execution:
   on_error, retry_policy, context_filter, output_mapping, map, join, constraints
@@ -26,7 +25,7 @@ RESERVED_KEYS = frozenset({
 
 
 class AisopExtensions:
-    """AISOP/AISIP shared function-layer extension parser.
+    """AISOP function-layer extension parser.
 
     Usage::
 
@@ -41,7 +40,7 @@ class AisopExtensions:
     def extract(cls, function_body: dict) -> tuple[dict, dict]:
         """Separate steps and extensions from a function body.
 
-        Works identically for AISOP and AISIP — both keep extensions
+        Works identically for Mermaid and JSON flow — both keep extensions
         in the functions layer alongside steps.
 
         Returns:
@@ -128,7 +127,7 @@ class AisopExtensions:
 # ── Node Type Inference ────────────────────────────────────────
 
 def infer_node_type(node: dict) -> str:
-    """Infer AISIP node type from structure — no ``type`` field needed.
+    """Infer an AISOP JSON-flow node type without an explicit ``type`` field.
 
     Inference rules (order matters — first match wins):
 
@@ -145,7 +144,7 @@ def infer_node_type(node: dict) -> str:
     ============================  ===========
 
     Args:
-        node: An AISIP node dict.
+        node: An AISOP JSON-flow node dict.
 
     Returns:
         Inferred type string.

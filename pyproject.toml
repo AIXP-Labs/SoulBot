@@ -1,10 +1,10 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.31.0,<2"]
 build-backend = "hatchling.build"
 
 [project]
 name = "soulbot"
-version = "1.0.0"
+dynamic = ["version"]
 description = "SoulBot — AI Agent Framework with AISOP protocol and AIAP package system"
 readme = "README.md"
 license = "Apache-2.0"
@@ -21,39 +21,62 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 dependencies = [
-    "soulacp>=0.1.3",
-    "pydantic>=2.0",
-    "fastapi>=0.110",
-    "uvicorn>=0.27",
-    "click>=8.0",
-    "python-dotenv>=1.0",
-    "sse-starlette>=2.0",
+    "soulacp>=0.2.7",
+    "soulrun>=1.0.1",
+    "mcp>=1.30.0,<2",
+    # Security floors for MCP's authentication/HTTP dependency closure.
+    "certifi>=2026.10.18",
+    "cryptography>=50.0.0,<51",
+    "PyJWT>=2.15.0,<3",
+    "python-multipart>=0.0.32,<1",
+    "pydantic>=2.13.4,<3",
+    "fastapi>=0.139.2,<1",
+    "uvicorn>=0.51.0,<1",
+    "click>=8.4.2,<9",
+    "python-dotenv>=1.2.2,<2",
+    "PyYAML>=6.0.3,<7",
+    "sse-starlette>=3.6.0,<4",
+    # Windows does not ship the IANA zoneinfo database used by CronTrigger.
+    "tzdata>=2026.6; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=8.0",
-    "pytest-asyncio>=0.23",
-    "ruff>=0.3",
+    "coverage[toml]>=7.15.2,<8",
+    "pytest>=9.1.1,<10",
+    "pytest-asyncio>=1.4.0,<2",
+    "pytest-timeout>=2.4.0,<3",
+    "psutil>=7.2.2,<8",
+    "pathspec>=1.1.1,<2",
+    "hatchling>=1.31.0,<2",
+    "build>=1.5.0,<2",
+    "httpx2>=2.12.0,<3",
+    "ruff>=0.16.0,<0.17",
 ]
 telegram = [
-    "python-telegram-bot>=20.0",
+    "python-telegram-bot>=22.8,<23",
 ]
 sqlite = [
-    "aiosqlite>=0.20",
-]
-distributed = [
-    "redis[hiredis]>=5.0",
-    "asyncpg>=0.29",
+    "aiosqlite>=0.22.1,<1",
 ]
 observability = [
-    "opentelemetry-api>=1.30.0",
-    "opentelemetry-sdk>=1.30.0",
-    "opentelemetry-exporter-otlp-proto-http>=1.30.0",
-    "opentelemetry-exporter-otlp-proto-grpc>=1.30.0",
+    "opentelemetry-api>=1.45.1,<2",
+    "opentelemetry-sdk>=1.45.1,<2",
+    "opentelemetry-exporter-otlp-proto-http>=1.45.1,<2",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.45.1,<2",
+]
+security = [
+    "bandit>=1.9.4,<2",
+    "pip-audit>=2.10.1,<3",
+]
+release = [
+    "build>=1.5.0,<2",
+    "twine>=7.0.0,<8",
 ]
 
 [project.urls]
@@ -66,16 +89,125 @@ Changelog = "https://github.com/AIXP-Labs/SoulBot/blob/main/CHANGELOG.md"
 [project.scripts]
 soulbot = "soulbot.cli:main"
 
+[tool.hatch.version]
+path = "src/soulbot/__init__.py"
+
+# Do not rely on VCS metadata when building from an unpacked source tree.
+[tool.hatch.build]
+exclude = [
+    "/src/soulbot/host_release.json",
+    "**/*.bak",
+    "**/*.bak[0-9]*",
+    "**/*.backup*",
+    "**/.env",
+    "**/.env.*",
+    "!**/.env.example",
+    "!**/.env.sample",
+    "!**/.env.template",
+    "**/*.pem",
+    "**/*.key",
+    "**/*.pkcs12",
+    "**/*.p12",
+    "**/*.pfx",
+    "**/id_rsa*",
+    "**/id_ed25519*",
+    "**/credentials.json",
+    "**/service-account*.json",
+    "**/.netrc",
+    "**/.pypirc",
+    "**/.npmrc",
+    "**/.git-credentials",
+    "**/.ssh/**",
+    "**/.aws/**",
+    "**/.azure/**",
+    "**/.config/gcloud/**",
+    "**/.codex/auth.json",
+    "**/.claude/.credentials.json",
+    "**/*.log",
+    "**/*.log.*",
+    "**/*.pid",
+    "**/*.db",
+    "**/*.db-wal",
+    "**/*.db-shm",
+    "**/*.db-journal",
+    "**/*.sqlite",
+    "**/*.sqlite-wal",
+    "**/*.sqlite-shm",
+    "**/*.sqlite-journal",
+    "**/*.sqlite3",
+    "**/*.sqlite3-wal",
+    "**/*.sqlite3-shm",
+    "**/*.sqlite3-journal",
+    "**/_spans.jsonl",
+    "**/_spans-*.jsonl*",
+    "**/_events.jsonl",
+    "**/_events-*.jsonl*",
+    "**/_acp_stream_trace.jsonl*",
+    "**/.execution_cache/**",
+    "**/.soulrun_cache/**",
+    "**/.soulbot_engine_sessions/**",
+    "**/.soulbot_runtime/**",
+    "**/aiap_store_repos.json",
+    "**/.maintenance_evidence/**",
+    "**/soulbot_yijing_divination_aiap/yijing_history/**",
+    "**/soulbot_yijing_divination_aiap/yijing_memory/**",
+]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/soulbot"]
 
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src",
+    "/README.md",
+    "/README_CN.md",
+    "/DEPENDENCIES.md",
+    "/DEPENDENCIES_CN.md",
+    "/INSTALL.md",
+    "/CHANGELOG.md",
+    "/CODE_OF_CONDUCT.md",
+    "/CONTRIBUTING.md",
+    "/CONTRIBUTING_CN.md",
+    "/GOVERNANCE.md",
+    "/GUIDE.md",
+    "/SECURITY.md",
+    "/docs/README.md",
+    "/docs/guide/01-function-call-guide.md",
+    "/docs/guide/02-soulbot-cmd-guide.md",
+    "/docs/guide/03-acp-native-tool-bridge.md",
+    "/frontend/README.md",
+    "/LICENSE",
+    "/NOTICE",
+]
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+asyncio_default_test_loop_scope = "function"
 testpaths = ["tests"]
+addopts = "-m 'not live'"
 markers = [
-    "live: end-to-end tests requiring real LLM (claude CLI authenticated)",
+    "live: opt-in end-to-end tests requiring a real authenticated LLM CLI",
+    "live_codex: manually authorized Codex ACP live tests (also marked live and excluded from PR CI)",
 ]
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+
+[tool.ruff.lint]
+# Keep the baseline independent from Ruff's changing default rule set. Add
+# high-signal correctness rules deliberately instead of inheriting new policy.
+select = ["E4", "E7", "E9", "F", "B004", "B023", "B905", "RUF012"]
+
+[tool.ruff.lint.per-file-ignores]
+# Test doubles deliberately expose shared class-level queues/dependencies.
+"tests/**" = ["RUF012"]
+
+[tool.coverage.run]
+include = ["src/soulbot/*"]
+omit = ["src/soulbot/templates/*"]
+relative_files = true
+
+[tool.coverage.report]
+show_missing = true

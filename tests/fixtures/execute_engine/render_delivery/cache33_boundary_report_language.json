@@ -1,0 +1,30 @@
+{
+  "source": "Sanitized evidence shape from live execution cache 33 and its raw Provider transcript",
+  "user_language": "zh",
+  "user_message": "分析股票 amzn",
+  "observed": {
+    "engine_self_report": "Matched the user message \"分析股票 amzn\" to soulbot_stock_analyzer.",
+    "engine_self_report_language": "en",
+    "plan_first_visible_line": "▶ NEXT-NODE PLAN — [engine] Router.match",
+    "plan_last_visible_line": "RULE: MUST ALL BE YES",
+    "plan_has_owned_prefix_lf": false,
+    "plan_has_owned_suffix_lf": false,
+    "node_info_first_visible_line": "═══ [engine] Router.match ═══",
+    "node_info_last_visible_line": "═══ end [engine] Router.match ═══",
+    "node_info_has_owned_prefix_lf": false,
+    "node_info_has_owned_suffix_lf": false,
+    "l0_claim_leading_blank": true,
+    "l0_claim_trailing_blank": true
+  },
+  "expected_contract": {
+    "classification": "PUBLIC_RENDER_CONTRACT_VIOLATION",
+    "report_language": "zh",
+    "report_contains_complete_user_message": true,
+    "cross_language_action": "complete_faithful_translation",
+    "plan_prefix": "\n\n",
+    "plan_suffix": "\n\n",
+    "node_info_prefix": "\n\n",
+    "node_info_suffix": "\n\n",
+    "python_public_transform": false
+  }
+}

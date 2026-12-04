@@ -1,10 +1,9 @@
-"""Fix 6 — alert tailer: redact, predicate, tail loop."""
+"""Alert tailer: redact, predicate, tail loop."""
 from __future__ import annotations
 
 import json
 import threading
 import time
-from pathlib import Path
 
 from tools.alert_tailer import (
     CRITICAL_EVENT_NAMES,
@@ -14,7 +13,6 @@ from tools.alert_tailer import (
     redact_secrets,
     run_tailer,
     scan_lines,
-    tail_file,
 )
 
 
@@ -22,19 +20,20 @@ from tools.alert_tailer import (
 
 class TestRedact:
     def test_telegram_bot_token(self):
-        msg = "visiting https://api.telegram.org/bot123456:AAABBBCCCDDDEEEFFFGGGHHH-XYZ/send"
+        token = "123456:" + "AAABBBCCCDDDEEEFFFGGGHHH-XYZ"
+        msg = f"visiting https://api.telegram.org/bot{token}/send"
         out = redact_secrets(msg)
         assert "bot123456" not in out
         assert "bot***:***" in out
 
     def test_openai_style_key(self):
-        msg = "Authorization: sk-proj-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123"
+        msg = "Authorization: " + "sk-proj-" + "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123"
         out = redact_secrets(msg)
         assert "ABCDEFGHIJKLMN" not in out
         assert "sk-***" in out
 
     def test_anthropic_key(self):
-        msg = "x-api-key: sk-ant-api03-XXXXXXXXXXXXXXXXXXXXXX"
+        msg = "x-api-key: " + "sk-ant-api03-" + "X" * 22
         out = redact_secrets(msg)
         assert "api03-XXXX" not in out
         assert "sk-ant-***" in out
@@ -103,11 +102,12 @@ class TestIsAlertable:
 
 class TestFormatAlert:
     def test_redacts_secret_in_description(self):
+        synthetic_key = "sk-ant-api03-" + "X" * 22
         span = {
             "name": "http_call",
             "status": {
                 "status_code": "ERROR",
-                "description": "failed with sk-ant-api03-XXXXXXXXXXXXXXXXXXXXXX",
+                "description": f"failed with {synthetic_key}",
             },
             "attributes": {},
             "events": [],

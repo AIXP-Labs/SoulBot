@@ -3,14 +3,16 @@
 Provides a TelegramBridge class that:
 - Receives messages via Telegram Long Polling
 - Routes them through Runner.run(stream=True)
-- Sends back AI responses with typewriter effect (edit_message_text)
-- Renders Markdown as Telegram-compatible HTML
+- Streams ACP response text without filtering or reformatting
+- Uses Telegram-compatible HTML for command and management responses
 - Supports multi-agent routing via /agents command + InlineKeyboard
 
 Usage::
 
     # Single agent
-    bridge = TelegramBridge(runner=runner, bot_token=token, session_service=svc)
+    bridge = TelegramBridge(
+        runner=runner, bot_token=token, session_service=svc, allowed_user_ids={owner_id},
+    )
     bridge.start_in_thread()
 
     # Multi-agent routing
@@ -20,6 +22,7 @@ Usage::
         session_service=svc,
         runners=runners,
         default_agent="default",
+        allowed_user_ids={owner_id},
     )
     bridge.start_in_thread()
 """
@@ -27,20 +30,236 @@ Usage::
 from __future__ import annotations
 
 import asyncio
+import inspect
+import json
 import logging
+import math
 import os
 import re
-import sys
 import threading
-import time
 import unicodedata
+from collections import OrderedDict
+from collections.abc import Mapping
+from contextlib import suppress
+from itertools import islice
 from typing import TYPE_CHECKING, Any, Optional
+
+from ..privacy import is_credential_url, is_secret_key, public_exception_summary
+from ..sessions.constants import DEFAULT_USER_ID
 
 if TYPE_CHECKING:
     from ..runners.runner import Runner
     from ..sessions.base_session_service import BaseSessionService
 
 logger = logging.getLogger(__name__)
+
+_TRUE_ENV_VALUES = frozenset({"1", "true", "yes", "on"})
+_FALSE_ENV_VALUES = frozenset({"0", "false", "no", "off", ""})
+_DEFAULT_MAX_TRACKED_USERS = 10_000
+_MAX_TOOL_SUMMARY_DEPTH = 3
+_MAX_TOOL_SUMMARY_ITEMS = 20
+_MAX_TOOL_SUMMARY_STRING_CHARS = 256
+_MAX_TOOL_SUMMARY_CHARS = 1000
+_STREAM_UPDATE_INTERVAL_SECONDS = 5.0
+_DELIVERY_RETRY_INTERVAL_SECONDS = 1.0
+_DELIVERY_FINAL_RETRY_DELAYS_SECONDS = (1.0, 3.0, 10.0)
+_DEFAULT_TELEGRAM_CONNECT_TIMEOUT_SECONDS = 5.0
+_DEFAULT_TELEGRAM_READ_TIMEOUT_SECONDS = 30.0
+_DEFAULT_TELEGRAM_STARTUP_RETRY_DELAYS_SECONDS = (10.0, 30.0, 60.0)
+
+_BASE_COMMAND_SPECS = (
+    ("start", "Show the current agent", "/start"),
+    ("help", "List available commands", "/help"),
+    ("clear", "Start a new session", "/clear"),
+    ("history", "Show current session history", "/history"),
+    ("sessions", "List current Agent sessions", "/sessions [page]"),
+    ("new", "Create a new session", "/new"),
+    ("load_history", "Import recent agent history", "/load_history"),
+    ("session", "Switch session by number", "/session &lt;number&gt;"),
+)
+_MULTI_AGENT_COMMAND_SPECS = (
+    ("agents", "Show and switch agents", "/agents"),
+    ("agent", "Switch agent by name", "/agent &lt;name&gt;"),
+)
+
+
+def _sanitize_tool_response(value: Any, *, field_name: str = "", depth: int = 0) -> Any:
+    if field_name and is_secret_key(field_name):
+        return "[REDACTED]"
+    if isinstance(value, str):
+        if is_credential_url(value):
+            return "[REDACTED]"
+        if len(value) > _MAX_TOOL_SUMMARY_STRING_CHARS:
+            return value[:_MAX_TOOL_SUMMARY_STRING_CHARS] + "..."
+        return value
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    if depth >= _MAX_TOOL_SUMMARY_DEPTH:
+        return f"<{type(value).__name__}>"
+    if isinstance(value, dict):
+        items = list(islice(value.items(), _MAX_TOOL_SUMMARY_ITEMS))
+        result = {
+            str(key): _sanitize_tool_response(
+                item,
+                field_name=str(key),
+                depth=depth + 1,
+            )
+            for key, item in items
+        }
+        if len(value) > len(items):
+            result["..."] = f"{len(value) - len(items)} more fields"
+        return result
+    if isinstance(value, (list, tuple)):
+        result = [
+            _sanitize_tool_response(item, depth=depth + 1)
+            for item in value[:_MAX_TOOL_SUMMARY_ITEMS]
+        ]
+        if len(value) > _MAX_TOOL_SUMMARY_ITEMS:
+            result.append(f"<{len(value) - _MAX_TOOL_SUMMARY_ITEMS} more items>")
+        return result
+    return f"<{type(value).__name__}>"
+
+
+def _summarize_tool_response(response: Any) -> str:
+    """Return a bounded, privacy-safe tool response for chat visibility."""
+    if response in (None, "", {}, []):
+        return ""
+    try:
+        rendered = json.dumps(
+            _sanitize_tool_response(response),
+            ensure_ascii=False,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+    except (TypeError, ValueError):
+        return "<unavailable response>"
+    if len(rendered) > _MAX_TOOL_SUMMARY_CHARS:
+        return rendered[:_MAX_TOOL_SUMMARY_CHARS] + "..."
+    return rendered
+
+
+def _config_value(
+    name: str,
+    config_env: Mapping[str, str] | None,
+) -> str | None:
+    return os.environ.get(name) if config_env is None else config_env.get(name)
+
+
+def _parse_env_flag(
+    name: str,
+    default: bool = False,
+    *,
+    config_env: Mapping[str, str] | None = None,
+) -> bool:
+    raw = _config_value(name, config_env)
+    if raw is None:
+        return default
+    normalized = raw.strip().lower()
+    if normalized in _TRUE_ENV_VALUES:
+        return True
+    if normalized in _FALSE_ENV_VALUES:
+        return False
+    raise ValueError(f"{name} must be one of: 1, 0, true, false, yes, no, on, off")
+
+
+def _parse_allowed_user_ids(raw: str) -> frozenset[int]:
+    if not raw.strip():
+        return frozenset()
+    values: set[int] = set()
+    for item in raw.split(","):
+        normalized = item.strip()
+        if not re.fullmatch(r"[1-9][0-9]{0,19}", normalized):
+            raise ValueError("TELEGRAM_ALLOWED_USER_IDS must be comma-separated positive integers")
+        values.add(int(normalized))
+    return frozenset(values)
+
+
+def _parse_positive_env_int(
+    name: str,
+    default: int,
+    *,
+    config_env: Mapping[str, str] | None = None,
+) -> int:
+    raw = _config_value(name, config_env)
+    if raw is None:
+        return default
+    normalized = raw.strip()
+    if not re.fullmatch(r"[1-9][0-9]{0,8}", normalized):
+        raise ValueError(f"{name} must be a positive integer")
+    return int(normalized)
+
+
+def _parse_positive_env_float(
+    name: str,
+    default: float,
+    *,
+    config_env: Mapping[str, str] | None = None,
+) -> float:
+    raw = _config_value(name, config_env)
+    if raw is None:
+        return default
+    try:
+        value = float(raw.strip())
+    except ValueError:
+        value = 0.0
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError(f"{name} must be a positive finite number")
+    return value
+
+
+def _parse_retry_delays(
+    name: str,
+    default: tuple[float, ...],
+    *,
+    config_env: Mapping[str, str] | None = None,
+) -> tuple[float, ...]:
+    raw = _config_value(name, config_env)
+    if raw is None:
+        return default
+    parts = [part.strip() for part in raw.split(",")]
+    if not parts or len(parts) > 8 or any(not part for part in parts):
+        raise ValueError(
+            f"{name} must contain 1-8 comma-separated non-negative seconds"
+        )
+    try:
+        values = tuple(float(part) for part in parts)
+    except ValueError:
+        values = ()
+    if not values or any(not math.isfinite(value) or value < 0 for value in values):
+        raise ValueError(
+            f"{name} must contain 1-8 comma-separated non-negative seconds"
+        )
+    return values
+
+
+def _is_transient_telegram_startup_error(exc: BaseException) -> bool:
+    """Return whether a failed Telegram bootstrap can be retried safely."""
+    network_errors: tuple[type[BaseException], ...] = (
+        ConnectionError,
+        TimeoutError,
+        OSError,
+    )
+    try:
+        from telegram.error import NetworkError
+    except ImportError:  # pragma: no cover - Telegram is present at runtime
+        pass
+    else:
+        network_errors = (NetworkError, *network_errors)
+    return isinstance(exc, network_errors)
+
+
+def _retry_after_seconds(value: Any) -> float:
+    """Normalize PTB RetryAfter values from numeric or timedelta modes."""
+    total_seconds = getattr(value, "total_seconds", None)
+    if callable(total_seconds):
+        value = total_seconds()
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError):
+        return 1.0
+    if not math.isfinite(seconds) or seconds <= 0:
+        return 1.0
+    return seconds
 
 
 # ---------------------------------------------------------------------------
@@ -226,6 +445,15 @@ def _chunk_markdown(text: str, limit: int = _CHUNK_LIMIT) -> list[str]:
     return final if final else [text[:limit]]
 
 
+def _chunk_plain_text(text: str, limit: int = _CHUNK_LIMIT) -> list[str]:
+    """Split transport text without changing, trimming, or reordering it."""
+    if not text:
+        return []
+    if limit < 1:
+        raise ValueError("limit must be positive")
+    return [text[offset : offset + limit] for offset in range(0, len(text), limit)]
+
+
 # ---------------------------------------------------------------------------
 # Markdown → Telegram HTML (enhanced)
 # ---------------------------------------------------------------------------
@@ -308,8 +536,9 @@ def md_to_html(text: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-async def _notify_flood_control(bot: Any, chat_id: int, retry_after: int) -> None:
+async def _notify_flood_control(bot: Any, chat_id: int, retry_after: Any) -> None:
     """Notify user about Telegram flood control wait time."""
+    retry_after = math.ceil(_retry_after_seconds(retry_after))
     if retry_after < 60:
         wait_text = f"{retry_after} seconds"
     elif retry_after < 3600:
@@ -324,8 +553,11 @@ async def _notify_flood_control(bot: Any, chat_id: int, retry_after: int) -> Non
             chat_id=chat_id,
             text=f"\u26a0\ufe0f Telegram rate limit reached. Will resume in ~{wait_text}.",
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug(
+            "Failed to send Telegram flood-control notice: %s",
+            public_exception_summary(exc),
+        )
 
 
 async def _edit_html(bot: Any, chat_id: int, message_id: int, text: str) -> bool:
@@ -343,7 +575,7 @@ async def _edit_html(bot: Any, chat_id: int, message_id: int, text: str) -> bool
     except RetryAfter as e:
         logger.warning("Telegram flood control: retry after %ss", e.retry_after)
         await _notify_flood_control(bot, chat_id, e.retry_after)
-        await asyncio.sleep(min(e.retry_after, 30))
+        await asyncio.sleep(_retry_after_seconds(e.retry_after))
         return False
     except Exception as e:
         if "not modified" in str(e).lower():
@@ -357,9 +589,13 @@ async def _edit_html(bot: Any, chat_id: int, message_id: int, text: str) -> bool
         except RetryAfter as e2:
             logger.warning("Telegram flood control: retry after %ss", e2.retry_after)
             await _notify_flood_control(bot, chat_id, e2.retry_after)
-            await asyncio.sleep(min(e2.retry_after, 30))
+            await asyncio.sleep(_retry_after_seconds(e2.retry_after))
             return False
-        except Exception:
+        except Exception as exc:
+            logger.debug(
+                "Telegram plain-text edit fallback failed: %s",
+                public_exception_summary(exc),
+            )
             return False
 
 
@@ -374,10 +610,46 @@ async def _reply_html(message: Any, text: str) -> Any:
     except RetryAfter as e:
         logger.warning("Telegram flood control on reply: retry after %ss", e.retry_after)
         await _notify_flood_control(message.get_bot(), message.chat_id, e.retry_after)
-        await asyncio.sleep(min(e.retry_after, 30))
+        await asyncio.sleep(_retry_after_seconds(e.retry_after))
         return await message.reply_text(html, parse_mode=ParseMode.HTML)
     except Exception:
         return await message.reply_text(text)
+
+
+async def _edit_plain(bot: Any, chat_id: int, message_id: int, text: str) -> bool:
+    """Edit one ACP stream message as literal Telegram plain text."""
+    from telegram.error import RetryAfter
+
+    try:
+        await bot.edit_message_text(
+            chat_id=chat_id,
+            message_id=message_id,
+            text=text,
+        )
+        return True
+    except RetryAfter as exc:
+        logger.warning("Telegram flood control: retry after %ss", exc.retry_after)
+        await asyncio.sleep(_retry_after_seconds(exc.retry_after))
+        return False
+    except Exception as exc:
+        if "not modified" in str(exc).lower():
+            return True
+        raise
+
+
+async def _reply_plain(message: Any, text: str) -> Any:
+    """Send one literal ACP stream chunk, retrying Telegram flood control."""
+    from telegram.error import RetryAfter
+
+    while True:
+        try:
+            return await message.reply_text(text)
+        except RetryAfter as exc:
+            logger.warning(
+                "Telegram flood control on reply: retry after %ss",
+                exc.retry_after,
+            )
+            await asyncio.sleep(_retry_after_seconds(exc.retry_after))
 
 
 # ---------------------------------------------------------------------------
@@ -410,45 +682,181 @@ class TelegramBridge:
         default_agent: str | None = None,
         bus: Optional[Any] = None,
         on_startup: list | None = None,
+        on_shutdown: list | None = None,
         history_service: Optional[Any] = None,
+        allowed_user_ids: set[int] | frozenset[int] | None = None,
+        shared_user: bool | None = None,
+        max_tracked_users: int | None = None,
+        config_env: Mapping[str, str] | None = None,
+        run_manager: Any | None = None,
     ) -> None:
         self.runner = runner
         self.bot_token = bot_token
         self.session_service = session_service
 
+        self._allowed_user_ids = (
+            frozenset(allowed_user_ids)
+            if allowed_user_ids is not None
+            else _parse_allowed_user_ids(
+                _config_value("TELEGRAM_ALLOWED_USER_IDS", config_env) or ""
+            )
+        )
+        self._allow_all_users = _parse_env_flag(
+            "TELEGRAM_ALLOW_ALL_USERS", config_env=config_env,
+        )
+        self._shared_user = (
+            shared_user
+            if shared_user is not None
+            else _parse_env_flag(
+                "SOULBOT_TELEGRAM_SHARED_USER",
+                config_env=config_env,
+            )
+        )
+        if self._shared_user and len(self._allowed_user_ids) != 1:
+            raise ValueError(
+                "SOULBOT_TELEGRAM_SHARED_USER requires exactly one "
+                "TELEGRAM_ALLOWED_USER_IDS entry"
+            )
+        self._max_tracked_users = (
+            _parse_positive_env_int(
+                "SOULBOT_TELEGRAM_MAX_TRACKED_USERS",
+                _DEFAULT_MAX_TRACKED_USERS,
+                config_env=config_env,
+            )
+            if max_tracked_users is None
+            else max_tracked_users
+        )
+        if (
+            isinstance(self._max_tracked_users, bool)
+            or not isinstance(self._max_tracked_users, int)
+            or self._max_tracked_users < 1
+        ):
+            raise ValueError("max_tracked_users must be a positive integer")
+
         # Multi-agent support
-        self.runners: dict[str, "Runner"] = runners or {runner.agent.name: runner}
+        self.runners: dict[str, "Runner"] = (
+            dict(runners) if runners is not None else {runner.agent.name: runner}
+        )
+        if not self.runners:
+            raise ValueError("runners must contain at least one agent")
         self.default_agent = default_agent or runner.agent.name
+        if self.default_agent not in self.runners:
+            raise ValueError("default_agent must identify an entry in runners")
         self.multi_agent = len(self.runners) > 1
 
         # User → current agent name mapping
         self._user_agent: dict[str, str] = {}
 
-        # User → current session_id mapping (Doc 20)
+        # User → current session_id mapping
         self._user_session: dict[str, str] = {}
 
         # User → chat_id cache (for scheduled task delivery)
         self._user_chat_cache: dict[str, int] = {}
 
+        # Bounds all transient per-user maps. Evicted identities recover their
+        # Agent/session from durable storage on the next update.
+        self._user_recency: OrderedDict[str, None] = OrderedDict()
+
         # EventBus (optional, for schedule.executed subscription)
         self._bus = bus
-        if bus:
-            bus.subscribe("schedule.executed", self._on_schedule_executed)
+        self._bus_subscribed = False
 
         # Startup coroutines (e.g. cron.start) — run in _post_init
         self._on_startup = on_startup or []
+        self._on_shutdown = on_shutdown or []
 
-        # Chat history service (Doc 22)
+        # Chat history service
         self._history_service = history_service
+
+        if run_manager is None:
+            from ..runs import SQLiteRunStore, SessionRunManager
+
+            run_manager = SessionRunManager(
+                SQLiteRunStore(":memory:"),
+                enable_heartbeat=False,
+            )
+            self._owns_run_manager = True
+        else:
+            self._owns_run_manager = False
+        self._run_manager = run_manager
+
+        self._proxy_url = (
+            _config_value("TELEGRAM_PROXY", config_env)
+            or os.environ.get("TELEGRAM_PROXY")
+            or os.environ.get("HTTPS_PROXY")
+        )
+        self._connect_timeout = _parse_positive_env_float(
+            "TELEGRAM_CONNECT_TIMEOUT_SECONDS",
+            _DEFAULT_TELEGRAM_CONNECT_TIMEOUT_SECONDS,
+            config_env=config_env,
+        )
+        self._read_timeout = _parse_positive_env_float(
+            "TELEGRAM_READ_TIMEOUT_SECONDS",
+            _DEFAULT_TELEGRAM_READ_TIMEOUT_SECONDS,
+            config_env=config_env,
+        )
+        self._startup_retry_delays = _parse_retry_delays(
+            "TELEGRAM_STARTUP_RETRY_DELAYS_SECONDS",
+            _DEFAULT_TELEGRAM_STARTUP_RETRY_DELAYS_SECONDS,
+            config_env=config_env,
+        )
 
         self.app: Any = None  # telegram.ext.Application
         self._running = False
+        self._connection_state = "STOPPED"
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._thread: Optional[threading.Thread] = None
+        self._stop_requested = threading.Event()
+        self._startup_ready = threading.Event()
+        self._polling_conflict_seen = threading.Event()
+        self._startup_error: Exception | None = None
+        self._lifecycle_lock = threading.Lock()
+
+    @property
+    def connection_state(self) -> str:
+        """Return STOPPED, STARTING, RETRYING, ONLINE, or OFFLINE."""
+        return self._connection_state
+
+    def wait(self, timeout: float | None = None) -> bool:
+        """Wait for the supervisor thread; return whether it is still alive."""
+        thread = self._thread
+        if thread is None:
+            return False
+        thread.join(timeout=timeout)
+        return thread.is_alive()
 
     # ------------------------------------------------------------------
     # Multi-agent helpers
     # ------------------------------------------------------------------
+
+    def _resolve_update_user_id(self, update: Any) -> str | None:
+        """Return an isolated SoulBot identity for an authorized Telegram user."""
+        telegram_user = getattr(update, "effective_user", None)
+        raw_id = getattr(telegram_user, "id", None)
+        if not isinstance(raw_id, int) or isinstance(raw_id, bool):
+            query = getattr(update, "callback_query", None)
+            raw_id = getattr(getattr(query, "from_user", None), "id", None)
+        if not isinstance(raw_id, int) or isinstance(raw_id, bool) or raw_id <= 0:
+            logger.warning("Rejected Telegram update without a valid user identity")
+            return None
+        if raw_id not in self._allowed_user_ids and (
+            self._allowed_user_ids or not self._allow_all_users
+        ):
+            logger.warning("Rejected Telegram update from a user outside the allowlist")
+            return None
+        user_id = DEFAULT_USER_ID if self._shared_user else f"telegram:{raw_id}"
+        self._touch_user_state(user_id)
+        return user_id
+
+    def _touch_user_state(self, user_id: str) -> None:
+        """Refresh an identity and evict the least recently active cache row."""
+        self._user_recency[user_id] = None
+        self._user_recency.move_to_end(user_id)
+        while len(self._user_recency) > self._max_tracked_users:
+            evicted, _ = self._user_recency.popitem(last=False)
+            self._user_agent.pop(evicted, None)
+            self._user_session.pop(evicted, None)
+            self._user_chat_cache.pop(evicted, None)
 
     def _get_runner_for_user(self, user_id: str) -> "Runner":
         """Get the Runner bound to a user (or default)."""
@@ -492,15 +900,17 @@ class TelegramBridge:
                 if user_id not in self._user_session:
                     self._user_session[user_id] = latest.id
                 logger.info(
-                    "Telegram last-agent restore: user=%s → agent=%s "
-                    "session=%s (from DB)",
-                    user_id, restored_agent, latest.id,
+                    "Telegram last-agent restore completed for agent=%s",
+                    restored_agent,
                 )
         except Exception as e:
-            logger.warning("last_agent restore failed: %s", e)
+            logger.warning(
+                "last_agent restore failed: %s",
+                public_exception_summary(e),
+            )
 
     async def _get_session_id_for_user(self, user_id: str) -> str:
-        """Get or auto-resume the session_id for a user (Doc 11).
+        """Get or auto-resume the session_id for a user.
 
         Cold-cache path (after restart or first message): restore last
         active agent via `_ensure_user_agent_loaded`, then look up the
@@ -524,10 +934,14 @@ class TelegramBridge:
             )
             if sessions:
                 sid = sessions[0].id
-                self._user_session[user_id] = sid
-                return sid
-        except Exception:
-            pass
+                if isinstance(sid, str) and sid:
+                    self._user_session[user_id] = sid
+                    return sid
+        except Exception as exc:
+            logger.warning(
+                "Telegram session restore failed; starting a new session: %s",
+                public_exception_summary(exc),
+            )
 
         # No existing session — use a default ID; Runner will create it
         import uuid
@@ -553,21 +967,34 @@ class TelegramBridge:
             raise ImportError(
                 "python-telegram-bot is required for Telegram support. "
                 "Install with: pip install 'python-telegram-bot>=20.0'"
-            )
+            ) from None
 
-        builder = ApplicationBuilder().token(self.bot_token).post_init(self._post_init)
+        builder = (
+            ApplicationBuilder()
+            .token(self.bot_token)
+            .post_init(self._post_init)
+            .post_shutdown(self._post_shutdown)
+        )
 
-        # Proxy support — reads from TELEGRAM_PROXY or HTTPS_PROXY env var.
-        # Examples:  http://127.0.0.1:7890  socks5://127.0.0.1:1080
-        proxy_url = os.environ.get("TELEGRAM_PROXY") or os.environ.get("HTTPS_PROXY")
-        if proxy_url:
-            from telegram.request import HTTPXRequest
-            request = HTTPXRequest(proxy=proxy_url, connect_timeout=30, read_timeout=30)
-            builder = builder.request(request).get_updates_request(HTTPXRequest(proxy=proxy_url, connect_timeout=30, read_timeout=30))
-            logger.info("Telegram using proxy: %s", proxy_url)
+        # Use the Agent-scoped Telegram settings. Process proxy variables remain
+        # a backwards-compatible fallback when the bridge is built directly.
+        from telegram.request import HTTPXRequest
+
+        request_options: dict[str, Any] = {
+            "connect_timeout": self._connect_timeout,
+            "read_timeout": self._read_timeout,
+        }
+        if self._proxy_url:
+            request_options["proxy"] = self._proxy_url
+            logger.info("Telegram proxy configured")
+        builder = builder.request(HTTPXRequest(**request_options)).get_updates_request(
+            HTTPXRequest(**request_options)
+        )
 
         self.app = builder.build()
+        self.app.add_error_handler(self._handle_application_error)
         self.app.add_handler(CommandHandler("start", self._handle_start))
+        self.app.add_handler(CommandHandler("help", self._handle_help))
         self.app.add_handler(CommandHandler("clear", self._handle_clear))
         self.app.add_handler(CommandHandler("history", self._handle_history))
         self.app.add_handler(CommandHandler("sessions", self._handle_sessions))
@@ -578,32 +1005,123 @@ class TelegramBridge:
         self.app.add_handler(CommandHandler("agent", self._handle_agent_switch))
         self.app.add_handler(CallbackQueryHandler(self._handle_callback))
         self.app.add_handler(
-            MessageHandler(filters.TEXT & ~filters.COMMAND, self._handle_message)
+            MessageHandler(filters.TEXT & ~filters.COMMAND, self._enqueue_message)
+        )
+        self.app.add_handler(
+            MessageHandler(filters.COMMAND, self._handle_unknown_command)
         )
         return self.app
+
+    async def _handle_application_error(self, update: Any, context: Any) -> None:
+        """Classify Telegram errors; retry networks and fail fast on conflicts."""
+        from telegram.error import Conflict, NetworkError
+
+        error = getattr(context, "error", None)
+        if not isinstance(error, BaseException):
+            logger.error("Telegram application reported an unknown error")
+            return
+
+        summary = public_exception_summary(error)
+        if isinstance(error, Conflict):
+            if self._polling_conflict_seen.is_set():
+                return
+            self._polling_conflict_seen.set()
+            logger.error(
+                "Telegram polling conflict: this bot token is already being "
+                "polled by another process or service. Stopping this Telegram "
+                "bridge; stop the duplicate poller, then restart SoulBot."
+            )
+            application = getattr(context, "application", None) or self.app
+            stop_running = getattr(application, "stop_running", None)
+            if not callable(stop_running):
+                logger.error(
+                    "Telegram polling conflict could not stop cleanly: "
+                    "Application.stop_running is unavailable"
+                )
+                return
+            try:
+                result = stop_running()
+                if inspect.isawaitable(result):
+                    await result
+            except Exception as stop_exc:
+                logger.error(
+                    "Telegram polling conflict could not stop cleanly: %s",
+                    public_exception_summary(stop_exc),
+                )
+            return
+        if isinstance(error, NetworkError):
+            if update is None:
+                logger.warning(
+                    "Telegram polling network error; automatic retry remains active: %s",
+                    summary,
+                )
+            else:
+                logger.warning("Telegram network operation failed: %s", summary)
+            return
+
+        logger.error("Telegram update handler failed: %s", summary)
 
     async def _post_init(self, application: Any) -> None:
         """Register bot commands with Telegram and run startup coroutines."""
         from telegram import BotCommand
 
         commands = [
-            BotCommand("start", "Start / show agent info"),
-            BotCommand("clear", "Clear and start new session"),
-            BotCommand("history", "Show recent history"),
-            BotCommand("sessions", "List all sessions"),
-            BotCommand("new", "Create a new session"),
-            BotCommand("session", "Switch to session by number"),
+            BotCommand(name, description)
+            for name, description, _usage in self._command_specs()
         ]
-        if self.multi_agent:
-            commands.append(BotCommand("agents", "Switch agent"))
         await application.bot.set_my_commands(commands)
+
+        if self._bus and not self._bus_subscribed:
+            self._bus.subscribe("schedule.executed", self._on_schedule_executed)
+            self._bus_subscribed = True
 
         # Run startup coroutines (e.g. CronScheduler.start)
         for coro_fn in self._on_startup:
             try:
                 await coro_fn()
             except Exception as exc:
-                logger.error("Startup callback failed: %s", exc)
+                logger.error(
+                    "Startup callback failed: %s",
+                    public_exception_summary(exc),
+                )
+        self._startup_error = None
+        self._connection_state = "ONLINE"
+        self._running = True
+        self._startup_ready.set()
+        logger.info("Telegram Bot polling online")
+
+    async def _post_shutdown(self, _application: Any) -> None:
+        """Run owned cleanup callbacks and release the EventBus subscription."""
+        for callback in self._on_shutdown:
+            try:
+                result = callback()
+                if inspect.isawaitable(result):
+                    await result
+            except Exception as exc:
+                logger.warning(
+                    "Shutdown callback failed: %s",
+                    public_exception_summary(exc),
+                )
+        if self._bus and self._bus_subscribed:
+            self._bus.unsubscribe("schedule.executed", self._on_schedule_executed)
+            self._bus_subscribed = False
+        if self._owns_run_manager:
+            try:
+                await self._run_manager.shutdown()
+            except Exception as exc:
+                logger.warning(
+                    "Run manager shutdown failed: %s",
+                    public_exception_summary(exc),
+                )
+        try:
+            from ..models.acp_llm import ACPLlm
+
+            await ACPLlm.close_current_loop_pools()
+        except Exception as exc:
+            logger.warning(
+                "ACP pool shutdown failed: %s",
+                public_exception_summary(exc),
+            )
 
     # ------------------------------------------------------------------
     # InlineKeyboard builder
@@ -632,12 +1150,48 @@ class TelegramBridge:
     # Command handlers
     # ------------------------------------------------------------------
 
+    def _command_specs(self) -> tuple[tuple[str, str, str], ...]:
+        specs = _BASE_COMMAND_SPECS
+        if self.multi_agent:
+            specs += _MULTI_AGENT_COMMAND_SPECS
+        return specs
+
+    def _command_help_html(self) -> str:
+        lines = ["<b>SoulBot commands</b>", ""]
+        for _name, description, usage in self._command_specs():
+            lines.append(f"<code>{usage}</code> — {_escape_html(description)}")
+        return "\n".join(lines)
+
+    async def _handle_help(self, update: Any, context: Any) -> None:
+        """/help — show every command available in the current mode."""
+        from telegram.constants import ParseMode
+
+        if self._resolve_update_user_id(update) is None:
+            return
+        await update.message.reply_text(
+            self._command_help_html(),
+            parse_mode=ParseMode.HTML,
+        )
+
+    async def _handle_unknown_command(self, update: Any, context: Any) -> None:
+        """Return an actionable response instead of dropping unknown commands."""
+        from telegram.constants import ParseMode
+
+        if self._resolve_update_user_id(update) is None:
+            return
+        await update.message.reply_text(
+            "Unknown command. Use /help to list available commands.\n\n"
+            + self._command_help_html(),
+            parse_mode=ParseMode.HTML,
+        )
+
     async def _handle_start(self, update: Any, context: Any) -> None:
         """/start — show agent info or agent selection menu."""
         from telegram.constants import ParseMode
-        from ..sessions.constants import DEFAULT_USER_ID
 
-        user_id = DEFAULT_USER_ID
+        user_id = self._resolve_update_user_id(update)
+        if user_id is None:
+            return
 
         if self.multi_agent:
             # Restore last-active agent from DB if cache is cold (post-restart).
@@ -656,7 +1210,7 @@ class TelegramBridge:
                 marker = " (current)" if name == current else ""
                 lines.append(f"  • <b>{_escape_html(name)}</b>{marker}: {_escape_html(desc)}")
             lines.append("")
-            lines.append("Use /agents to switch. Commands: /clear /history")
+            lines.append("Use /agents to switch agents and /help for all commands.")
 
             await update.message.reply_text(
                 "\n".join(lines),
@@ -675,7 +1229,7 @@ class TelegramBridge:
                 lines.append(f"Description: {_escape_html(agent.description)}")
             lines.append("")
             lines.append("Send a message to start chatting.")
-            lines.append("Commands: /clear /history")
+            lines.append("Use /help to list all commands.")
 
             await update.message.reply_text(
                 "\n".join(lines), parse_mode=ParseMode.HTML,
@@ -684,7 +1238,10 @@ class TelegramBridge:
     async def _handle_agents(self, update: Any, context: Any) -> None:
         """/agents — list available agents with selection buttons."""
         from telegram.constants import ParseMode
-        from ..sessions.constants import DEFAULT_USER_ID
+
+        user_id = self._resolve_update_user_id(update)
+        if user_id is None:
+            return
 
         if not self.multi_agent:
             agent = self.runner.agent
@@ -694,7 +1251,6 @@ class TelegramBridge:
             )
             return
 
-        user_id = DEFAULT_USER_ID
         await self._ensure_user_agent_loaded(user_id)
         current = self._get_agent_name_for_user(user_id)
 
@@ -716,7 +1272,10 @@ class TelegramBridge:
     async def _handle_agent_switch(self, update: Any, context: Any) -> None:
         """/agent <name> — switch to a specific agent."""
         from telegram.constants import ParseMode
-        from ..sessions.constants import DEFAULT_USER_ID
+
+        user_id = self._resolve_update_user_id(update)
+        if user_id is None:
+            return
 
         if not self.multi_agent:
             await update.message.reply_text("Only one agent available.")
@@ -733,7 +1292,6 @@ class TelegramBridge:
             await update.message.reply_text(f"Unknown agent: {target}\nAvailable: {names}")
             return
 
-        user_id = DEFAULT_USER_ID
         await self._switch_agent(user_id, target)
 
         agent = self.runners[target].agent
@@ -753,14 +1311,13 @@ class TelegramBridge:
         if not query.data or not query.data.startswith("agent:"):
             return
 
+        user_id = self._resolve_update_user_id(update)
+        if user_id is None:
+            return
         agent_name = query.data.split(":", 1)[1]
         if agent_name not in self.runners:
             await query.edit_message_text("Agent not found.")
             return
-
-        from ..sessions.constants import DEFAULT_USER_ID
-
-        user_id = DEFAULT_USER_ID
         await self._switch_agent(user_id, agent_name)
 
         agent = self.runners[agent_name].agent
@@ -773,18 +1330,20 @@ class TelegramBridge:
         )
 
     async def _switch_agent(self, user_id: str, agent_name: str) -> None:
-        """Switch a user to a different agent (Doc 21: keep current session)."""
+        """Switch Agent and restore that Agent's own latest Session lazily."""
+        previous_agent = self._get_agent_name_for_user(user_id)
         self._user_agent[user_id] = agent_name
-        # Doc 21: do NOT create new session — session belongs to CLI, not agent.
-        # last_agent will be updated on next Runner.run() call.
-        logger.info("User %s switched to agent: %s", user_id, agent_name)
+        if previous_agent != agent_name:
+            self._user_session.pop(user_id, None)
+        logger.info("Telegram user switched to agent: %s", agent_name)
 
     async def _handle_clear(self, update: Any, context: Any) -> None:
         """/clear — start a new session (old session kept in history)."""
         import uuid as _uuid
-        from ..sessions.constants import DEFAULT_USER_ID
 
-        user_id = DEFAULT_USER_ID
+        user_id = self._resolve_update_user_id(update)
+        if user_id is None:
+            return
         # Restore last-active agent first so the next message routes there,
         # not to default_agent. Without this, setting _user_session below
         # makes _get_session_id_for_user short-circuit past the restore.
@@ -795,21 +1354,36 @@ class TelegramBridge:
         await update.message.reply_text("New session started. Send a message to begin.")
 
     async def _handle_history(self, update: Any, context: Any) -> None:
-        """/history — show recent conversation history (Doc 22: from SQLite)."""
-        from ..sessions.constants import DEFAULT_USER_ID
-
-        user_id = DEFAULT_USER_ID
+        """/history — show recent conversation history (from SQLite)."""
+        user_id = self._resolve_update_user_id(update)
+        if user_id is None:
+            return
         await self._ensure_user_agent_loaded(user_id)
         agent_name = self._get_agent_name_for_user(user_id)
+        history_app = self._get_runner_for_user(user_id).app_name
 
-        # Prefer history service (Doc 22)
+        # Prefer durable history, scoped to the selected Session exactly as
+        # the command and user guide promise.
         if self._history_service:
+            session_id = await self._get_session_id_for_user(user_id)
             try:
-                messages = await self._history_service.get_agent_history(
-                    user_id, agent_name, limit=20
+                from ..history import history_for_app
+                scoped = history_for_app(self._history_service, history_app)
+                messages = await scoped.get_recent_session_history(
+                    session_id,
+                    user_id=user_id,
+                    agent=agent_name,
+                    limit=20,
                 )
-            except Exception:
-                messages = []
+            except Exception as exc:
+                logger.warning(
+                    "Telegram history query failed: %s",
+                    public_exception_summary(exc),
+                )
+                await update.message.reply_text(
+                    "Unable to read conversation history. Please try again."
+                )
+                return
 
             if not messages:
                 await update.message.reply_text("No conversation history.")
@@ -819,7 +1393,7 @@ class TelegramBridge:
             from telegram.constants import ParseMode
 
             lines: list[str] = []
-            for m in reversed(messages):  # chronological order
+            for m in messages:
                 dt = datetime.fromtimestamp(m.created_at).strftime("%H:%M")
                 role = "You" if m.role == "user" else "Bot"
                 snippet = m.content[:100]
@@ -848,10 +1422,17 @@ class TelegramBridge:
         lines = []
         count = 0
         for ev in reversed(session.events):
-            if ev.partial or not ev.content or not ev.content.parts:
+            if (
+                ev.partial
+                or ev.internal
+                or ev.synthetic
+                or not ev.content
+                or not ev.content.parts
+            ):
                 continue
             for part in ev.content.parts:
-                if part.text:
+                # doc 293: preview the delivered message, never the reasoning.
+                if part.text and getattr(part, "thought", None) is not True:
                     role = "You" if ev.author == "user" else ev.author
                     snippet = part.text[:100]
                     if len(part.text) > 100:
@@ -874,43 +1455,78 @@ class TelegramBridge:
         )
 
     # ------------------------------------------------------------------
-    # Session management commands (Doc 20)
+    # Session management commands
     # ------------------------------------------------------------------
 
     async def _handle_sessions(self, update: Any, context: Any) -> None:
-        """/sessions — list all sessions under this CLI (Doc 11)."""
+        """/sessions [page] — list the current Agent's sessions."""
         from datetime import datetime
         from telegram.constants import ParseMode
-        from ..sessions.constants import DEFAULT_USER_ID
 
-        user_id = DEFAULT_USER_ID
+        user_id = self._resolve_update_user_id(update)
+        if user_id is None:
+            return
         await self._ensure_user_agent_loaded(user_id)
         runner = self._get_runner_for_user(user_id)
+        agent_name = self._get_agent_name_for_user(user_id)
         try:
-            # Show ALL sessions under this CLI (not filtered by agent)
-            sessions = await self.session_service.list_all_sessions(
-                runner.app_name, user_id
+            sessions = await self.session_service.list_sessions(
+                runner.app_name,
+                user_id,
+                agent_name=agent_name,
             )
-        except Exception:
-            sessions = []
-
-        if not sessions:
-            await update.message.reply_text("No sessions found. Send a message to start.")
+        except Exception as exc:
+            logger.warning(
+                "Telegram session listing failed: %s",
+                public_exception_summary(exc),
+            )
+            await update.message.reply_text(
+                "Unable to list sessions. Please try again."
+            )
             return
 
+        if not sessions:
+            await update.message.reply_text(
+                f"No sessions found for {agent_name}. Send a message to start."
+            )
+            return
+
+        raw_args = getattr(context, "args", None)
+        args = raw_args if isinstance(raw_args, (list, tuple)) else []
+        try:
+            page = int(args[0]) if args else 1
+        except (TypeError, ValueError):
+            await update.message.reply_text("Usage: /sessions [page]")
+            return
+
+        page_size = 20
+        page_count = max(1, (len(sessions) + page_size - 1) // page_size)
+        if page < 1 or page > page_count:
+            await update.message.reply_text(
+                f"Invalid page. Available pages: 1-{page_count}."
+            )
+            return
+
+        start = (page - 1) * page_size
+        visible_sessions = sessions[start:start + page_size]
         current_sid = self._user_session.get(user_id)
-        lines = ["<b>Sessions:</b>", ""]
-        for idx, s in enumerate(sessions[:20], 1):
+        lines = [
+            f"<b>Sessions for {_escape_html(agent_name)}:</b>",
+            f"Page {page}/{page_count} · Total {len(sessions)}",
+            "",
+        ]
+        for idx, s in enumerate(visible_sessions, start + 1):
             dt = datetime.fromtimestamp(s.last_update_time).strftime("%m-%d %H:%M")
             title = s.title or s.id[:8]
             marker = " (current)" if s.id == current_sid else ""
-            agent_tag = f" ({_escape_html(s.last_agent)})" if s.last_agent else ""
             lines.append(
                 f"  {idx}. [{_escape_html(dt)}] "
-                f"<b>{_escape_html(title)}</b>{agent_tag}{marker}"
+                f"<b>{_escape_html(title)}</b>{marker}"
             )
         lines.append("")
         lines.append("/session &lt;number&gt; to switch | /new to create")
+        if page_count > 1:
+            lines.append("/sessions &lt;page&gt; to view another page")
 
         await update.message.reply_text(
             "\n".join(lines), parse_mode=ParseMode.HTML,
@@ -919,9 +1535,10 @@ class TelegramBridge:
     async def _handle_new_session(self, update: Any, context: Any) -> None:
         """/new — create a new session."""
         import uuid as _uuid
-        from ..sessions.constants import DEFAULT_USER_ID
 
-        user_id = DEFAULT_USER_ID
+        user_id = self._resolve_update_user_id(update)
+        if user_id is None:
+            return
         await self._ensure_user_agent_loaded(user_id)
         new_sid = str(_uuid.uuid4())
         self._user_session[user_id] = new_sid
@@ -931,10 +1548,10 @@ class TelegramBridge:
         )
 
     async def _handle_import(self, update: Any, context: Any) -> None:
-        """/load_history — import recent history into current session (Doc 22)."""
-        from ..sessions.constants import DEFAULT_USER_ID
-
-        user_id = DEFAULT_USER_ID
+        """/load_history — import recent history into the current session."""
+        user_id = self._resolve_update_user_id(update)
+        if user_id is None:
+            return
 
         if not self._history_service:
             await update.message.reply_text("History service not available.")
@@ -963,7 +1580,10 @@ class TelegramBridge:
                 user_id, agent_name,
             )
         except Exception as exc:
-            logger.warning("History import failed: %s", exc)
+            logger.warning(
+                "History import failed: %s",
+                public_exception_summary(exc),
+            )
             await update.message.reply_text("Failed to import history.")
             return
 
@@ -977,10 +1597,10 @@ class TelegramBridge:
             )
 
     async def _handle_session_switch(self, update: Any, context: Any) -> None:
-        """/session <number> — switch to a session by its list number (Doc 21)."""
-        from ..sessions.constants import DEFAULT_USER_ID
-
-        user_id = DEFAULT_USER_ID
+        """/session <number> — switch to a session by its list number."""
+        user_id = self._resolve_update_user_id(update)
+        if user_id is None:
+            return
         args = context.args
         if not args:
             await self._handle_sessions(update, context)
@@ -994,12 +1614,22 @@ class TelegramBridge:
 
         await self._ensure_user_agent_loaded(user_id)
         runner = self._get_runner_for_user(user_id)
+        agent_name = self._get_agent_name_for_user(user_id)
         try:
-            sessions = await self.session_service.list_all_sessions(
-                runner.app_name, user_id
+            sessions = await self.session_service.list_sessions(
+                runner.app_name,
+                user_id,
+                agent_name=agent_name,
             )
-        except Exception:
-            sessions = []
+        except Exception as exc:
+            logger.warning(
+                "Telegram session switch listing failed: %s",
+                public_exception_summary(exc),
+            )
+            await update.message.reply_text(
+                "Unable to list sessions. Please try again."
+            )
+            return
 
         if idx < 1 or idx > len(sessions):
             await update.message.reply_text(
@@ -1010,13 +1640,10 @@ class TelegramBridge:
         target = sessions[idx - 1]
         self._user_session[user_id] = target.id
 
-        # Auto-switch to session's agent (Doc 21)
-        if target.last_agent and target.last_agent in self.runners:
-            self._user_agent[user_id] = target.last_agent
-
         title = target.title or target.id[:8]
-        agent_info = f" -> agent: {target.last_agent}" if target.last_agent else ""
-        await update.message.reply_text(f"Switched to session: {title}{agent_info}")
+        await update.message.reply_text(
+            f"Switched to session: {title} (agent: {agent_name})"
+        )
 
     # ------------------------------------------------------------------
     # Message handler (core: producer-consumer streaming)
@@ -1043,9 +1670,7 @@ class TelegramBridge:
         origin_user = data.get("origin_user", "")
         chat_id = self._user_chat_cache.get(origin_user)
         if not chat_id:
-            logger.warning(
-                "Schedule result for user %s but no cached chat_id", origin_user
-            )
+            logger.warning("Schedule result has no cached Telegram chat destination")
             return
 
         entry_id = data.get("entry_id", "")
@@ -1071,7 +1696,8 @@ class TelegramBridge:
                     await self.app.bot.send_message(chat_id=chat_id, text=text)
                 except Exception as exc:
                     logger.error(
-                        "Failed to send schedule result to %s: %s", chat_id, exc
+                        "Failed to send schedule result: %s",
+                        public_exception_summary(exc),
                     )
 
     async def _broadcast_heartbeat(self, data: dict) -> None:
@@ -1097,27 +1723,59 @@ class TelegramBridge:
                     await self.app.bot.send_message(chat_id=chat_id, text=text)
                 except Exception as exc:
                     logger.warning(
-                        "Failed to broadcast heartbeat to %s: %s", chat_id, exc
+                        "Failed to broadcast heartbeat: %s",
+                        public_exception_summary(exc),
                     )
 
-    async def _handle_message(self, update: Any, context: Any) -> None:
-        """Handle text messages — route to Runner with streaming typewriter effect."""
+    async def _enqueue_message(self, update: Any, context: Any) -> None:
+        """Resolve routing in update order, then track the long run separately."""
+        user_id = self._resolve_update_user_id(update)
+        if user_id is None:
+            return
+        session_id = await self._get_session_id_for_user(user_id)
+        coroutine = self._handle_message(
+            update,
+            context,
+            user_id=user_id,
+            session_id=session_id,
+        )
+        create_task = getattr(getattr(context, "application", None), "create_task", None)
+        if callable(create_task):
+            create_task(coroutine, update=update, name="telegram-agent-run")
+            return
+        # Direct embedding and unit-test contexts may not expose Application.
+        await coroutine
+
+    async def _handle_message(
+        self,
+        update: Any,
+        context: Any,
+        *,
+        user_id: str | None = None,
+        session_id: str | None = None,
+    ) -> None:
+        """Route one message and stream ACP text without presentation transforms."""
         from telegram.constants import ChatAction
         from ..agents.invocation_context import RunConfig
-
-        from ..sessions.constants import DEFAULT_USER_ID
+        from ..events import Event
+        from ..runs import SessionKey
 
         user_message = update.message.text
-        user_id = DEFAULT_USER_ID
-        session_id = await self._get_session_id_for_user(user_id)
+        if user_id is None:
+            user_id = self._resolve_update_user_id(update)
+        if user_id is None:
+            return
+        if session_id is None:
+            session_id = await self._get_session_id_for_user(user_id)
 
         # Cache user_id → chat_id for scheduled task delivery
         self._user_chat_cache[user_id] = update.effective_chat.id
 
         runner = self._get_runner_for_user(user_id)
         logger.info(
-            "Telegram message from %s [%s]: %s",
-            user_id, runner.agent.name, user_message[:50],
+            "Telegram message received (agent=%s, chars=%d)",
+            runner.agent.name,
+            len(user_message),
         )
 
         # Send typing indicator
@@ -1125,309 +1783,379 @@ class TelegramBridge:
             await context.bot.send_chat_action(
                 chat_id=update.effective_chat.id, action=ChatAction.TYPING,
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug(
+                "Telegram typing indicator failed: %s",
+                public_exception_summary(exc),
+            )
 
-        # Multi-agent: prefix with agent name for clarity
-        prefix = f"**{runner.agent.name}**:\n" if self.multi_agent else ""
-
-        # Send placeholder message
-        placeholder = await update.message.reply_text(
-            md_to_html(f"{prefix}...") if prefix else "...",
-            parse_mode="HTML" if prefix else None,
-        )
+        # The placeholder is edited in place. It is never part of the ACP text.
+        placeholder = await update.message.reply_text("...")
 
         try:
-            # Shared buffer between producer and consumer.
-            # _turn_offset tracks where the current LLM turn starts in
-            # the buffer so that multi-turn tool-use responses accumulate
-            # instead of overwriting each other.
+            # This buffer is append-only. The ACP adapter has already applied
+            # the typed SHOW_THOUGHTS disclosure policy; Telegram never guesses,
+            # filters, or rewrites the ordinary Content it receives.
             buffer: dict[str, Any] = {
                 "text": "",
                 "done": False,
                 "error": None,
-                "_turn_offset": 0,
+                "_turn_partial": "",
             }
+            buffer_changed = asyncio.Event()
 
-            # Producer: collect LLM streaming chunks into buffer
+            # Producer: append every visible response delta in receive order.
             async def producer() -> None:
                 try:
-                    async for event in runner.run(
-                        user_id=user_id,
-                        session_id=session_id,
+                    key = SessionKey(runner.app_name, user_id, session_id)
+                    record = await self._run_manager.start_run(
+                        runner=runner,
+                        key=key,
                         message=user_message,
+                        source_channel="telegram",
                         run_config=RunConfig(
                             streaming=True,
                             max_message_length=3000,
                             context={
                                 "channel": "telegram",
                                 "user_id": user_id,
+                                "origin_channel": "telegram",
+                                "origin_user": user_id,
                             },
                         ),
+                    )
+                    async for durable_event in self._run_manager.subscribe(
+                        record.run_id,
+                        key=record.key,
                     ):
+                        event = Event.model_validate_json(durable_event.event_json)
+                        if event.reasoning is not None and event.reasoning.text:
+                            reasoning_text = event.reasoning.text
+                            buffer["text"] += reasoning_text
+
                         if event.partial and event.content and event.content.parts:
                             for part in event.content.parts:
                                 if part.text:
                                     buffer["text"] += part.text
-                        elif event.error_code:
+                                    buffer["_turn_partial"] += part.text
+
+                        if event.error_code:
                             buffer["error"] = (
                                 f"{event.error_code}: {event.error_message or ''}"
                             )
-                        elif (
+
+                        if (
                             not event.partial
                             and event.content
                             and event.content.parts
                         ):
-                            # Show tool name + compact response summary.
-                            # The Agent's final text reply still provides the
-                            # human-friendly summary; the tool echo here gives
-                            # observability into what actually ran (required
-                            # by TestProducerToolVisibility invariant).
-                            tool_lines: list[str] = []
-                            for part in event.content.parts:
-                                if part.function_call:
-                                    fc = part.function_call
-                                    tool_lines.append(f"\U0001f527 `{fc.name}`")
-                                elif part.function_response:
-                                    fr = part.function_response
-                                    resp = fr.response
-                                    if isinstance(resp, dict):
-                                        resp_text = " ".join(
-                                            f"{k}={v}" for k, v in resp.items()
-                                        )
-                                    else:
-                                        resp_text = str(resp) if resp is not None else ""
-                                    if resp_text:
-                                        tool_lines.append(
-                                            f"\u2705 `{fr.name}` \u2192 {resp_text}"
-                                        )
-                                    else:
-                                        tool_lines.append(f"\u2705 `{fr.name}`")
-                            if tool_lines:
-                                buffer["text"] += "\n".join(tool_lines) + "\n\n"
-                                buffer["_turn_offset"] = len(buffer["text"])
-
-                            # Final (complete) text response for this turn.
-                            # Replace only the current turn's portion
-                            # (from _turn_offset onward) to preserve
-                            # text from previous turns in multi-turn
-                            # tool-use conversations.
                             final_text = ""
                             for part in event.content.parts:
                                 if part.text:
                                     final_text += part.text
                             if final_text:
-                                # Strip L2 audit block at producer stage
-                                # so consumer never displays it
-                                try:
-                                    from ..l2_splitter import split_l2
-                                    final_text = split_l2(final_text).l1
-                                except Exception:
-                                    pass
-                                kept = buffer["text"][: buffer["_turn_offset"]]
-                                buffer["text"] = kept + final_text + "\n\n"
-                                buffer["_turn_offset"] = len(buffer["text"])
+                                partial_text = buffer["_turn_partial"]
+                                if not partial_text:
+                                    buffer["text"] += final_text
+                                elif final_text.startswith(partial_text):
+                                    buffer["text"] += final_text[len(partial_text) :]
+                                elif not partial_text.startswith(final_text):
+                                    logger.debug(
+                                        "Ignoring non-verbatim final snapshot after "
+                                        "ACP partial delivery (partial_chars=%d, "
+                                        "final_chars=%d)",
+                                        len(partial_text),
+                                        len(final_text),
+                                    )
+
+                        # A complete event closes the current LLM turn. Tool
+                        # control events are intentionally not synthesized into
+                        # user-visible text.
+                        if not event.partial:
+                            buffer["_turn_partial"] = ""
+                        buffer_changed.set()
                 except Exception as e:
-                    logger.error("Telegram producer error: %s", e)
-                    buffer["error"] = str(e)
+                    error_summary = public_exception_summary(e)
+                    logger.error("Telegram producer error: %s", error_summary)
+                    buffer["error"] = error_summary
                 finally:
                     buffer["done"] = True
+                    buffer_changed.set()
 
-            # Consumer: periodically update Telegram message (typewriter effect)
-            # Supports multi-message: when content exceeds _CHUNK_LIMIT,
-            # the current message is finalized and a new one is created.
+            # Consumer: update the same message with the complete raw prefix.
+            # Telegram's hard message limit is the only allowed split point;
+            # joining all physical messages always reconstructs buffer["text"].
             async def consumer() -> None:
-                from telegram.constants import ParseMode
+                messages: list[Any] = [placeholder]
+                rendered: list[str] = [""]
+                consecutive_failures = 0
+                final_failures = 0
 
-                last_displayed = ""
-                last_len = 0
-                current_msg = placeholder
-                msg_offset = 0          # char offset where current msg starts
-                overflow_msgs: list[Any] = []  # extra messages for long responses
-
-                while not buffer["done"] or len(buffer["text"]) > last_len:
+                while True:
+                    buffer_changed.clear()
                     current = buffer["text"]
-                    # Strip L2 audit block in real-time so it never flickers
+                    if buffer["done"] and buffer["error"]:
+                        separator = "\n\n" if current else ""
+                        current += f"{separator}Error: {buffer['error']}"
+                    if buffer["done"] and not current:
+                        current = "(empty response)"
+
                     try:
-                        from ..l2_splitter import split_l2
-                        current = split_l2(current).l1
-                    except Exception:
+                        chunks = _chunk_plain_text(current, _CHUNK_LIMIT)
+                        all_rendered = True
+                        for index, chunk in enumerate(chunks):
+                            if index >= len(messages):
+                                messages.append(await _reply_plain(update.message, chunk))
+                                rendered.append(chunk)
+                                continue
+                            if rendered[index] == chunk:
+                                continue
+                            changed = await _edit_plain(
+                                context.bot,
+                                messages[index].chat_id,
+                                messages[index].message_id,
+                                chunk,
+                            )
+                            if changed:
+                                rendered[index] = chunk
+                            else:
+                                all_rendered = False
+
+                        if buffer["done"] and all_rendered and len(rendered) >= len(chunks):
+                            delivered = "".join(rendered[: len(chunks)])
+                            if delivered != current:
+                                raise RuntimeError(
+                                    "Telegram delivery reconciliation failed"
+                                )
+                            logger.info(
+                                "Telegram ACP delivery completed (chars=%d, chunks=%d)",
+                                len(current),
+                                len(chunks),
+                            )
+                            break
+                        consecutive_failures = 0
+                        final_failures = 0
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as exc:
+                        consecutive_failures += 1
+                        logger.warning(
+                            "Telegram ACP delivery attempt failed; execution continues "
+                            "(attempt=%d, done=%s): %s",
+                            consecutive_failures,
+                            buffer["done"],
+                            public_exception_summary(exc),
+                        )
+                        if buffer["done"]:
+                            final_failures += 1
+                            if final_failures >= len(
+                                _DELIVERY_FINAL_RETRY_DELAYS_SECONDS
+                            ):
+                                logger.error(
+                                    "Telegram ACP delivery remained incomplete after "
+                                    "%d final attempts (received_chars=%d)",
+                                    final_failures,
+                                    len(current),
+                                )
+                                break
+                            await asyncio.sleep(
+                                _DELIVERY_FINAL_RETRY_DELAYS_SECONDS[
+                                    final_failures - 1
+                                ]
+                            )
+                            continue
+                        await asyncio.sleep(
+                            min(
+                                consecutive_failures
+                                * _DELIVERY_RETRY_INTERVAL_SECONDS,
+                                10.0,
+                            )
+                        )
+                        continue
+                    try:
+                        await asyncio.wait_for(
+                            buffer_changed.wait(),
+                            timeout=_STREAM_UPDATE_INTERVAL_SECONDS,
+                        )
+                    except asyncio.TimeoutError:
                         pass
 
-                    if current and current != last_displayed:
-                        # Progressive display: advance to next natural break
-                        target_len = min(
-                            last_len + max(len(current) // 4, 20),
-                            len(current),
-                        )
-                        display_end = target_len
-                        for i in range(
-                            target_len, min(target_len + 30, len(current))
-                        ):
-                            if current[i] in "\n.。!！?？,，:：;；":
-                                display_end = i + 1
-                                break
-
-                        display_text = current[:display_end]
-                        if display_text != last_displayed:
-                            # Text for the current message (from msg_offset)
-                            chunk_text = display_text[msg_offset:]
-                            show = (
-                                (prefix + chunk_text)
-                                if msg_offset == 0
-                                else chunk_text
-                            )
-
-                            # If exceeding limit, finalize and start new msg
-                            if len(show) > _CHUNK_LIMIT:
-                                # Find a clean break point
-                                bp = show[:_CHUNK_LIMIT].rfind("\n\n")
-                                if bp < _CHUNK_LIMIT * 0.3:
-                                    bp = show[:_CHUNK_LIMIT].rfind("\n")
-                                if bp < _CHUNK_LIMIT * 0.3:
-                                    bp = _CHUNK_LIMIT
-                                # Finalize current message
-                                await _edit_html(
-                                    context.bot,
-                                    current_msg.chat_id,
-                                    current_msg.message_id,
-                                    show[:bp],
-                                )
-                                # Start new message
-                                msg_offset += bp - (
-                                    len(prefix) if msg_offset == 0 else 0
-                                )
-                                try:
-                                    current_msg = await update.message.reply_text(
-                                        "..."
-                                    )
-                                    overflow_msgs.append(current_msg)
-                                except Exception:
-                                    pass
-                                # Re-derive chunk for new message
-                                chunk_text = display_text[msg_offset:]
-                                show = chunk_text
-
-                            html = md_to_html(show)
-                            try:
-                                await context.bot.edit_message_text(
-                                    chat_id=current_msg.chat_id,
-                                    message_id=current_msg.message_id,
-                                    text=html,
-                                    parse_mode=ParseMode.HTML,
-                                )
-                            except Exception as _edit_err:
-                                from telegram.error import RetryAfter as _RA
-                                if isinstance(_edit_err, _RA):
-                                    logger.warning("Flood control in consumer: %ss", _edit_err.retry_after)
-                                    await _notify_flood_control(context.bot, current_msg.chat_id, _edit_err.retry_after)
-                                    await asyncio.sleep(min(_edit_err.retry_after, 30))
-                                else:
-                                    try:
-                                        await context.bot.edit_message_text(
-                                            chat_id=current_msg.chat_id,
-                                            message_id=current_msg.message_id,
-                                            text=show,
-                                        )
-                                    except Exception:
-                                        pass
-                            last_displayed = display_text
-                            last_len = len(display_text)
-
-                    await asyncio.sleep(5.0)
-
-                # Store overflow msg list for final render to re-use
-                buffer["_overflow_msgs"] = overflow_msgs
-                buffer["_msg_offset"] = msg_offset
-                buffer["_current_msg"] = current_msg
-
-            # Run producer and consumer in parallel
-            await asyncio.gather(producer(), consumer())
-
-            # Final result — strip any remaining L2 audit block
-            final_response = buffer["text"] or ""
-            if buffer["error"]:
-                final_response = final_response + f"\n\n\u26a0\ufe0f Error: {buffer['error']}" if final_response else f"\u26a0\ufe0f Error: {buffer['error']}"
-            if not final_response:
-                final_response = "(empty response)"
-            try:
-                from ..l2_splitter import split_l2
-                final_response = split_l2(final_response).l1
-            except Exception:
-                pass
-            final_response = prefix + final_response
-
-            # Final HTML rendering — markdown-aware chunking
-            chunks = _chunk_markdown(final_response)
-            # Update first message (the placeholder)
-            await _edit_html(
-                context.bot, placeholder.chat_id, placeholder.message_id,
-                chunks[0],
-            )
-            # Send remaining chunks as new messages
-            # Re-use overflow messages created during streaming where possible
-            overflow = buffer.get("_overflow_msgs", [])
-            for ci, chunk in enumerate(chunks[1:]):
-                if ci < len(overflow):
-                    # Re-use existing overflow message
-                    await _edit_html(
-                        context.bot,
-                        overflow[ci].chat_id,
-                        overflow[ci].message_id,
-                        chunk,
-                    )
-                else:
-                    await _reply_html(update.message, chunk)
+            # Channel delivery is subordinate to execution. A Telegram edit or
+            # send failure is retried by the consumer and must never cancel ACP.
+            async with asyncio.TaskGroup() as tasks:
+                tasks.create_task(producer())
+                tasks.create_task(consumer())
 
         except Exception as e:
-            logger.error("Telegram handler error: %s", e)
+            error_summary = public_exception_summary(e)
+            logger.error("Telegram handler error: %s", error_summary)
             try:
                 await context.bot.edit_message_text(
                     chat_id=placeholder.chat_id,
                     message_id=placeholder.message_id,
-                    text=f"Error: {e}",
+                    text=f"Error: {error_summary}",
                 )
-            except Exception:
-                pass
+            except Exception as notify_exc:
+                logger.warning(
+                    "Telegram error notification failed: %s",
+                    public_exception_summary(notify_exc),
+                )
 
     # ------------------------------------------------------------------
     # Lifecycle
     # ------------------------------------------------------------------
 
     def start_in_thread(self) -> None:
-        """Start Telegram Long Polling in a background thread.
+        """Start Telegram Long Polling in a supervised background thread.
 
         Creates an independent event loop so it doesn't block
-        the main asyncio loop (e.g. uvicorn).
+        the main asyncio loop (e.g. uvicorn). Network bootstrap failures retry
+        with bounded, interruptible backoff while Web startup continues.
         """
 
         def _run() -> None:
-            if sys.platform == "win32":
-                asyncio.set_event_loop_policy(
-                    asyncio.WindowsProactorEventLoopPolicy()
-                )
-            self._loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(self._loop)
-            self.build_application()
-            self._running = True
-            logger.info("Telegram Bot polling started")
-            from telegram import Update
+            attempts = len(self._startup_retry_delays) + 1
+            terminal_state: str | None = None
+            try:
+                for attempt_index in range(attempts):
+                    if self._stop_requested.is_set():
+                        break
 
-            self.app.run_polling(allowed_updates=Update.ALL_TYPES)
+                    self._startup_ready.clear()
+                    self._connection_state = (
+                        "STARTING" if attempt_index == 0 else "RETRYING"
+                    )
+                    retry_delay: float | None = None
+                    loop = asyncio.new_event_loop()
+                    self._loop = loop
+                    asyncio.set_event_loop(loop)
+                    app: Any = None
+                    try:
+                        self.build_application()
+                        app = self.app
+                        if self._stop_requested.is_set():
+                            break
 
-        self._thread = threading.Thread(
-            target=_run, daemon=True, name="telegram-bot",
-        )
-        self._thread.start()
+                        # Probe initialization ourselves so a transient getMe
+                        # timeout is handled by this supervisor without PTB's
+                        # full bootstrap traceback. run_polling sees the app as
+                        # initialized and proceeds to post_init/polling.
+                        loop.run_until_complete(app.initialize())
+                        if self._stop_requested.is_set():
+                            break
+
+                        from telegram import Update
+
+                        app.run_polling(
+                            allowed_updates=Update.ALL_TYPES,
+                            bootstrap_retries=0,
+                            close_loop=False,
+                        )
+                        if self._stop_requested.is_set():
+                            break
+                        if self._polling_conflict_seen.is_set():
+                            terminal_state = "OFFLINE"
+                            break
+                        raise RuntimeError("Telegram polling stopped unexpectedly")
+                    except Exception as exc:
+                        self._startup_ready.clear()
+                        self._running = False
+                        if self._stop_requested.is_set():
+                            break
+
+                        self._startup_error = exc
+                        transient = _is_transient_telegram_startup_error(exc)
+                        if transient and attempt_index < len(
+                            self._startup_retry_delays
+                        ):
+                            retry_delay = self._startup_retry_delays[attempt_index]
+                            self._connection_state = "RETRYING"
+                            logger.warning(
+                                "Telegram startup network error on attempt %d/%d: "
+                                "%s; retrying in %.0fs",
+                                attempt_index + 1,
+                                attempts,
+                                public_exception_summary(exc),
+                                retry_delay,
+                            )
+                        else:
+                            terminal_state = "OFFLINE"
+                            logger.error(
+                                "Telegram startup failed after %d/%d attempts: %s. "
+                                "Web remains available; check Telegram network/proxy settings.",
+                                attempt_index + 1,
+                                attempts,
+                                public_exception_summary(exc),
+                            )
+                    finally:
+                        if app is not None and not loop.is_closed():
+                            with suppress(Exception):
+                                loop.run_until_complete(app.shutdown())
+                        if not loop.is_closed():
+                            loop.close()
+                        self.app = None
+                        self._loop = None
+
+                    if retry_delay is None:
+                        break
+                    if self._stop_requested.wait(retry_delay):
+                        break
+            finally:
+                self._running = False
+                self._startup_ready.clear()
+                if self._stop_requested.is_set():
+                    terminal_state = "STOPPED"
+                with self._lifecycle_lock:
+                    if self._thread is threading.current_thread():
+                        self._thread = None
+                    if terminal_state is not None:
+                        self._connection_state = terminal_state
+
+        with self._lifecycle_lock:
+            if self._thread is not None and self._thread.is_alive():
+                return
+            self._stop_requested.clear()
+            self._startup_ready.clear()
+            self._polling_conflict_seen.clear()
+            self._startup_error = None
+            self._connection_state = "STARTING"
+            self._loop = None
+            self._thread = threading.Thread(
+                target=_run, daemon=True, name="telegram-bot",
+            )
+            thread = self._thread
+            thread.start()
 
     def stop(self) -> None:
         """Stop Telegram Bot polling."""
+        self._stop_requested.set()
         self._running = False
-        if self.app and self._loop:
+        self._connection_state = "STOPPED"
+        self._startup_ready.clear()
+        loop = self._loop
+        if loop is not None and not loop.is_closed():
             try:
-                asyncio.run_coroutine_threadsafe(
-                    self.app.stop(), self._loop,
-                ).result(timeout=5)
-            except Exception:
-                pass
+                # run_polling() owns the loop and performs updater.stop(),
+                # Application.stop(), shutdown(), and post_shutdown() in its
+                # finally block once run_forever() returns.
+                loop.call_soon_threadsafe(loop.stop)
+            except Exception as exc:
+                logger.warning(
+                    "Telegram shutdown did not complete cleanly: %s",
+                    public_exception_summary(exc),
+                )
+        thread = self._thread
+        if thread is not None and thread is not threading.current_thread():
+            thread_alive = thread.is_alive()
+            if thread_alive:
+                thread.join(timeout=10)
+                thread_alive = thread.is_alive()
+                if thread_alive:
+                    logger.warning(
+                        "Telegram polling thread did not stop within 10 seconds"
+                    )
+            if not thread_alive:
+                with self._lifecycle_lock:
+                    if self._thread is thread:
+                        self._thread = None
         logger.info("Telegram Bot stopped")

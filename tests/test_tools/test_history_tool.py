@@ -1,11 +1,11 @@
-"""Tests for search_history tool (Doc 22 Step 8)."""
+"""Tests for the search_history tool."""
 
-import time
+from types import SimpleNamespace
 
 import pytest
 
 from soulbot.history import InMemoryChatHistoryService
-from soulbot.tools.history_tool import create_history_tool
+from soulbot.tools.history_tool import create_history_tool, inject_history_tool
 
 
 @pytest.fixture
@@ -77,5 +77,36 @@ class TestSearchHistoryTool:
 
         fn = create_history_tool(history_svc, default_agent="agent_a")
         result = await fn(limit=3)
-        lines = [l for l in result.strip().split("\n") if l.strip()]
+        lines = [line for line in result.strip().split("\n") if line.strip()]
         assert len(lines) == 3
+
+    async def test_tool_context_isolates_history_by_current_user(self, history_svc):
+        await history_svc.add_message(
+            "default", "agent_a", "s-default", "user", "private default history"
+        )
+        await history_svc.add_message(
+            "telegram:42", "agent_a", "s-42", "user", "telegram user history"
+        )
+        fn = create_history_tool(history_svc, default_agent="agent_a")
+        tool_context = SimpleNamespace(
+            session=SimpleNamespace(user_id="telegram:42"),
+        )
+
+        result = await fn(tool_context=tool_context)
+
+        assert "telegram user history" in result
+        assert "private default history" not in result
+
+    def test_history_tool_injection_is_idempotent(self, history_svc):
+        agent = SimpleNamespace(name="agent_a", tools=[])
+
+        assert inject_history_tool(agent, history_svc) is True
+        assert inject_history_tool(agent, history_svc) is False
+        assert [tool.name for tool in agent.tools] == ["search_history"]
+
+    def test_existing_search_history_tool_keeps_precedence(self, history_svc):
+        custom_tool = SimpleNamespace(name="search_history")
+        agent = SimpleNamespace(name="agent_a", tools=[custom_tool])
+
+        assert inject_history_tool(agent, history_svc) is False
+        assert agent.tools == [custom_tool]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import aclosing
 from typing import AsyncGenerator
 
 from ..events.event import Event
@@ -27,8 +28,11 @@ class SequentialAgent(BaseAgent):
         self, ctx: InvocationContext
     ) -> AsyncGenerator[Event, None]:
         for agent in self.sub_agents:
-            async for event in agent.run_async(ctx):
-                yield event
-                # Stop the pipeline if an agent signals escalation
-                if event.actions and event.actions.escalate:
-                    return
+            async with aclosing(agent.run_async(ctx)) as agent_run:
+                async for event in agent_run:
+                    yield event
+                    # Stop the pipeline if an agent signals escalation
+                    if event.actions and event.actions.escalate:
+                        return
+            if ctx.end_invocation:
+                return

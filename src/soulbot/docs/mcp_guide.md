@@ -1,129 +1,109 @@
-# MCP Server Configuration Guide
+# MCP Configuration and Trust Guide
 
-MCP (Model Context Protocol) servers extend agent capabilities by providing
-additional tools (database access, web search, file I/O, APIs, etc.).
+MCP (Model Context Protocol) lets an ACP provider session discover external
+tools. In SoulBot, distinguish the framework-owned Python-tool bridge from MCP
+servers configured by a provider CLI. They have different ownership and
+security boundaries.
 
-SoulBot agents communicate with CLI backends (Claude Code, Gemini CLI, OpenCode)
-via ACP. Each CLI session can be configured with MCP servers at session creation
-time through the `mcpServers` parameter.
+## SoulBot Python tools
 
----
+SoulBot bridges declared Python tools for `claude-acp/*` Agents. For
+`codex-acp/*`, the bridge requires `prompt_format="aisp_host"`, declared Host
+tools, and advertised `systemPrompt` and HTTP MCP capabilities. On these
+routes, SoulBot:
 
-## Configuration Format
+1. converts their function schemas to MCP tool schemas;
+2. starts an authenticated Streamable HTTP endpoint on `127.0.0.1`;
+3. gives each physical ACP client an independent bearer token;
+4. captures the structured tool call;
+5. executes the Python function through the normal SoulBot callback, timeout,
+   State, Artifact, Event, and observability path; and
+6. returns the completed result to the same ACP Session.
 
-MCP servers are specified as a list of objects in `session/new`:
+This endpoint is internal framework plumbing. Do not add it to a CLI config,
+publish its URL, persist its token, or execute the same Python function in a
+second MCP handler. Other providers use their own ACP capabilities and do not
+silently receive a prompt-emulated equivalent when SoulBot cannot preserve the
+trusted tool contract.
+
+For `prompt_format="aisp_host"`, stable Host policy goes into Claude's
+trusted Session metadata or the top-level `systemPrompt` on the Codex Host
+route. Dynamic SDK blocks and typed current-turn user input remain in an AISP
+query referencing that policy. Their JSON `role` fields do not create native
+ACP roles. SoulBot owns tool registration and dispatch, SoulACP handles
+connector transport, and SoulRun executes AIAP programs and AISP skills.
+
+## External MCP servers
+
+The standard SoulBot `LlmAgent` and generated `.env` do not currently expose a
+generic per-Agent `mcp_servers` setting. SoulBot creates `ACPConfig` from its
+reviewed environment contract and appends the internal MCP bridge on the
+supported Claude and Codex Host routes.
+
+If the selected provider CLI supports MCP servers in its own configuration,
+configure and authenticate them using that CLI's current documentation. CLI
+configuration paths, transport support, inheritance, and Session behavior are
+provider- and version-specific. Do not assume a server configured for one CLI
+is visible to another, or that a provider-level server is available merely
+because SoulBot sent an empty ACP `mcpServers` list.
+
+Library integrations that need programmatic Session MCP definitions should
+construct and validate `soulacp.ACPConfig(mcp_servers=[...])` in an explicit
+integration layer. That is a code-level trust decision, not a supported
+SoulBot `.env` shortcut. Preserve SoulBot's internal bridge entry when
+customizing a bridged client. Replacing the list can remove declared Agent tools.
+
+## Server definition shape
+
+For a SoulACP stdio definition, use the absolute executable path on the host
+running the provider, an `args` array of strings, and an `env` array of
+`name`/`value` objects. Use `env: []` when the server needs no extra variables.
 
 ```json
 {
-  "mcpServers": [
-    {
-      "name": "server-name",
-      "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-package", "/path"],
-      "env": {
-        "API_KEY": "your-key"
-      }
-    }
+  "name": "reviewed-server",
+  "command": "/absolute/path/to/server-executable",
+  "args": ["--flag", "value"],
+  "env": [
+    {"name": "LOG_LEVEL", "value": "info"}
   ]
 }
 ```
 
-### Fields
+Do not place a real secret in a tracked JSON file. Inject secrets through a
+deployment secret manager or process environment, and confirm whether the ACP
+client copies that environment into child processes.
 
-| Field     | Type       | Required | Description                                  |
-|-----------|------------|----------|----------------------------------------------|
-| `name`    | string     | Yes      | Unique identifier for this server            |
-| `command` | string     | Yes      | Executable to launch (e.g. `npx`, `node`, `python`) |
-| `args`    | string[]   | No       | Command-line arguments                       |
-| `env`     | object     | No       | Extra environment variables for the process  |
+## Security checklist
 
----
+- Treat every MCP server as executable code with the SoulBot/CLI process
+  permissions. Loopback transport is not an operating-system sandbox.
+- Pin and review package origin and version; avoid runtime `npx -y` downloads
+  in controlled deployments.
+- Restrict filesystem roots, network destinations, database accounts, and
+  destructive operations to the minimum required scope.
+- Review the CLI's own approval and sandbox controls for untrusted or
+  write-capable tools. `ACP_AUTO_APPROVE=true` allows automatic approval of
+  permission requests received by the connector; it does not establish an OS
+  sandbox. The old unprefixed `AUTO_APPROVE_PERMISSIONS` is not an
+  `ACPConfig.from_env()` setting.
+- Do not expose MCP bearer tokens, arguments, tool results, or credentials in
+  logs, OTel attributes, screenshots, prompts, or support bundles.
+- Set timeouts and idempotency controls at the actual I/O boundary. Cancelling
+  an ACP wait cannot prove an external side effect did not finish.
+- Review tool-name collisions. A provider built-in tool, external MCP tool,
+  and SoulBot Python tool with similar names are not interchangeable.
 
-## Common MCP Server Examples
+## Troubleshooting
 
-### Filesystem Access
-
-```json
-{
-  "name": "filesystem",
-  "command": "npx",
-  "args": ["-y", "@modelcontextprotocol/server-filesystem", "/allowed/path"]
-}
-```
-
-### Web Search (Brave)
-
-```json
-{
-  "name": "brave-search",
-  "command": "npx",
-  "args": ["-y", "@anthropic-ai/mcp-server-brave-search"],
-  "env": {
-    "BRAVE_API_KEY": "your-api-key"
-  }
-}
-```
-
-### SQLite Database
-
-```json
-{
-  "name": "sqlite",
-  "command": "npx",
-  "args": ["-y", "@anthropic-ai/mcp-server-sqlite", "/path/to/database.db"]
-}
-```
-
-### GitHub
-
-```json
-{
-  "name": "github",
-  "command": "npx",
-  "args": ["-y", "@anthropic-ai/mcp-server-github"],
-  "env": {
-    "GITHUB_TOKEN": "ghp_xxx"
-  }
-}
-```
-
-### Custom Python MCP Server
-
-```json
-{
-  "name": "custom-tools",
-  "command": "python",
-  "args": ["-m", "my_mcp_server"],
-  "env": {}
-}
-```
-
----
-
-## Where to Configure
-
-### Option 1: Per-Agent (agent.py)
-
-Set MCP servers in the agent's configuration or environment so they are passed
-to the ACP client during `session/new`. Currently SoulBot passes `mcpServers: []`
-by default in all ACP clients (`claude_client.py`, `gemini_client.py`,
-`opencode_client.py`).
-
-### Option 2: CLI-Level
-
-Configure MCP servers in the CLI's own config file:
-
-- **Claude Code**: `~/.claude/claude_desktop_config.json` → `mcpServers` section
-- **Gemini CLI**: `~/.gemini/settings.json` → `mcpServers` section
-
-CLI-level servers are always available regardless of SoulBot config.
-
----
-
-## Notes
-
-- MCP servers run as child processes of the CLI backend, not SoulBot itself.
-- Each server provides tools that the LLM can discover and invoke autonomously.
-- Server processes are started when the session begins and stopped when it ends.
-- Keep the number of MCP servers minimal to reduce startup latency.
-- Store API keys in environment variables, not in code or config files.
+1. Confirm which provider and model the Agent selected.
+2. Confirm the CLI is authenticated and can see the server outside SoulBot.
+3. Distinguish a provider built-in tool from an ACP Session MCP server.
+4. For SoulBot Python tools, verify the Agent declares the tool. On Codex,
+   also confirm `aisp_host` mode and the required ACP capabilities. Inspect
+   privacy-safe bridge diagnostics.
+5. Treat `session/set_model` "Method not found" as a provider model-selection
+   capability issue, not an MCP registration failure.
+6. Never resolve a tool failure by disabling authentication, binding the MCP
+   endpoint to a non-loopback address, or embedding tool instructions in user
+   prompt text.

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from unittest.mock import patch
-import pytest
 
 
 class TestTrustCheck:
@@ -97,7 +96,7 @@ class TestTrustCheck:
     def test_decay_inactive(self, mock_config, tmp_path):
         """Trust decay: T3 + 100 days inactive → should decay to T2"""
         import sqlite3 as _sqlite3
-        from trust_check import decay_inactive, _TRUST_LEVELS
+        from trust_check import decay_inactive
         db_path = tmp_path / "aibp.db"
 
         # Build table + insert expired record directly (bypass set_trust timestamp issue)

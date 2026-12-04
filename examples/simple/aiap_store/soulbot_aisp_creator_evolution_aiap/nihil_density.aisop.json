@@ -7,13 +7,13 @@
       "flow_format": "mermaid",
       "id": "aiap_creator.nihil_density",
       "program_id": "dev.aiap_creator.nihil_density",
-      "name": "soulbot_aisp_creator_evolution v1.0.0 — NihilDensity",
+      "name": "soulbot_aisp_creator_evolution v1.3.0 — NihilDensity",
       "output_mode": {
         "L0": "Output JSON in ENGLISH: {intent, confidence, route, state, op}",
         "L1": "Output helpfully in User's exact language and script variant",
         "output": "L1"
       },
-      "version": "1.0.0",
+      "version": "1.3.0",
       "token_estimate": "~12K tokens",
       "trust_level": 4,
       "summary": "Audit AISOP files for non-execution content (nihil density). GH1-GH7 detection, per-file density gate (GREEN/YELLOW/RED), tiered improvement, trend analysis, suggestion persistence tracking.",

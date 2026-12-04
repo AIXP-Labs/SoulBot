@@ -2,7 +2,7 @@
   "schema_version": "mcp-1.0-prep",
   "manifest_type": "aiap_tool_directory",
   "aiap_id": "soulbot_aisp_creator_evolution_aiap",
-  "aiap_version": "0.2.0",
+  "aiap_version": "1.3.0",
   "aiap_pattern": "D",
   "trust_level": 4,
   "governance": {
@@ -172,7 +172,7 @@
     },
     {
       "name": "resolve_target",
-      "description": "Deterministic evolution-target resolution + sovereignty guard (target != runner operand integrity). Replaces the LLM-inferred AUTHORITATIVE TARGET RESOLUTION prose rule (PipelineStart step1(b), B1 v2.30.0) that the sub-agent repeatedly ignored (cache/105). READ-ONLY of all inputs except the _index.json target fields it writes. Reads _index.user_message (authoritative operand source) + _index.target (runner/executor) + workspace_dir; deterministically extracts the explicit target (absolute-path regex first, then '{name}_aiap' name scan); resolves to the actual AISOP directory; runs SOVEREIGNTY GUARD (exit 1 OPERAND_AMBIGUITY when the user named a different explicit target yet it collapses onto the runner; ALLOW when the user explicitly named the runner itself = legitimate engine-style self-evolution); on success atomically writes authoritative _index.target_aiap_dir + pipeline_context.target_aiap_dir + creator_directory. Pure stdlib (argparse/json/os/re/sys); never touches *.aisop.json / AIAP.md / agent_card.json / quality_baseline.json / governance files.",
+      "description": "Deterministic evolution-target resolution + sovereignty guard (target != runner operand integrity). Replaces the LLM-inferred AUTHORITATIVE TARGET RESOLUTION prose rule (PipelineStart step1(b), B1 v2.30.0) that the sub-agent repeatedly ignored (cache/105). READ-ONLY of all inputs except the _index.json target fields it writes under the v6 engine. Engine-aware (Engine v7 docs 13/14): under the v7 engine (cache carries _run_input.json and _index.json engine_version 7.x) it reads _run_input.json user_message (authoritative operand source) + routed.dir (runner/executor) + registry_roots, searches the registry roots first and then the store found from the runner (--store-name; a registry-root hit wins over its store twin, twins reported), drops the runner when the message names it and exactly one other program by bare name (D6), and writes NOTHING (report index_written=false; the node carries target_aiap_dir in its node-commit payload); under the v6 engine it reads _index.user_message + _index.target + workspace_dir; deterministically extracts the explicit target (absolute-path regex first, then '{name}_aiap' name scan); resolves to the actual AISOP directory; runs SOVEREIGNTY GUARD (exit 1 OPERAND_AMBIGUITY when the user named a different explicit target yet it collapses onto the runner; ALLOW when the user explicitly named the runner itself = legitimate engine-style self-evolution); on success under v6 atomically writes authoritative _index.target_aiap_dir + pipeline_context.target_aiap_dir + creator_directory (v7: print only). Report creator_directory = the creator running the tool. One implementation shared by the AIAP / AINP / AISP creators (three constants differ: NAME_SUFFIX, STORE_NAME_DEFAULT, CHOSEN_OUTSIDE_CODE). Pure stdlib (argparse/json/os/re/sys); never touches *.aisop.json / AIAP.md / agent_card.json / quality_baseline.json / governance files.",
       "path": "tool_dirs/resolve_target.py",
       "language": "python",
       "runtime": "python3",
@@ -240,13 +240,13 @@
         "0": "SUCCESS — target resolved + sovereignty guard passed; _index written unless --dry-run",
         "1": "FAILURE — OPERAND_AMBIGUITY / NO_TARGET_IN_MESSAGE / NO_MATCH / INDEX_NOT_FOUND"
       },
-      "invocation": "python tool_dirs/resolve_target.py --cache_dir=<path> [--dry-run]",
+      "invocation": "python tool_dirs/resolve_target.py --cache_dir=<path> [--dry-run] [--store-name=<dir>] [--chosen=<dir>]",
       "added_in_version": "2.41.0",
       "consumed_by": "main.aisop.json PipelineStart.step1(b) Evolve branch (SOLE AUTHORITY for evolution target resolution; HARD_FAIL HALT on TOOL-MISSING or exit 1)"
     },
     {
       "name": "attestation_advance",
-      "description": "Deterministic SOLE-AUTHORITY advancement of quality_baseline.json attestation_chain (dict-aware) + final_adjusted_reconciliation to the current version + current governance_hash. Root-fixes ATTESTATION_CHAIN_STALE (band-out E1 SG-10): the on-disk attestation_chain is a version-keyed DICT, which governance_hash.py's isinstance(chain,list) branch silently no-ops on, freezing the chain several versions behind. SIBLING tool to governance_hash.py — CONSUMES the canonical top-level governance_hash, NEVER recomputes it. Mirrors governance_hash.py pattern: read top-level version+governance_hash -> DICT-AWARE APPEND-ONLY INSERT 'v{current}' entry {version, from=immediately-prior semver-max key no-skip, governance_hash=current, prev pointer} leaving existing entries untouched -> advance top-level attestation_chain_length -> sync evolution_history.{current} final_adjusted/deferred_reconciled note to cite current version+hash (no stale 'synced; <old hash>') -> ATOMIC .tmp+os.replace -> read-back verify. LLM/ReviewFinalize MUST NOT fill these provenance fields directly. --verify-only emits ATTESTATION_CHAIN_STALE (read-only detector).",
+      "description": "Deterministic SOLE-AUTHORITY advancement of quality_baseline.json attestation_chain (dict-aware) + final_adjusted_reconciliation to the current version + current governance_hash. Root-fixes ATTESTATION_CHAIN_STALE (band-out E1 SG-10): the on-disk attestation_chain is a version-keyed DICT, which governance_hash.py's isinstance(chain,list) branch silently no-ops on, freezing the chain several versions behind. SIBLING tool to governance_hash.py — CONSUMES the canonical top-level governance_hash, NEVER recomputes it. Mirrors governance_hash.py pattern: read top-level version+governance_hash -> DICT-AWARE APPEND-ONLY INSERT 'v{current}' entry {version, from=immediately-prior semver-max key no-skip, governance_hash=current, prev pointer} leaving existing entries untouched -> advance top-level attestation_chain_length -> sync evolution_history.{current} final_adjusted/deferred_reconciled note to cite current version+hash (no stale 'synced; <old hash>') -> for flat chains, deterministically recompute integrity_hash and chain_integrity_hash when complete declared material exists -> ATOMIC .tmp+os.replace -> read-back verify. LLM/ReviewFinalize MUST NOT fill these provenance fields directly. --verify-only emits ATTESTATION_CHAIN_STALE (read-only detector). Explicit --maintenance-evidence mode appends a separately scoped metadata-maintenance record bound to current package bytes and real local reports. It records all_pass=false, pipeline_run_id=null, full_evaluation=NOT_PERFORMED, full_pipeline_completed=false and quality_claim=NOT_REASSESSED; old scores and sealed entries are preserved. --verify-only rechecks retained maintenance evidence and reports verification_scope; exit 0 in this mode certifies the declared metadata/evidence consistency only.",
       "path": "tool_dirs/attestation_advance.py",
       "language": "python",
       "runtime": "python3",
@@ -266,6 +266,10 @@
           "verify_only": {
             "type": "boolean",
             "description": "--verify-only: READ-ONLY ATTESTATION_CHAIN_STALE detector (no writes), reused by ValidateStep.step3 MF29 QUAD-SYNC"
+          },
+          "maintenance_evidence": {
+            "type": "string",
+            "description": "--maintenance-evidence: package-relative JSON path containing current version/hash, raw file receipts and real governance_hash/code_trust/targeted_regression reports; optional, used for explicit maintenance instead of a full Creator evaluation."
           }
         },
         "required": [
@@ -280,7 +284,8 @@
             "enum": [
               "SUCCESS",
               "FAILURE",
-              "ATTESTATION_CHAIN_STALE"
+              "ATTESTATION_CHAIN_STALE",
+              "MAINTENANCE_EVIDENCE_INVALID"
             ]
           },
           "current_version": {
@@ -298,20 +303,28 @@
           },
           "verify_failures": {
             "type": "array"
+          },
+          "verification_scope": {
+            "type": "string",
+            "description": "governance_metadata_alignment for a verified maintenance record; structural/evidence scope, not a new quality assessment."
+          },
+          "full_evaluation": {
+            "type": "string",
+            "description": "NOT_PERFORMED for maintenance records; existing quality measurements retain their original provenance."
           }
         }
       },
       "exit_codes": {
-        "0": "SUCCESS — chain advanced + read-back verified (advance mode) | all-pass (verify-only)",
-        "1": "FAILURE / ATTESTATION_CHAIN_STALE — read-back mismatch, missing file, or stale chain"
+        "0": "SUCCESS — requested chain or maintenance-evidence consistency verified; inspect verification_scope/full_evaluation. Maintenance success does not claim a complete Creator evaluation.",
+        "1": "FAILURE / ATTESTATION_CHAIN_STALE / MAINTENANCE_EVIDENCE_INVALID — read-back mismatch, missing file, stale chain, or invalid/changed maintenance evidence"
       },
-      "invocation": "python tool_dirs/attestation_advance.py --program_dir=<path> [--verify-only]",
+      "invocation": "python -B tool_dirs/attestation_advance.py --program_dir=<path> [--verify-only | --maintenance-evidence=<package-relative-json>]",
       "added_in_version": "2.47.0",
       "consumed_by": "review.aisop.json Finalize.step3 (after governance_hash TRI-SYNC AND P23 deferred-score reconciliation; SOLE AUTHORITY for attestation_chain advancement; HARD_FAIL on TOOL-MISSING or exit 1); ValidateStep.step3 MF29 QUAD-SYNC (--verify-only ATTESTATION_CHAIN_STALE detector)"
     },
     {
       "name": "aisp_suite",
-      "description": "EMBEDDED READ-ONLY AISP V1.0.0 VALIDATION SUITE (G1, added v0.2.0) — used to validate the creator's PRODUCT (AISP single-file skill-packages), NOT the creator's own AIAP governance. This is a read-only copy from the authoritative upstream D:\\workspace\\AISP-Protocol (tools/ + schemas/); the copy is never written back to upstream. Contents under tool_dirs/aisp_suite/: aisp_validate.py (M1-M6 static conformance + safety + non_negotiable enforced_by binding; R1-R7 runtime rules honestly reported NOT RUN unless a runtime trace is supplied — never washed to PASS), aisp_check_runtime_trace.py (R-rule runtime conformance from a trace JSON), aisp_hash.py (canonical AISP provenance/registry hash for product publication), aisp_readme.py (transitive dependency of aisp_validate for README-marker M-checks), and schemas/ (aisp-contract-v1, runtime-trace-v1, tool-capabilities-v1, registry-manifest-v1). DISTINCT from the four creator-own AIAP governance tools above (snapshot_audit/governance_hash/resolve_target/attestation_advance) which remain the FROZEN sovereignty/governance toolset.",
+      "description": "EMBEDDED READ-ONLY AISP V1.0.0 VALIDATION SUITE (G1, added v0.2.0) — used to validate the creator's PRODUCT (AISP single-file skill-packages), NOT the creator's own AIAP governance. The suite (tools + schemas) is fully embedded inside this creator — self-contained; nothing is read from or written to any external repository at runtime. Contents under tool_dirs/aisp_suite/: aisp_validate.py (M1-M7 static conformance + safety + non_negotiable enforced_by binding; R1-R7 runtime rules honestly reported NOT RUN unless a runtime trace is supplied — never washed to PASS), aisp_check_runtime_trace.py (R-rule runtime conformance from a trace JSON), aisp_hash.py (canonical AISP provenance/registry hash for product publication), aisp_readme.py (deterministic README projection), aisp_skill_md.py (mandatory M7 executor interface generation and check), aisp_validate_agent_skill_bridge.py (shared M7 bridge validation), and schemas/ (aisp-contract-v1, runtime-trace-v1, tool-capabilities-v1, registry-manifest-v1). DISTINCT from the four creator-own AIAP governance tools above (snapshot_audit/governance_hash/resolve_target/attestation_advance) which remain the FROZEN sovereignty/governance toolset.",
       "path": "tool_dirs/aisp_suite/aisp_validate.py",
       "language": "python",
       "runtime": "python3",
@@ -343,19 +356,90 @@
       },
       "invocation": "python tool_dirs/aisp_suite/aisp_validate.py --json <skill_folder> [--runtime-trace <trace> --tool-capabilities <caps>]",
       "added_in_version": "0.2.0",
-      "consumed_by": "main.aisop.json ValidateStep.step1 (G3 PRODUCT validation — authoritative M1-M6); generate.aisop.json GenerateAISOP.step14 (SCHEMA_PRECHECK product M-rule read)",
+      "consumed_by": "main.aisop.json ValidateStep.step1 and generate.aisop.json SaveDraft.step2 (authoritative M1-M7 checks after saving SKILL.md and README.md); GenerateAISOP.step14 is structural preflight only",
       "boundary": "PRODUCT-validation only; read-only embed; NOT a creator-self governance tool; upstream is read-only (copy-out only)"
+    },
+    {
+      "name": "compute_sha256",
+      "description": "Deterministic READ-ONLY SHA-256 digest computation for AISP REVISION FIDELITY (added v1.3.0). SOLE AUTHORITY for the digest_before/digest_after values consumed by generate.aisop.json MermaidSync.step4 (REVISION FIDELITY CHECK): the LLM MUST NOT self-compute or fabricate a hash — a cryptographic digest cannot be produced by reasoning, so this tool computes it from the actual written-to-disk file bytes and the fidelity check keys on its output. Pure stdlib (argparse/hashlib/json/os/sys). Read-only: never writes, never modifies the file(s) it hashes. --file <path> hashes one file -> {path, sha256, size_bytes, status}; --files <p1> <p2> ... hashes many -> {status, results:[...]}. Exit 0 SUCCESS, exit 1 FAILURE (file not found/unreadable). DISTINCT from the four FROZEN creator-own AIAP governance tools (snapshot_audit/governance_hash/resolve_target/attestation_advance) — this is a product-revision fidelity utility, not a governance-hash authority.",
+      "path": "tool_dirs/compute_sha256.py",
+      "language": "python",
+      "runtime": "python3",
+      "annotations": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "--file: single file path to hash"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "--files: multiple file paths to hash"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "SUCCESS",
+              "FAILURE"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string",
+            "description": "64-char lowercase SHA-256 hex digest of the file bytes"
+          },
+          "size_bytes": {
+            "type": "integer"
+          },
+          "results": {
+            "type": "array"
+          }
+        }
+      },
+      "exit_codes": {
+        "0": "SUCCESS — digest(s) computed",
+        "1": "FAILURE — file not found / unreadable / no --file or --files given"
+      },
+      "invocation": "python tool_dirs/compute_sha256.py --file <path> | python tool_dirs/compute_sha256.py --files <path1> <path2> ...",
+      "added_in_version": "1.3.0",
+      "consumed_by": "generate.aisop.json MermaidSync.step4 (SOLE AUTHORITY for revision-fidelity digest_before/digest_after; LLM MUST NOT self-compute)"
     }
   ],
   "tool_metadata": {
-    "total_tools": 5,
+    "total_tools": 6,
     "languages": [
       "python"
     ],
     "dependencies": [],
     "tool_classes": {
-      "creator_aiap_governance_frozen": ["snapshot_audit", "governance_hash", "resolve_target", "attestation_advance"],
-      "embedded_product_validation_readonly": ["aisp_suite"]
+      "creator_aiap_governance_frozen": [
+        "snapshot_audit",
+        "governance_hash",
+        "resolve_target",
+        "attestation_advance"
+      ],
+      "embedded_product_validation_readonly": [
+        "aisp_suite"
+      ],
+      "revision_fidelity_readonly": [
+        "compute_sha256"
+      ]
     }
   },
   "security": {

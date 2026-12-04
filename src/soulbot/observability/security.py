@@ -1,12 +1,10 @@
-"""Fix 13 — injection detection + Agents Rule of Two capability flags.
+"""Injection detection + Agents Rule of Two capability flags.
 
 Helpers used by LLM call sites to emit ``security.injection.suspected``
 events and by SOULBOT_CMD dispatch to flag ``security.rule_of_two.triple``.
 
 This module only **observes** — it never blocks. Add hard-block gating
-later (v4.0+) if threat data justifies it.
-
-Reference: Doc 11 v3.2 §5.6 / Doc 12 v2.3 §8.2
+later if threat data justifies it.
 """
 from __future__ import annotations
 

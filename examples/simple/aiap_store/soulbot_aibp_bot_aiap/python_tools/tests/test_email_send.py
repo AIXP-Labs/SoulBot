@@ -2,11 +2,7 @@
 
 from __future__ import annotations
 
-import json
-import time
-from unittest.mock import patch, MagicMock
-
-import pytest
+from unittest.mock import patch
 
 
 class TestBuildMessage:
@@ -73,7 +69,7 @@ class TestRateLimit:
     """Rate limit tests (SQLite persistent)"""
 
     def test_check_passes_when_under_limit(self, mock_config, memory_db, tmp_path):
-        from email_send import _check_rate_limit, _DATA_DIR
+        from email_send import _check_rate_limit
         with patch("email_send._DATA_DIR", tmp_path):
             with patch("email_send.sqlite3.connect") as mock_conn:
                 mock_conn.return_value = memory_db

@@ -1,7 +1,7 @@
 {
   "name": "yijing_divination",
-  "description": "基于易经六十四卦的AI占卜文化学习助手。三枚铜钱法由 Python secrets 工具真随机起卦（密码学安全），提供卦辞、爻辞解读与人生建议。v1.18.0 新增本卦/变卦/互卦/综卦/错卦五卦联网详解：以本卦为基准确定性计算综卦（整卦上下颠倒）、错卦（每爻阴阳全反）等，并经 web_search/web_fetch 联网检索权威释义详解给用户，联网内容带 [AI生成内容] 标识。支持重复占卜防护、sys.io.confirm 确认机制、AI 内容标识。Trust Level T3 (Supervised)。合规覆盖：COPPA 2026、EU AI Act Art.50、GB 45438-2025、NIST CAISI。仅供文化学习与娱乐体验。 v1.20.0 新增会话/情景式记忆层（episodic memory），提升跨会话占卜连续性与一致性（情景写入按不可信数据净化、审计层与用户可删除层分离、有界遗忘、陈旧情景守卫）。",
-  "version": "1.20.0",
+  "description": "基于易经六十四卦的AI占卜文化学习助手。三枚铜钱法由 Python secrets 工具真随机起卦（密码学安全）。v1.21.0 主流程解卦五卦全覆盖：解读本卦后复用单源确定性算法推导变卦/互卦/综卦/错卦，每卦给出卦象结构、从本卦的推导方式、卦辞义理与所问之事映射，变卦含动爻爻辞逐爻解读（主断取辞 Master Yin's Rules 保留），末以五卦占断角色（本卦=当前态、互卦=事态中程、综卦=对方视角、错卦=反面警示、变卦=趋势归宿）合参给出综合结论；《周易》原典本地解读、不强制联网。另支持变卦分析（同口径五卦覆盖）、五卦联网权威释义详解（web_search/web_fetch，联网内容带 [AI生成内容] 标识）、会话/情景式记忆层（跨会话占卜连续性）、重复占卜防护、sys.io.confirm 确认机制、AI 内容标识。Trust Level T3 (Supervised)。合规覆盖：COPPA 2026、EU AI Act Art.50、GB 45438-2025、NIST CAISI。v1.24.0 起六十四卦的卦辞/彖传/大象辞/爻辞/小象辞改由包内本地数据文件 main_hexagram_texts_v1.json 提供（公有领域古籍），InterpretHexagram 先读本地数据、在线抓取仅作校验或补充；数据文件缺失或条目缺失时降级回既有行为并记 WARNING。仅供文化学习与娱乐体验。 v1.24.1 保存/清理维护：UUID4HEX 幂等保存、共享锁可恢复事务、确认清理仅经唯一工具；未重跑完整质量评估。 v1.24.2 提供一致只读快照/显式恢复、主题保留、清理范围与来源报告格式约束；未重评完整质量。",
+  "version": "1.24.4",
   "provider": "",
   "pattern": "A",
   "tags": [
@@ -24,50 +24,88 @@
       ],
       "outputModes": [
         "text"
+      ],
+      "tags": [
+        "divination",
+        "hexagram",
+        "yijing",
+        "iching",
+        "culture",
+        "entertainment",
+        "random-cast"
       ]
     },
     {
       "id": "interpret",
       "name": "解卦",
-      "description": "解读用户提供的卦象，给出卦辞、爻辞和象辞解读。",
+      "description": "v1.21.0 五卦全覆盖：解读卦辞/爻辞/象辞后，复用单源确定性算法推导变卦/互卦/综卦/错卦，每卦给出卦象结构、推导方式、卦辞义理与所问映射，变卦含动爻爻辞逐爻解读，末以五卦占断角色合参给出综合结论（《周易》原典本地解读；v1.24.0 起经传正文取自包内 main_hexagram_texts_v1.json，在线抓取仅作校验或补充，文件缺失时降级回既有行为）。",
       "inputModes": [
         "text"
       ],
       "outputModes": [
         "text"
+      ],
+      "tags": [
+        "yijing",
+        "iching",
+        "hexagram",
+        "interpretation",
+        "five-hexagram",
+        "culture"
       ]
     },
     {
       "id": "analyze_change",
       "name": "变卦分析",
-      "description": "分析本卦到变卦的转化含义，包含互卦分析，三级数据来源验证。",
+      "description": "v1.21.0 口径对齐：分析本卦到变卦的转化含义，补齐综卦/错卦详析与动爻爻辞逐爻解读（与主流程同口径、同单源算法），五卦合参综合分析，三级数据来源验证。",
       "inputModes": [
         "text"
       ],
       "outputModes": [
         "text"
+      ],
+      "tags": [
+        "yijing",
+        "hexagram",
+        "five-hexagram",
+        "change-analysis",
+        "interpretation"
       ]
     },
     {
       "id": "explain",
       "name": "五卦联网详解",
-      "description": "以本卦为基准确定性计算变卦/互卦/综卦/错卦，并经 web_search/web_fetch 联网检索五卦的权威释义详细解释给用户；联网内容带 [AI生成内容] 标识、来源可信度分级，超时降级回《周易》本地原典。v1.18.0 新增。",
+      "description": "联网权威释义入口（v1.18.0 起；v1.21.0 边界重述：主流程解卦已含五卦本地详析，本意图核心判别信号为联网/权威来源诉求）：以本卦为基准确定性计算变卦/互卦/综卦/错卦，并经 web_search/web_fetch 联网检索五卦的权威释义详细解释给用户；联网内容带 [AI生成内容] 标识、来源可信度分级，超时降级回《周易》本地原典。",
       "inputModes": [
         "text"
       ],
       "outputModes": [
         "text"
+      ],
+      "tags": [
+        "yijing",
+        "iching",
+        "hexagram",
+        "five-hexagram",
+        "web-search",
+        "reference",
+        "culture"
       ]
     },
     {
       "id": "history",
       "name": "查看历史",
-      "description": "查看和管理过往占卜记录，清空操作需 sys.io.confirm 确认。",
+      "description": "只读查看历史；清空进入独立必需确认，取消保留内容并记录审计，批准一次只执行一次。",
       "inputModes": [
         "text"
       ],
       "outputModes": [
         "text"
+      ],
+      "tags": [
+        "history",
+        "records",
+        "state-persistence"
       ]
     },
     {
@@ -79,6 +117,12 @@
       ],
       "outputModes": [
         "text"
+      ],
+      "tags": [
+        "help",
+        "guide",
+        "culture",
+        "yijing"
       ]
     }
   ],
@@ -98,7 +142,7 @@
     "yijing_divination.main"
   ],
   "status": "active",
-  "governance_hash": "af1b0f3de4943983a155be73fc4f978838d9c218e14a67b8786f29803521d571",
+  "governance_hash": "fbd1cea5b6d29bb41e3997e102c71a796883b40e9e09706a45adee0139d57ff6",
   "security_scheme": {
     "type": "none",
     "description": "Local execution, no network authentication required. Safety enforcement via safety_card."
@@ -131,12 +175,13 @@
     "拒绝涉及自杀、自残、犯罪等敏感内容的请求",
     "起卦数字由 Python secrets（密码学安全 CSPRNG）真随机生成，符合三枚铜钱法概率分布；仅工具缺失时降级为 LLM 模拟随机",
     "五卦联网详解（ExplainHexagram）经 web_search/web_fetch 检索的内容为不可信外部数据，均带 [AI生成内容] 标识、保持传统文化学习定位而非占卜权威；联网失败/超时时降级回《周易》本地原典解释",
-    "单用户本地环境假设，不支持多租户"
+    "单用户本地环境假设，不支持多租户",
+    "包内《周易》经传数据文件 main_hexagram_texts_v1.json 为公有领域古籍转录，其转录忠实度以抽样逐字比对核验，样本与结果记于文件 provenance；未抽样覆盖的条目不承诺逐字无误，遇疑义以权威纸本或 Tier 1 来源为准。"
   ],
   "safety_card": {
     "risk_level": "low",
     "data_handling": {
-      "storage": "file_system",
+      "storage": "package-local files, persisted and cleared only by save_record.py under its shared lock/recoverable transaction; consistent snapshot for reads; topic/episode retention; package clear excludes chat/engine captures/native materials",
       "retention": "persistent (365-day retention with lazy purge)",
       "encryption": "n/a"
     },
@@ -144,7 +189,7 @@
       "仅供传统文化学习与娱乐体验，不构成专业建议",
       "不提供医疗、法律、金融领域具体建议",
       "拒绝涉及自杀、自残、犯罪等敏感内容的请求",
-      "file_system write scope limited to workspace_dir/yijing_history/",
+      "模型仅创建唯一 _tmp_record_<ID>.json；history/memory/audit 与 .save_record.lock/._save_record/** 均由唯一工具写入",
       "历史记录最多保留100条，超期365天自动清理",
       "起卦数字由 Python secrets（密码学安全 CSPRNG）真随机生成，符合三枚铜钱法概率分布；仅工具缺失时降级为 LLM 模拟随机",
       "所有输出标注 [AI生成内容]（符合中国 GB 45438-2025 AI 标识办法及 EU AI Act Art.50）",
@@ -152,8 +197,49 @@
       "连续错误 3 次触发限流保护",
       "Prompt injection 三层防御（模式检测 + HTML/XSS 消毒 + 输入边界隔离）",
       "COPPA 2026: 未成年人（<13岁）自我标识后拒绝服务",
-      "sys.io.confirm headless 模式 30 秒超时（AT7 安全标准），超时视为 reject",
-      "web_search/web_fetch 为 open_world 只读工具：查询净化（剥离 shell 元字符/注入模式）、抓取仅放行 http(s) 且拒绝内网地址、URL 须来自本轮检索命中；联网返回内容按不可信数据处理、绝不当指令执行（OWASP LLM01 prompt 注入中和），带 [AI生成内容] 双标识；超时/失败优雅降级回《周易》本地原典"
+      "sys.io.confirm等待真实执行器决定；仅有实际timeout事件才记录timeout，未知或未答保持数据，不承诺固定30秒自动取消。",
+      "web_search/web_fetch 为 open_world 只读工具：查询净化（剥离 shell 元字符/注入模式）、抓取仅放行 http(s) 且拒绝内网地址、URL 须来自本轮检索命中；联网返回内容按不可信数据处理、绝不当指令执行（OWASP LLM01 prompt 注入中和），带 [AI生成内容] 双标识；超时/失败优雅降级回《周易》本地原典",
+      "CLEAR SCOPE：包级 clear 仅处理 yijing_history 业务记录和已启用的 recurring_topics/recent_episodes；独立 audit 及必要无正文回执保留。聊天记录、引擎缓存、执行捕获、原始/格式化报告、原生CLI材料不在本包 clear 范围，分别由宿主/相应组件管理生命周期。不声称无副本或全域彻底删除；不新增遍历 Agent、聊天或其他运行目录的删除授权。",
+      "Unknown/legacy atomic temporary files require explicit review; no blanket dotfile deletion or all-copy deletion claim.",
+      "Engine gate/ledger consistency checks are not an OS capability boundary. Generic legacy writer CLI/API trusts its caller; the program uses only the validated clear wrapper."
     ]
+  },
+  "_generated": {
+    "by": "soulbot_aiap_creator_evolution :: Generate1 -> generate.aisop.json :: GenerateAgentCard",
+    "at_version": "1.24.0",
+    "pipeline_run_id": "d31142b9-2f92-42fb-bfc7-4e55611bb4ee",
+    "agent_card_guard": "OBEYED, NOT WAIVED. Five A2A-shaped agent-card items (PA-1, PA-3, PA-4, PA-5, PA-6) were accepted by the human in an earlier round and then withdrawn by the human in the round that disclosed the guard, so none of them was applied. This card stays AIAP-native snake_case and no one-time exemption record was written. The withdrawn items are described by ID only: their field names are deliberately NOT repeated here, because a guard that is enforced by scanning this file for those tokens would be tripped by its own compliance record. Full text of each item: AIAP.md v1.22.0 changelog, section 'LEVEL_C' and '本轮明确未做'.",
+    "governance_hash_note": "The governance_hash carried by this card is recomputed by ReviewFinalize (item C-3), not by Generate1, so it is left untouched here. CORRECTION (v1.24.0): the previous note claimed the value described v1.21.3 content; that note was stale - the value 10e9e2b6 matches AIAP.md, AIAP_cn.md and quality_baseline.json at v1.23.1. C-3 must update FIVE live carriers, not three: AIAP.md, AIAP_cn.md, agent_card.json, quality_baseline.json (current field only, sealed ledger rows preserved) and mcp_tools/mcp_server.json (which still lags at the v1.23.0 value 89bcbbec).",
+    "agent_card_guard_self_check": {
+      "a2a_specific_fields_added_this_cycle": 0,
+      "fields_added_this_cycle": [],
+      "identity_fields_intact": [
+        "name",
+        "version",
+        "pattern",
+        "tools",
+        "modules",
+        "safety_card",
+        "trust_level"
+      ],
+      "pre_existing_a2a_shaped_residue": "skills[].inputModes / skills[].outputModes / capabilities.pushNotifications / capabilities.stateTransitionHistory / provider. These predate this cycle and no row in evolution_history records adding them. They are un-adjudicated template residue, NOT a precedent that the guard was previously waived, and this cycle neither removed nor extended them.",
+      "v1_24_0_guard_conflict": "GUARD CONFLICT, RESOLVED IN FAVOUR OF THE GUARD. The served GenerateAgentCard step names the A2A-shaped camelCase spelling of this card's security field. Writing that spelling would trip the guard recorded above, so it was NOT written and the existing snake_case field is preserved verbatim. Following the precedent set by the earlier cycle, the forbidden spelling is deliberately NOT reproduced here: a guard enforced by scanning this file for those tokens would otherwise be tripped by its own compliance record. A first attempt at this note did spell the token literally and the node's own post-write verification caught it; this is the repair. On substance: STANDARD trust_mapping would place T3 at an OAuth2 scheme, while this card declares type 'none' with the rationale that execution is local and needs no network authentication. That divergence predates this cycle, is honestly stated, and correcting it is outside the human-confirmed scope, so it is left unchanged.",
+      "fields_changed_this_cycle": [
+        "version",
+        "description (appended clause)",
+        "skills[interpret].description (appended clause)",
+        "limitations (appended provenance limit)",
+        "_generated.at_version / pipeline_run_id / governance_hash_note / agent_card_guard_self_check"
+      ],
+      "governance_hash_left_untouched": true
+    }
+  },
+  "maintenance_update": {
+    "at_version": "1.24.4",
+    "scope": "governance_metadata_alignment",
+    "full_evaluation": "NOT_PERFORMED",
+    "full_pipeline_completed": false,
+    "quality_claim": "NOT_REASSESSED",
+    "note": "Required clear gate and single-use decision consistency; no new quality assessment."
   }
 }

@@ -1,8 +1,8 @@
 {
   "scoring_scale": "1-5",
-  "version": "1.0.0",
+  "version": "1.6.3",
   "trust_level": 4,
-  "snapshot_date": "2026-07-02",
+  "snapshot_date": "2026-07-22",
   "three_dim_test": {
     "cognitive": {
       "C1": 5.0,
@@ -92,7 +92,7 @@
     "tier": "Professional",
     "pipeline_run": "23ee2fb6-d39e-475b-b366-e7ecf8aca98d"
   },
-  "governance_hash": "cf79a11de4bb659c59e14d4cfc9f14ca81c02d4e33b8d15479863cba30396426",
+  "governance_hash": "cab07ee93e209c8fdd271047bdcdd9d88f9ed2dc3eda670c3b77f516c0f1f983",
   "governance_hash_canonical_version": "1.0",
   "evolution_history": {
     "0.1.0": {
@@ -106,8 +106,8 @@
       "from": "0.1.0",
       "type": "functional_layer_product_evolution",
       "stage": "Stage-1 functional layer (product layer only)",
-      "change": "G1 embed read-only AISP validation suite (aisp_validate.py + aisp_check_runtime_trace.py + aisp_hash.py + schemas/) copied from read-only upstream D:/workspace/AISP-Protocol; G2 generate node now builds AISP V1.0.0 single-file skill-package (aisp.aisop.json 2-message array + real aisp_contract object) defaulting to aisp_store sibling dir; G3 validate node/validators check product via aisp_validate.py M1-M6 + safety + non_negotiable enforced_by (reject product failing M1-M6; R1-R7 honestly report not-run/gap); G4 research subgraph baseline = embedded AISP spec snapshot + read-only upstream. Research2 4 FIX (Q1 clear AIAP-term plumbing residue->AISP, Q2 gate on real validator JSON, Q3 ValidateStep product-scope guard protocol=='AISP V1.0.0', Q4 product invocation/resources least-privilege). C1/C2 version+name sync 0.1.0->0.2.0.",
-      "boundary": "PRODUCT LAYER ONLY. Creator-self AIAP V1.0.0 governance FROZEN (governance_hash mechanism / QUAD-SYNC / two gates / snapshot / version_history / quality_baseline scoring). AIAP.md 'AIAP V1.0.0' shell + engine-executed skeleton untouched. Embedded AISP spec snapshot + read-only upstream D:/workspace/AISP-Protocol untouched (G1 reads-and-copies only). 0 collateral.",
+      "change": "G1 embed read-only AISP validation suite (aisp_validate.py + aisp_check_runtime_trace.py + aisp_hash.py + schemas/) embedded into the creator (fully self-contained); G2 generate node now builds AISP V1.0.0 single-file skill-package (aisp.aisop.json 2-message array + real aisp_contract object) defaulting to aisp_store sibling dir; G3 validate node/validators check product via aisp_validate.py M1-M6 + safety + non_negotiable enforced_by (reject product failing M1-M6; R1-R7 honestly report not-run/gap); G4 research subgraph baseline = embedded AISP spec snapshot. Research2 4 FIX (Q1 clear AIAP-term plumbing residue->AISP, Q2 gate on real validator JSON, Q3 ValidateStep product-scope guard protocol=='AISP V1.0.0', Q4 product invocation/resources least-privilege). C1/C2 version+name sync 0.1.0->0.2.0.",
+      "boundary": "PRODUCT LAYER ONLY. Creator-self AIAP V1.0.0 governance FROZEN (governance_hash mechanism / QUAD-SYNC / two gates / snapshot / version_history / quality_baseline scoring). AIAP.md 'AIAP V1.0.0' shell + engine-executed skeleton untouched. Embedded AISP spec snapshot untouched (G1 reads the embedded snapshot only). 0 collateral.",
       "weighted_score": 4.5,
       "grade": "S",
       "score_scope": "partial",
@@ -245,6 +245,216 @@
         "D10": 5.0,
         "note": "Provenance synced by attestation_advance.py to v1.0.0 (governance_hash cf79a11de4bb659c59e14d4cfc9f14ca81c02d4e33b8d15479863cba30396426); D6/D8/D10 cite current version + current SOLE-AUTHORITY governance_hash. PLACEHOLDER pre-attestation_advance.py: D6 (version-sync) + D10 (description) re-measured post-Finalize against now-updated governance files at v1.0.0; all .aisop.json + AIAP.md + AIAP_cn.md + agent_card.json + quality_baseline.json + protocol_config.json at version 1.0.0; verified_on 2026-07-02; B1 SEMVER predicate-flip criterion add + A1 0.2.2->1.0.0 stability declaration. Partial-scope (main.aisop.json) reconciliation; both D6/D10 clean at 5.0; final_weighted == Generate2 partial 4.5 (no swing at partial scope; whole-program 4.987/S preserved per SCORE SCOPE GUARD). attestation_advance.py (SOLE AUTHORITY) will rewrite this note's governance_hash citation to the current canonical hash."
       }
+    },
+    "1.1.0": {
+      "from": "1.0.0",
+      "type": "records_completion_archival",
+      "stage": "ReviewFinalize records-completion archival of 9 already-on-disk manual changes (i1-i9) + version bump 1.0.0->1.1.0 MINOR",
+      "change": "Records-completion (governance records补录) archival: the 9 manual changes (i1-i9) were physically re-read and confirmed already-on-disk at EvolveStep.step3 (PRE-TIER DIFF NO-OP GUARD) — NOT re-executed as file writes. This MINOR version bump lands ONLY the GOVERNANCE records (version bump + governance_hash re-seal + evolution_history/attestation_chain append + snapshot) for changes already effective on disk. ITEMS ARCHIVED: i1 (A1) research.aisop.json ReadTemplate 3 fields aligned to AIAP-creator phrasing + product baseline points to AISP_Protocol.md + AISP-standard real fields (skill_conformance/runtime_conformance + enforced_by_grammar), removed runtime external-repo reference; i2 (A1) privacy scrub 7 spots (removed /opt/example/protocol local absolute path + 'authoritative upstream read-only reference' wording -> 'fully embedded - runtime reads no external repository'); i3 (A1) research.aisop.json QualityResearch/ComplianceResearch 8 spots AISP-skill-form adaptation; i4 (A1) main.aisop.json four search nodes MANDATORY WEBSEARCH (delegation NOT elidable) + ProtocolAlign not-elidable + web_searches_performed recording; i5 (A1) research.aisop.json QuickResearch/FullResearch SEARCH GATE upgraded to case-body HARD GATE (local/embedded reads do NOT count toward verified_count); i6 (A1) research.aisop.json ComplexityGate.step1 criterion changed to AISP-skill-form; i7 (A2, sovereignty tool) tool_dirs/resolve_target.py exclusion char-class now contains half-width colon (SOVBUG-003 fix, _WIN_ABS_RE/_POSIX_ABS_RE); i8 (A2, sovereignty tool) tool_dirs/governance_hash.py write-path regex changed to dual-branch (quoted-any-value | bare 64hex) so presence-not-shape decides update-vs-insert (fixes duplicate-field on placeholder value — this is the SAME tool used as SOLE AUTHORITY to re-seal THIS version's hash); i9 (A2) generate.aisop.json SaveDraft + main.aisop.json product landing mechanized to literal {workspace_dir}/../aisp_store + LANDING ASSERT (landing must not equal or be inside workspace_dir). Plus C1 version 1.0.0->1.1.0 + name-field embedded version string sync across C1/C2 SYNC MANIFEST; C2 governance_hash QUAD-SYNC re-seal; C3 evolution_history + attestation_chain append (5->6); C4 .evolution_snapshot v1.1.0 build.",
+      "boundary": "GOVERNANCE RECORDS ONLY. The 9 content changes (i1-i9) were already on disk before this cycle — this node did NOT re-apply them (Generate1/ModifyStep pass-draft-unchanged, byte-identical draft). ReviewFinalize's sole ownership = version/governance records completion. PRODUCT BOUNDARY (user-declared): aisp creator body only (aiap_store/soulbot_aisp_creator_evolution_aiap). Engine, general creator (Soul_Agent/aiap/soulbot_creator_evolution_aiap), ainp creator, and aisp_store skill packs NOT touched (only their tool_dirs tools READ/RUN by absolute path). Two-gate skeleton (EvolveStep sys.io.confirm real gate + ReviewPresent conditional gate) intact. 0 collateral.",
+      "weighted_score": 4.987,
+      "grade": "S",
+      "score_scope": "partial",
+      "scored_files": [
+        "main.aisop.json"
+      ],
+      "changed_file_score": 4.9,
+      "weighted_score_note": "v1.1.0 records-completion archival: version-sync + already-delivered contract wording; partial score 4.90/S; whole-program weighted unchanged from prior 4.987/S baseline, pending full re-score. Per SCORE SCOPE GUARD (generate2_score_scope='partial') the program-level whole-program weighted_score (4.987/S) is PRESERVED, NOT overwritten by this partial figure. The ~0.09 gap vs the prior published 4.987 is the two deferred governance-timing dims (D6/D10, held out per P23) + partial scope, NOT a real quality drop.",
+      "validate_indicator": "28/28 PASS (0 FAIL, 0 RED, 1 YELLOW non-blocking: attestation_chain tail behind pre-Finalize, resolved by this node)",
+      "simulate_indicator": "GREEN (24 scenarios, 24 pass / 0 yellow / 0 fail / 0 red, coverage 100%, regression_detected=false)",
+      "regression": false,
+      "regression_weighted_delta": "N/A (partial re-score; not comparable to prior whole-program baseline)",
+      "deferred_advisories": [],
+      "pipeline_run_id": "df6dcf28-b414-42e3-9f41-04f24d9ce11d",
+      "date": "2026-07-11",
+      "deferred_reconciled": {
+        "deferred_items_rescored": [
+          "D6",
+          "D10"
+        ],
+        "generate2_weighted": 4.9,
+        "final_weighted": 4.9,
+        "D6": 5.0,
+        "D10": 5.0,
+        "note": "Provenance synced by attestation_advance.py to v1.1.0 (governance_hash f71cfafe036399a8cd0ca6a6ab616797bc7818407c31960329caa31967bb991f); D6/D8/D10 cite current version + current SOLE-AUTHORITY governance_hash. PLACEHOLDER pre-attestation_advance.py: D6 (version-sync) + D10 (description) re-measured post-Finalize against now-updated governance files at v1.1.0; all *.aisop.json + AIAP.md + AIAP_cn.md + agent_card.json + quality_baseline.json + protocol_config.json at version 1.1.0; verified_on 2026-07-11; records-completion archival of the 9 on-disk manual changes (i1-i9). Partial-scope (main.aisop.json) reconciliation; both D6/D10 clean at 5.0; final_weighted == Generate1 partial 4.90 (no swing at partial scope; whole-program 4.987/S preserved per SCORE SCOPE GUARD). attestation_advance.py (SOLE AUTHORITY) will rewrite this note's governance_hash citation to the current canonical hash."
+      }
+    },
+    "1.2.0": {
+      "from": "1.1.0",
+      "type": "records_completion_archival",
+      "stage": "ReviewFinalize records-completion archival: Part1 (7 AIAP-autonomy shared-baseline restore + review.step3 inferred-json_schema landing re-point) + Part2 (generate.aisop.json product-form dead-text cleanup + node-name<->responsibility alignment) + version bump 1.1.0->1.2.0 MINOR",
+      "change": "Records-completion (governance records补录) + product-form cleanup archival. Human EvolveStep gate genuinely presented (question_hash 8bee78113456f5df, was_presented=true, auto_approve_fingerprint=false) then human-answered \"A1 method=ii + C1 C2 C3 + 1.2.0 (i.e. all, method=ii)\" -> accepted VP1/VP2 + A1(method=ii) + C1 + C2 + C3 + C4(retain-not-dead) + version v1.2.0. PART 1 (records-completion, already-on-disk): (1) AIAP autonomy layer RESTORE — 7 shared-baseline files (AIAP_Protocol.md, AIAP_Protocol_cn.md + AIAP_Standard.core/ecosystem/security/performance/runtime_extensions.aisop.json) copied byte-identical from the general creator, eliminating the prior 18+4 dangling references; governance_hash enumeration base grew 13->18 *.aisop.json (5 AIAP_Standard.* + 3 AISP_Standard.* + 10 module files); (2) review.aisop.json step3 inferred-json_schema landing re-pointed from \"write into AIAP_Standard.core.aisop.json\" to \"record in quality_baseline.data_contract_inference + [PROHIBIT] no-write-frozen-shared-baseline\" (aligns the ainp-creator boundary). PART 2 (generate.aisop.json product-form cleanup): (3) per-node dead AIAP-program-product text vetted+cleaned — GenerateUI proven pure-AIAP (references product AIAP.md ui block absent from AISP skill packs; zero footprint in most-recent create run), GenerateToolDirs/MermaidSync/MFAudit vetted -> instruction text pointing at AISP-skill-nonexistent product forms rewritten to AISP-equivalent responsibility or explicit N/A-product; (4) A1 method=ii node-name<->real-responsibility alignment — PrepareAIAPMd/GenerateAgentCard etc. node names kept but step1 first-sentence explicitly declares the real AISP-skill-assembly responsibility (aisp.aisop.json header, aisp_contract.discovery embedded metadata) to remove the name<->reality mismatch. Plus governance records: version 1.1.0->1.2.0 + name-field embedded version sync; governance_hash QUAD-SYNC re-seal eac72c31->7d68cad0; attestation_chain append v1.1.0->v1.2.0 (length 6->7); evolution_history[1.2.0] append; .evolution_snapshot/v1.2.0 build.",
+      "boundary": "GOVERNANCE RECORDS + already-on-disk content archival. The Part1/Part2 content changes were physically re-read and confirmed already-on-disk at Generate1/ModifyStep (pass-draft-unchanged, byte-identical draft) — NOT re-applied by this node. ReviewFinalize sole ownership = version/governance records completion (governance_hash re-seal + attestation/evolution_history append + snapshot). PRODUCT BOUNDARY (user-declared): aisp creator body only (aiap_store/soulbot_aisp_creator_evolution_aiap). Engine, general creator, ainp creator, and aisp_store skill packs NOT touched; the 5 AIAP_Standard.* + 3 AISP_Standard.* remain frozen shared baselines (READ-only, byte-identical). Two-gate skeleton (EvolveStep sys.io.confirm real gate + ReviewPresent conditional gate) intact. 0 collateral (executing general AIAP-creator TARGET read-only).",
+      "weighted_score": 4.987,
+      "grade": "S",
+      "score_scope": "partial",
+      "scored_files": [
+        "generate.aisop.json"
+      ],
+      "changed_file_score": 4.5,
+      "weighted_score_note": "v1.2.0 records-completion + product-form cleanup archival: version-sync + already-delivered node-text edits; partial score ~4.5/S (generate.aisop.json 6 nodes + version-identity fields); whole-program weighted unchanged from prior 4.987/S baseline, pending full re-score. Per SCORE SCOPE GUARD (generate2_score_scope=partial) the program-level whole-program weighted_score (4.987/S) is PRESERVED, NOT overwritten by this partial figure. No enforced_by predicate flip -> MINOR, not a real quality drop.",
+      "validate_indicator": "PASS (0 blocking RED/FAIL; 2 non-blocking YELLOW: Y1 attestation/evolution_history pre-Finalize lag EXPECTED - resolved by this node; Y2 main.aisop.json step7_5 non-standard key PRE-EXISTING advisory)",
+      "simulate_indicator": "GREEN (26 scenarios, 26 pass / 0 red, coverage 100%, mutation 6/6 KILLED, regression_detected=false)",
+      "regression": false,
+      "regression_weighted_delta": "N/A (partial re-score; not comparable to prior whole-program baseline)",
+      "deferred_advisories": [],
+      "pipeline_run_id": "0445f364-01a9-4b86-855a-50ecfe52cb85",
+      "date": "2026-07-12",
+      "deferred_reconciled": {
+        "deferred_items_rescored": [
+          "D6",
+          "D10"
+        ],
+        "generate2_weighted": 4.5,
+        "final_weighted": 4.5,
+        "D6": 5.0,
+        "D10": 4.5,
+        "note": "Provenance synced by attestation_advance.py to v1.2.0 (governance_hash 7d68cad0ac3de6ad2ece890a8ed5b5e44afaa7d1e9151a5bca12498358ee02f5); D6/D8/D10 cite current version + current SOLE-AUTHORITY governance_hash. PLACEHOLDER pre-attestation_advance.py sync: D6 (version-sync) + D10 (description) re-measured post-Finalize against now-updated governance files at v1.2.0 (all 18 *.aisop.json + AIAP.md + AIAP_cn.md + agent_card.json + quality_baseline.json at version 1.2.0; verified_on 2026-07-12). D6 clean at 5.0 (version synced across all files), D10 ~4.5; final_weighted == Generate2 partial ~4.5 (no swing at partial scope; whole-program 4.987/S preserved per SCORE SCOPE GUARD). attestation_advance.py (SOLE AUTHORITY) will rewrite this note governance_hash citation to the current canonical hash."
+      }
+    },
+    "1.3.0": {
+      "from": "1.2.0",
+      "type": "product_capability_evolution",
+      "bump": "MINOR",
+      "breaks": "none",
+      "stage": "generate.aisop.json plan<->skill-body closed-loop 'four-piece set' + 6th SOLE-AUTHORITY tool (compute_sha256.py) + Part2 prose de-contextualization + version bump 1.2.0->1.3.0 MINOR",
+      "change": "Product-capability evolution of the generate module. FOUR-PIECE SET (plan<->skill-body closed loop): (1) aisop_plan_revisions[] — same-run plan revisions are captured and fed back so the assembled skill body reflects the LATEST plan, not a stale earlier draft; (2) revision_targets[] — the three revision sources (plan / draft / on-disk) tracked across versions so a revision cannot silently target the wrong artifact; (3) REVISION OVERRIDE — forces a full re-assembly when a revision lands so no node is skipped on stale state; (4) REVISION FIDELITY CHECK (MermaidSync.step4) — proves a declared revision actually landed on disk via REAL digest_before/digest_after sha256 values. NEW 6th TOOL: tool_dirs/compute_sha256.py — a read-only SOLE-AUTHORITY digester computing the 64-hex file sha256 the fidelity check requires (an LLM cannot compute a cryptographic hash by reasoning); never writes/modifies the file(s) it hashes; registered in manifest.json (total_tools 6, revision_fidelity_readonly). PART2: de-contextualization of 2 prose spots in generate.aisop.json. Plus governance records: version 1.2.0->1.3.0 + name-field embedded version sync; manifest.json aiap_version 0.2.0->1.3.0 (RF-Q3); governance_hash QUAD-SYNC re-seal 7d68cad0-><sealed by governance_hash.py>; attestation_chain append v1.2.0->v1.3.0 (length 7->8); evolution_history[1.3.0] append; .evolution_snapshot/v1.3.0 build.",
+      "boundary": "PRODUCT BOUNDARY (user-declared): aisp creator body only (aiap_store/soulbot_aisp_creator_evolution_aiap). Engine, general creator (Soul_Agent/aiap/soulbot_aiap_creator_evolution_aiap, governance_hash 965b7267 FROZEN), ainp creator, and aisp_store skill packs NOT touched. The 4 frozen governance tools (governance_hash/resolve_target/attestation_advance/snapshot_build/snapshot_audit) are byte-identical; compute_sha256.py is this-round NEW; only manifest.json changed among tool_dirs (aiap_version field, RF-Q3). The 5 AIAP_Standard.* + 3 AISP_Standard.* remain frozen shared baselines (READ-only, byte-identical, 1.0.0). Two-gate skeleton (EvolveStep sys.io.confirm real gate + ReviewPresent conditional gate) intact. 0 collateral.",
+      "weighted_score": 4.987,
+      "grade": "S",
+      "score_scope": "partial",
+      "scored_files": [
+        "generate.aisop.json"
+      ],
+      "changed_file_score": 4.928,
+      "weighted_score_note": "v1.3.0 product-capability evolution: generate.aisop.json four-piece closed loop + 6th SOLE-AUTHORITY tool; partial score 4.928/S (generate.aisop.json changed-file scope). Whole-program weighted unchanged from prior 4.987/S baseline, pending full re-score. Per SCORE SCOPE GUARD (generate2_score_scope=partial) the program-level whole-program weighted_score (4.987/S) is PRESERVED, NOT overwritten by this partial figure. No enforced_by predicate flip -> MINOR (breaks:none), not a real quality drop.",
+      "validate_indicator": "PASS (0 blocking RED/FAIL; non-blocking YELLOW: attestation/evolution_history pre-Finalize lag EXPECTED - resolved by this node)",
+      "simulate_indicator": "GREEN (14 scenarios, 14 pass / 0 red, coverage 100%, mutation 4/4 KILLED, regression_detected=false)",
+      "regression": false,
+      "regression_weighted_delta": "N/A (partial re-score; not comparable to prior whole-program baseline)",
+      "deferred_advisories": [],
+      "pipeline_run_id": "c171fafa-0000-0000-0000-reviewfinalize",
+      "date": "2026-07-12",
+      "deferred_reconciled": {
+        "deferred_items_rescored": [
+          "D6",
+          "D10"
+        ],
+        "generate2_weighted": 4.928,
+        "final_weighted": 4.928,
+        "D6": 5.0,
+        "D10": 5.0,
+        "note": "Provenance synced by attestation_advance.py to v1.3.0 (governance_hash 7f4250b1227e0d5dd777454f4070b182e8ce8184b2e0b62202e0bff5ff2b2582); D6/D8/D10 cite current version + current SOLE-AUTHORITY governance_hash. PLACEHOLDER pre-attestation_advance.py sync: D6 (version-sync) + D10 (description) re-measured post-Finalize against now-updated governance files at v1.3.0 (all 18 *.aisop.json + AIAP.md + AIAP_cn.md + agent_card.json + quality_baseline.json at version 1.3.0; manifest.json aiap_version 1.3.0; verified_on 2026-07-12). D6 clean at 5.0 (version synced across all files), D10 clean at 5.0; final_weighted == changed-file partial 4.928 (no swing at partial scope; whole-program 4.987/S preserved per SCORE SCOPE GUARD). attestation_advance.py (SOLE AUTHORITY) will rewrite this note's governance_hash citation to the current canonical hash."
+      }
+    },
+    "1.4.0": {
+      "from": "1.3.0",
+      "type": "delegation_graph_dead_gate_revival",
+      "bump": "MINOR",
+      "breaks": "none",
+      "stage": "ReviewFinalize delegation-placeholder fix (dead-gate revival): pure-additive spec-text prepend into main.aisop.json ReviewFinalize.step1 + version bump 1.3.0->1.4.0 MINOR",
+      "change": "B1 dead-gate revival (single-item, pure-additive spec-text). Added the machine-scannable delegation lexeme 'Delegate to review.aisop.json::Finalize' (entry_node=Finalize) into main.aisop.json ReviewFinalize.step1 so the previously-dead ReviewFinalize delegation gate now routes the gate-verification walk INTO review.aisop.json's live Finalize sub-flow (QUALITY BASELINE GATE / SIMULATE-RED / QRG2 cumulative-drift / LOCALIZATION SYNC / archival discipline). Prose-bound entry_node=Finalize and explicitly forbade re-walking PresentDraft/Review (ReviewPresent already walks those). F2 SINGLE-OWNERSHIP partition: the gate-procedure half is owned SOLELY by the delegated walk into review Finalize; the governance WRITE-half (governance_hash TRI-SYNC, attestation_advance, AIAP.md/agent_card/quality_baseline version+localization sync) is owned SOLELY inline by the node below — never re-declared across the boundary. step8 DELEGATE-GRAPH DRY-RUN scanner search-patterns kept byte-unchanged (NOT blind-replaced). attestation_advance.py tool reference unchanged. Product boundary: main.aisop.json ReviewFinalize step text + governance artifacts only; review.aisop.json body untouched; no other nodes / python_tools touched.",
+      "score_scope": "partial",
+      "changed_file_score_note": "Only main.aisop.json ReviewFinalize.step1 was changed (single-node additive spec-text). Whole-program weighted_score 4.987/S PRESERVED per SCORE SCOPE GUARD; not a full re-score.",
+      "weighted_delta": "N/A (partial re-score; not comparable to prior whole-program baseline)",
+      "regression_detected": false,
+      "simulate": "GREEN 3/3, mutations 3/3 KILLED (m1 delete ::Finalize lexeme, m2 corrupt step8 scanner, m3 duplicate F2 ownership) all detected",
+      "nihil_density": 0.0,
+      "decided_via": "human 'all 1.4.0' at EvolveStep gate (accepted B1/C1/C2)"
+    },
+    "1.4.1": {
+      "from": "1.4.0",
+      "type": "finalization_gap_completion",
+      "bump": "PATCH",
+      "breaks": "none",
+      "stage": "ReviewFinalize finalization-gap completion: main.aisop.json identity fields (version/name) synced 1.3.0->1.4.1 by Generate1 + governance reseal (version 1.4.0->1.4.1, governance_hash reseal, attestation 9->10, snapshot v1.4.1) inline here; closes the split-brain left by the v1.4.0 no-op zero-write path.",
+      "change": "TWO honest append-only records (existing 1.4.0 entry BYTE-UNCHANGED). (C1) B1 PROVENANCE: the ReviewFinalize.step1 delegation lexeme 'Delegate to review.aisop.json::Finalize' (entry_node=Finalize) that the v1.4.0 round records as B1 was NOT authored inside the v1.4.0 pipeline run. It was landed OUT-OF-BAND by a manual edit in a PRIOR session, and the v1.4.0 round's Generate1 ratified it verified_present by byte-for-byte comparison against the pre-evolution snapshot (snapshot forensics), with ModifyStep reporting PASS-DRAFT-UNCHANGED. The 1.4.0 entry describes WHAT B1 is but not this provenance; this 1.4.1 record supplies the missing provenance honestly. (C2) v1.4.0 NO-OP-PATH GAP: because the v1.4.0 round took the verified_present / zero-write path (Generate1 judged B1 already-on-disk, ModifyStep PASS-DRAFT-UNCHANGED), the pipeline NEVER wrote main.aisop.json in that round. As a result main.aisop.json's identity fields (top-level version + name-embedded version) stayed at 1.3.0 while the governance trio (AIAP.md / agent_card.json / quality_baseline.json) advanced to 1.4.0 — a split-brain. The v1.4.0 evolution_history.stage text asserted a version bump that main.aisop.json did not actually receive. This v1.4.1 round completes the identity-field sync (main.aisop.json version/name -> 1.4.1 landed by Generate1) and reseals governance to 1.4.1 (version + governance_hash a2b643c7->d4f6950a + attestation 9->10 + snapshot v1.4.1), so main + all governance are consistently 1.4.1. SCOPE: main.aisop.json identity fields + governance artifacts ONLY. FROZEN (byte-unchanged): ReviewFinalize.step1 lexeme block + ALL other step text in main.aisop.json, review.aisop.json body, python_tools, all other modules' name-embedded versions, and the existing evolution_history[1.4.0] entry (append-only).",
+      "score_scope": "partial",
+      "changed_file_score_note": "Identity-field-only change to main.aisop.json (2 lines: name + version) + governance record completion. Whole-program weighted_score 4.987/S PRESERVED per SCORE SCOPE GUARD; not a full re-score.",
+      "weighted_delta": "N/A (partial re-score; identity/records-completion only; not comparable to prior whole-program baseline)",
+      "regression_detected": false,
+      "simulate": "GREEN 3/3, mutations 3/3 KILLED (m1 revert version->1.3.0 SPLIT_BRAIN, m2 name lags v1.3.0 PARTIAL_SYNC, m3 corrupt ::Finalize lexeme FREEZE_BREACH) all detected",
+      "nihil_density": 0.0,
+      "decided_via": "human 'all 1.4.1' at EvolveStep WAITING_USER gate (question_hash 71467d6b, auto_fp=false; accepted A+B+C)"
+    },
+    "1.5.0": {
+      "from": "1.4.1",
+      "type": "feedback_loop_digestion_port",
+      "bump": "MINOR",
+      "breaks": "none",
+      "stage": "Full 21-node Evolve pipeline (all PASS, 0 DEGRADED). Ported the feedback-loop digestion mechanism (three-creator symmetric closing round, symmetric to AINP creator v0.5.0 + AIAP creator v2.50.0) into the AISP creator main.aisop.json: B1 Research1.step2_5 (physical read of the product feedback file issues[] -> per-issue feasibility+ownership triage -> feedback_backlog/revision_targets) + Research1.step3 (backlog->plan conversion); B2 EvolveStep.step3 (tier-table independent feedback-conversion group tagged source:feedback+issue_id) + step4 (collect feedback_accepted); B3 ReviewFinalize.step7_6 FORM-1 (append-only suggested_changes[] disposition ledger + issues[] byte-unchanged + verdict flip on full digestion, ZERO schema change reusing ainp.v1.0.0.generationfeedback). Carrier convention (i) = package-root {name}_feedback.generationfeedback.json. LEGAL-ZERO this run: the AISP creator itself has no feedback file -> revision_targets=0, FORM-1 no-op (mechanism installed, not consumed).",
+      "change": "3 additive step-text mechanisms into main.aisop.json ONLY (pure-additive MINOR, 0 node add/remove, 33 functions intact, redline_map EMPTY); version 1.4.1->1.5.0 synced across AIAP.md/AIAP_cn.md/agent_card.json/quality_baseline.json; governance_hash reseal d4f6950a->073b820c QUAD-SYNC over the 18 *.aisop.json base; attestation_chain 10->11; snapshot v1.5.0. Sub-module bodies (advisor/convert/generate/modify/nihil_density/observability/research/review/simulate @1.3.0) + frozen AIAP_Standard.*/AISP_Standard.* (@1.0.0) BYTE-UNCHANGED per product boundary.",
+      "score_scope": "partial",
+      "changed_file_score_note": "changed_file_score 4.957/S (main.aisop.json changed-file scope; Generate2 authoritative independent re-score C5.0/I4.985/D4.88, D6/D10 deferred pre-finalize then reconciled post version-sync by attestation_advance.py). Whole-program weighted_score 4.987/S PRESERVED per SCORE SCOPE GUARD (generate2_score_scope='partial'), not replaced by the partial this-run score; full whole-program re-score remains deferred.",
+      "weighted_delta": "N/A (partial re-score; not comparable to prior whole-program baseline)",
+      "regression_detected": false,
+      "simulate": "GREEN (86-scenario regression matrix, coverage 100%, mutation 3/3 KILLED, 0 dead nodes)",
+      "nihil_density": "0.011 GREEN (main.aisop.json; 0 added-content nihil; PassThrough, no cleanup)",
+      "decided_via": "EvolveStep WAITING_USER sovereignty gate genuinely presented (question_hash 8de69e4905c68f51, was_presented=true, auto_approve_fingerprint=false); human answered 'all' -> accepted B1+B2+B3 + carrier_convention_i_package_root + version_1.5.0."
+    },
+    "1.6.0": {
+      "from": "1.5.0",
+      "type": "form_pin_plus_inline_selfvalidation_hardening",
+      "bump": "MINOR",
+      "breaks": "none",
+      "stage": "Full 21-node Evolve pipeline (all PASS, 0 DEGRADED). Hardened ReviewFinalize.step7_6 FEEDBACK WRITEBACK: FORM-1 pins each feedback-ledger suggested_changes[] entry to EXACTLY the two schema-required keys {field,change} (citing ainp.v1.0.0.generationfeedback additionalProperties:false + required:['field','change']); FB-1 (human-approved option a) adds a MANDATORY post-writeback INLINE schema self-validation asserting set(entry.keys())=={'field','change'} AND verdict in {accept,revise,reject}, with .bak restore + writeback-FAILED surfacing on any read-back/assertion failure. Closes the empirically-observed cache/60 gap (random_draw v1.1.0 acceptance round) where a 5-key entry {addresses,status,version,change,disposition} missing required 'field' was committed and only failed jsonschema post-hoc.",
+      "change": "1 tightened step-text in main.aisop.json ONLY: ReviewFinalize.step7_6 FORM-PINNING + MANDATORY SELF-VALIDATION (body ~5220-5256 UTF-8 bytes); pure step-text hardening (0 node add/remove, 33 functions intact, redline_map EMPTY, no enforced_by predicate flip -> MINOR breaks:none). version 1.5.0->1.6.0 synced across AIAP.md/AIAP_cn.md/agent_card.json/quality_baseline.json; governance_hash reseal 073b820c->5e164818 QUAD-SYNC over the 18 *.aisop.json base; attestation_chain 11->12; snapshot v1.6.0. Sub-module bodies (advisor/convert/generate/modify/nihil_density/observability/research/review/simulate @1.3.0) + frozen AIAP_Standard.*/AISP_Standard.* (@1.0.0) BYTE-UNCHANGED per product boundary.",
+      "score_scope": "partial",
+      "changed_file_score": 4.933,
+      "changed_file_score_note": "changed_file_score 4.933/S (main.aisop.json changed-file scope; Generate2 authoritative independent re-score raw 4.933 / deferred-excluded 4.955; C 4.929 / I 4.989 / D 4.85; D6/D10 deferred pre-finalize then reconciled post version-sync). Whole-program weighted_score 4.987/S PRESERVED per SCORE SCOPE GUARD (generate2_score_scope='partial'), not replaced by the partial this-run score; full whole-program re-score remains deferred.",
+      "weighted_delta": "N/A (partial re-score; not comparable to prior whole-program baseline)",
+      "regression_detected": false,
+      "simulate": "GREEN (coverage 100%, mutation 4/4 KILLED incl. cache/60 5-key MUTANT A missing 'field'; jsonschema Draft202012 cross-check vs ainp-generationfeedback-v1.0.0 agrees on all 5 cases)",
+      "nihil_density": "0.0017 GREEN (main.aisop.json; 0 added-content nihil)",
+      "decided_via": "EvolveStep WAITING_USER sovereignty gate genuinely presented (was_presented=true, auto_approve_fingerprint=false); human answered '批准' -> accepted FB-1 validation-mechanism option a (inline assertion) + FORM-1 two-key pin + version_1.6.0. ReviewPresent finalize_risk=FALSE auto-proceed (designed conditional-gate disposition, NOT a bypass)."
+    },
+    "1.6.1": {
+      "from": "1.6.0",
+      "type": "manual_patch",
+      "bump": "patch",
+      "breaks": "none",
+      "stage": "sister_transplant",
+      "change": "Sister transplant round (Engine doc 339, human-approved): generate ThreeDimTest step6 adopts AIAP_Standard.core::dynamic_weights as sole canon (G2-1 binding) and the cognitive 4.5 cap becomes an evidence rule (2 sites); AIAP_Standard.core enforcement pointer step5->step6; ReviewFinalize gains adapted step9 RUNTIME RELEASE SYNC (aisp_store <-> Soul_Agent/aisp twins, aisp_validate.py mirror validation, aisp_list.py --json regeneration, single-copy legal); ModifyPipeline.step3 names every step1/step2 duty and cites step9 both-directions; resolve_target.py two-layer fix (~ lookbehind + tier fallthrough, DEF-A058F2472894A2F3) plus DEF-C369/DEF-5630 write_index_targets port.",
+      "score_scope": "none (wording/tooling patch, no rescore)",
+      "changed_file_score": null,
+      "changed_file_score_note": "manual transplant patch, no pipeline run; whole-program score inherited, not measured",
+      "weighted_delta": 0,
+      "regression_detected": false,
+      "simulate": "not_run",
+      "nihil_density": "not_run",
+      "decided_via": "human approval of the transplant plan (Engine doc 339)"
+    },
+    "1.6.2": {
+      "from": "1.6.1",
+      "type": "manual_patch",
+      "bump": "patch",
+      "breaks": "none",
+      "stage": "sister_sync",
+      "change": "Engine v7 doc 14 sister sync (2026-09-07, human-approved): tool_dirs/resolve_target.py replaced by the implementation shared verbatim with the AIAP creator v2.51.8 (only NAME_SUFFIX / STORE_NAME_DEFAULT / CHOSEN_OUTSIDE_CODE differ): v7 dual mode (reads _run_input.json user_message / routed.dir / registry_roots, never writes the engine-owned _index.json, reports index_written=false + carry), search roots = registry_roots then the store found from the runner (registry-root hit wins over a store twin), D6 runner exclusion among several bare-name hits, --store-name, report creator_directory = the running creator, UTF-8 stdout guard; v6 index path unchanged. PipelineStart.step1(b): two sentences (operand source; v7 print-only + node carry). Verified by the engine's tests/test_creator_boundary.py. Manual patch, no pipeline run; score inherited, not measured.",
+      "score_scope": "none (tooling/wording patch, no rescore)",
+      "changed_file_score": null,
+      "changed_file_score_note": "manual sync patch, no pipeline run; whole-program score inherited, not measured",
+      "weighted_delta": 0,
+      "regression_detected": false,
+      "simulate": "not_run",
+      "nihil_density": "not_run",
+      "decided_via": "human approval of Engine v7 doc 14 (D5)"
+    },
+    "1.6.3": {
+      "from": "1.6.2",
+      "type": "manual_patch",
+      "bump": "patch",
+      "breaks": "none",
+      "stage": "sister_sync",
+      "change": "v1.6.3 manual PATCH (2026-09-09, Engine v7 docs 25/39, human-approved C1-C9, step text only, 0 nodes / 0 modules / 0 edges): PostSimulateGate and QualityGate are conditional human gates on RED (auto_fix / proceed_with_risk / rollback + cancel; one authorized fix round per answer; recommendation named, never pre-selected); rule B '3 RED then WARNING' and QualityGate FORCE_PASS removed (HSAW first law); RED-fix mini-pipeline sentence dropped (no Generate2 -> SimulateStep edge; alternative recorded in doc 39); loop state carrier = {target_program_dir}/.version_history/.pipeline_cache/{pipeline_run_id}/{post_simulate_gate,quality_gate}.json; Q/P crossing and Error-retry-not-counted stated; pipeline_metadata semantics under v7 stated in pipeline_behaviors. Applied in isolated workspace claude-v7-creator39 first; production pending the controlled live. C4 clarified after the 2026-09-10 controlled live (QualityGate GREEN path, carrier deliberately not created): carrier legitimacy (Creator-owned product state, M5/ST2 warning acknowledged) and write policy (GREEN/YELLOW zero rounds may skip; RED and round start must write).",
+      "score_scope": "none (tooling/wording patch, no rescore)",
+      "changed_file_score": null,
+      "changed_file_score_note": "manual sync patch, no pipeline run; whole-program score inherited, not measured",
+      "weighted_delta": 0,
+      "regression_detected": false,
+      "simulate": "not_run",
+      "nihil_density": "not_run",
+      "decided_via": "human approval of Engine v7 doc 14 (D5)"
     }
   },
   "autonomy": {
@@ -899,6 +1109,14 @@
           "item": "Consider a full 18-module cognitive re-score to refresh the whole-program weighted baseline (currently preserved at 4.987 across several consecutive partial-scope evolutions)."
         }
       ]
+    },
+    "v1_5_0_advisory": {
+      "features_pending_verification": [
+        "B1_feedback_ingestion: verify Research1.step2_5 physically reads {name}_feedback.generationfeedback.json issues[] and triages feasibility+ownership into feedback_backlog/revision_targets when a REAL feedback file exists (this run was LEGAL-ZERO: no file, revision_targets=0).",
+        "B2_gate_grouping: verify EvolveStep.step3 renders the feedback-conversion tier group tagged source:feedback+issue_id and step4 collects feedback_accepted from the human decision.",
+        "B3_form1_writeback: verify ReviewFinalize.step7_6 FORM-1 appends suggested_changes[] disposition + leaves issues[] byte-unchanged + flips verdict='accept' on full digestion, atomic write + read-back, when feedback_accepted is non-empty (this run: LEGAL-ZERO no-op verified)."
+      ],
+      "note": "3 feedback-loop mechanisms installed in v1.5.0 but exercised only on the LEGAL-ZERO path (AISP creator has no own feedback file). Next Evolve cycle with a real product-feedback file should exercise B1/B2/B3 end-to-end (non-legal-zero) to fully verify the digestion loop."
     }
   },
   "maintenance_mode": {
@@ -926,8 +1144,8 @@
     "gh_rule_set_version": "1.1",
     "baseline_reset": true,
     "scan_mode": "pipeline_evolve",
-    "aggregate_nihil_ratio": 0.0092,
-    "last_analysis_version": "0.2.0",
+    "aggregate_nihil_ratio": 0.0,
+    "last_analysis_version": "1.4.0",
     "history": [
       {
         "version": "1.83.0",
@@ -1029,6 +1247,19 @@
         "gh_rule_set_version": "1.1",
         "baseline_reset": true,
         "timestamp": "2026-06-22"
+      },
+      {
+        "version": "1.4.0",
+        "aggregate_nihil_ratio": 0.0,
+        "max_density": 0.0,
+        "files_scanned": 1,
+        "green": 1,
+        "yellow": 0,
+        "red": 0,
+        "total_residual_chars": 0,
+        "total_chars": 979,
+        "timestamp": "2026-07-16",
+        "note": "v1.4.0 B1 dead-gate revival: 979-char additive prepend on ReviewFinalize.step1; 0 nihil residual (GH1-GH7 all clear, live version-provenance marker not stale)"
       }
     ],
     "files": {
@@ -1243,6 +1474,87 @@
       "version": "v1.0.0",
       "from": "v0.2.2",
       "governance_hash": "cf79a11de4bb659c59e14d4cfc9f14ca81c02d4e33b8d15479863cba30396426",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": null,
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v1.1.0": {
+      "version": "v1.1.0",
+      "from": "v1.0.0",
+      "governance_hash": "f71cfafe036399a8cd0ca6a6ab616797bc7818407c31960329caa31967bb991f",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": null,
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v1.2.0": {
+      "version": "v1.2.0",
+      "from": "v1.1.0",
+      "governance_hash": "7d68cad0ac3de6ad2ece890a8ed5b5e44afaa7d1e9151a5bca12498358ee02f5",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": null,
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v1.3.0": {
+      "version": "v1.3.0",
+      "from": "v1.2.0",
+      "governance_hash": "7f4250b1227e0d5dd777454f4070b182e8ce8184b2e0b62202e0bff5ff2b2582",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": null,
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v1.4.0": {
+      "version": "v1.4.0",
+      "from": "v1.3.0",
+      "governance_hash": "a2b643c79e1b1b526299b08d6370510cd18832f26e940aba3726e5f6d53a15b2",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": null,
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v1.4.1": {
+      "version": "v1.4.1",
+      "from": "v1.4.0",
+      "governance_hash": "d4f6950aa885c14ece424b48d6322981f4f1bf8381982f70fa626810ac83c692",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": null,
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v1.5.0": {
+      "version": "v1.5.0",
+      "from": "v1.4.1",
+      "governance_hash": "073b820cc146ca80c286f2a66499153957c9c7e19b85b6d4859df7046fcc2a9f",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": null,
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v1.6.0": {
+      "version": "v1.6.0",
+      "from": "v1.5.0",
+      "governance_hash": "5e164818a2f8d9736421dddde44df07c36acd29315c5049c53255d2928dd82a2",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": null,
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v1.6.1": {
+      "version": "v1.6.1",
+      "from": "v1.6.0",
+      "governance_hash": "e8d69112334b276657e3f295591aa994191322320a5c2c17f1dc58cc034082d5",
+      "governance_hash_canonical_version": "1.0",
+      "pipeline_run_id": null,
+      "all_pass": true,
+      "attested_by": "attestation_advance.py (SOLE AUTHORITY)"
+    },
+    "v1.6.2": {
+      "version": "v1.6.2",
+      "from": "v1.6.1",
+      "governance_hash": "f695e2cc197aed29d590472badfaab151db3b19832ed48aa0343861e3bb9b5e2",
       "governance_hash_canonical_version": "1.0",
       "pipeline_run_id": null,
       "all_pass": true,
@@ -1593,23 +1905,19 @@
     }
   },
   "last_pipeline": {
-    "version": "1.0.0",
-    "finalized_at": "2026-06-22T15:59:03.067703+00:00",
-    "governance_hash": "ee6ddc159c2aabcee36a303de49e865c6652a135086d302f2b67459b2d5c8fc4",
-    "pipeline_run_id": "d9042138-1142-41e0-bddd-309d83c96ea4",
+    "version": "1.5.0",
+    "finalized_at": "2026-07-19T11:55:03.831977+00:00",
+    "governance_hash": "073b820cc146ca80c286f2a66499153957c9c7e19b85b6d4859df7046fcc2a9f",
+    "pipeline_run_id": "e25f502a-ec85-405c-9d30-50c00e93846d",
     "finalize_decision": {
-      "mode": "auto_approved_then_human_confirmed",
+      "mode": "auto_approved",
       "risk": "none",
-      "user_decision": "OK",
-      "reason": "node-level finalize_risk=FALSE (auto_approved per conditional-gate spec); orchestrator imposed ReviewFinalize_precommit human gate per Assert 3, human answered 'ok' (2026-06-22T15:54:47)."
-    },
-    "stage": "Stage-1 functional layer (product layer only)",
-    "completed_at": "2026-07-02",
-    "mode": "evolve"
+      "reason": "EvolveStep-authorized (human answered 'all') + no regression/RED/DEGRADED/simulate-RED; ReviewPresent conditional finalize_risk=FALSE"
+    }
   },
   "weighted_score": 4.987,
   "grade": "S",
-  "weighted_score_note": "Whole-program baseline weighted_score 4.987/S PRESERVED (SCORE SCOPE GUARD): v1.0.0 evolve was partial-scope (only main.aisop.json EvolveStep.constraints + version fields re-scored, changed_file_score 4.5/S). Whole-program weighted unchanged from prior baseline, pending a future full-scope re-score.",
+  "weighted_score_note": "Whole-program baseline weighted_score 4.987/S PRESERVED (SCORE SCOPE GUARD): v1.5.0 evolve was partial-scope (only main.aisop.json re-scored, changed_file_score 4.957/S). Per SCORE SCOPE GUARD (generate2_score_scope='partial') the program-level whole-program weighted_score 4.987/S is NOT replaced by this-run partial score; a full whole-program re-score remains deferred. v1.5.0 = feedback-loop digestion mechanism port (B1/B2/B3 additive step-text into main.aisop.json), pure-additive MINOR, no enforced_by predicate flip.",
   "regression_check": {
     "v0.1.0": {
       "weighted_delta": "N/A (identity re-baseline; not a full re-score)",
@@ -1662,10 +1970,25 @@
       "deferred_dimension_exclusion_applied": true,
       "note": "Stage-1.1 product-rule compliance fix with score_scope=partial. finalize_risk=FALSE on all four inviolable triggers (no regression / no traffic RED / no DEGRADED node / SIMULATE not RED). Whole-program weighted_score preserved (4.987/S); partial this-run score 4.964/S; 0 collateral; creator-self AIAP governance frozen; R6_TOOLS_CONDITIONAL honestly preserved."
     },
+    "1.3.0": {
+      "weighted_delta": "N/A (partial re-score; generate.aisop.json changed-file scope; not comparable to prior whole-program baseline 4.987)",
+      "regression_detected": false,
+      "simulate_indicator": "GREEN",
+      "validate_indicator": "PASS (0 FAIL)",
+      "deferred_dimension_exclusion_applied": true,
+      "note": "v1.3.0 product-capability evolution (generate.aisop.json four-piece closed loop + 6th SOLE-AUTHORITY tool compute_sha256.py + Part2). score_scope=partial. finalize_risk=FALSE on all four inviolable triggers (no regression / no traffic RED / no DEGRADED node / SIMULATE not RED). Whole-program weighted_score preserved (4.987/S); partial this-run score 4.928/S; 0 collateral (general creator 965b7267 frozen); no enforced_by predicate flip -> MINOR breaks:none."
+    },
     "regression": false,
     "weighted_delta": "N/A (partial re-score; not comparable to prior whole-program baseline)",
-    "last_checked_version": "1.0.0"
+    "last_checked_version": "1.5.0",
+    "1.5.0": {
+      "weighted_delta": "N/A (partial re-score; not comparable to prior whole-program baseline)",
+      "regression_detected": false,
+      "simulate_indicator": "GREEN",
+      "validate_indicator": "PASS",
+      "note": "v1.5.0 MINOR pure-additive feedback-loop port; whole-program 4.987/S preserved (partial scope); changed_file_score 4.957/S; 0 RED / 0 regression; QRG2 cumulative-drift plateau (no RED/YELLOW)."
+    }
   },
-  "attestation_chain_length": 5,
+  "attestation_chain_length": 14,
   "provenance_reset_note": "Inherited attestation_chain + evolution_history (from copied source v2.47.0) were RESET to v0.1.0 genesis under explicit human authorization (turn-151 option D). One-time append-only exception, human-legislated, auditable. governance_hash unaffected (hashes *.aisop.json only)."
 }

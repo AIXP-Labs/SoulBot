@@ -1,4 +1,4 @@
-"""Tests for Runner history integration (Doc 22) and LlmRequest metadata (Doc 19).
+"""Tests for Runner history integration and LlmRequest metadata.
 
 Verifies that Runner correctly:
 - Records user messages to history_service
@@ -94,7 +94,7 @@ async def _collect_events(runner, user_id="u1", session_id="s1",
 
 
 class TestRunnerHistoryService:
-    """Runner records messages to history_service (Doc 22)."""
+    """Runner records messages to history_service."""
 
     async def test_user_message_recorded(self):
         ConvMockLlm.set_responses([_resp("Hello back!")])
@@ -336,7 +336,7 @@ class TestRunnerBackwardCompat:
 
 
 class TestLlmRequestMetadata:
-    """LlmRequest.metadata field (Doc 19)."""
+    """LlmRequest.metadata field."""
 
     def test_metadata_default_empty(self):
         req = LlmRequest()
@@ -382,7 +382,7 @@ class TestLlmRequestMetadata:
 
 
 class TestACPLlmProviderSessionStore:
-    """ACPLlm.set_provider_session_store (Doc 19)."""
+    """ACPLlm.set_provider_session_store."""
 
     def test_default_none(self):
         from soulbot.models.acp_llm import ACPLlm

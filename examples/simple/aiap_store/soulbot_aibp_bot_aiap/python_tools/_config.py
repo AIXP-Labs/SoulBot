@@ -225,6 +225,31 @@ class AibpConfig(BaseSettings):
         return v
 
 
+_KEYRING_SERVICE = "soulbot-aibp-email"
+
+
+def get_email_password(config: AibpConfig) -> SecretStr:
+    """Resolve the email secret from the configured credential backend."""
+    if config.aibp_credential_store == "env":
+        if config.aibp_email_password is None:
+            raise RuntimeError("CONFIG_MISSING: AIBP_EMAIL_PASSWORD is not configured")
+        return config.aibp_email_password
+
+    try:
+        import keyring
+        from keyring.errors import KeyringError
+    except ImportError as exc:  # pragma: no cover - keyring is a declared dependency
+        raise RuntimeError("CONFIG_MISSING: keyring support is not installed") from exc
+
+    try:
+        password = keyring.get_password(_KEYRING_SERVICE, config.aibp_email_address)
+    except KeyringError as exc:
+        raise RuntimeError("CONFIG_MISSING: OS keyring is unavailable") from exc
+    if not password:
+        raise RuntimeError("CONFIG_MISSING: OS keyring has no email credential")
+    return SecretStr(password)
+
+
 # ---------------------------------------------------------------------------
 # Singleton loader
 # ---------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 """Fixtures for runner tests.
 
 Mirrors the ``captured_spans`` fixture from tests/test_observability/conftest.py
-so Doc 22 P3 per-turn span tests can attach an InMemorySpanExporter.
+so per-turn span tests can attach an InMemorySpanExporter.
 """
 from __future__ import annotations
 

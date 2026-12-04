@@ -94,7 +94,7 @@ class TestRegistryInjection:
 
 
 class TestEventSubscription:
-    async def test_auto_subscribe_event_types(self):
+    async def test_subscribes_only_while_running_and_restarts_without_duplicates(self):
         bus = EventBus()
         received = []
 
@@ -110,8 +110,48 @@ class TestEventSubscription:
         registry = PluginRegistry(bus=bus)
         registry.add_plugin(ListenerPlugin())
 
+        assert await bus.publish(BusEvent(type="custom.event", data={"x": 0})) == 0
+        assert bus.get_stats()["exact_subscriptions"] == 0
+
+        await registry.start_all()
         await bus.publish(BusEvent(type="custom.event", data={"x": 1}))
         assert len(received) == 1
+        assert bus.get_stats()["exact_subscriptions"] == 1
+
+        await registry.stop_all()
+        assert await bus.publish(BusEvent(type="custom.event", data={"x": 2})) == 0
+        assert len(received) == 1
+        assert bus.get_stats()["exact_subscriptions"] == 0
+
+        await registry.start_all()
+        await registry.start_all()
+        await bus.publish(BusEvent(type="custom.event", data={"x": 3}))
+        assert len(received) == 2
+        assert bus.get_stats()["exact_subscriptions"] == 1
+
+    async def test_remove_unsubscribes_the_original_bound_handler(self):
+        bus = EventBus()
+        received = []
+
+        class ListenerPlugin(PluginInterface):
+            name = "listener"
+
+            def get_supported_event_types(self):
+                return ["custom.event"]
+
+            async def handle_event(self, event):
+                received.append(event)
+
+        registry = PluginRegistry(bus=bus)
+        registry.add_plugin(ListenerPlugin())
+        await registry.start_all()
+        await bus.publish(BusEvent(type="custom.event"))
+
+        assert await registry.remove_plugin("listener") is True
+        await bus.publish(BusEvent(type="custom.event"))
+
+        assert len(received) == 1
+        assert bus.get_stats()["exact_subscriptions"] == 0
 
     async def test_start_all_publishes_plugin_started(self):
         bus = EventBus()

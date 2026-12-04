@@ -1,4 +1,4 @@
-"""Fix 15 — speaker_selection span helper.
+"""speaker_selection span helper.
 
 Emit an independent ``speaker_selection`` span that the AlwaysKeepCriticalSampler
 will always retain (via the ``gen_ai.operation.name = speaker_selection``
@@ -6,8 +6,6 @@ rule in :mod:`soulbot.observability.otel_sampler`).
 
 Each candidate is recorded as a span event so reviewers can audit why a
 particular speaker was chosen even under aggressive head-sampling.
-
-Reference: Doc 12 v2.3 §8.3
 """
 from __future__ import annotations
 
@@ -37,8 +35,8 @@ def record_speaker_selection(
 
     Args:
         candidates: iterable of ``{"name": str, "score": float, "reason": str}``
-            dicts (extra keys are ignored). Only the first 10 are recorded as
-            span events to keep cardinality bounded.
+            dicts (extra keys are ignored). Reason text is never exported; only
+            its length is recorded. The first 10 candidates are retained.
         winner: the chosen speaker's name (goes to ``soulbot.selection.winner``).
         strategy: free-form identifier of the selection algorithm (e.g.
             "highest_score", "round_robin").
@@ -58,11 +56,12 @@ def record_speaker_selection(
         span.set_attribute("soulbot.selection.round_index", int(round_index))
 
         for c in list(candidates)[:10]:
+            reason = str(c.get("reason", ""))
             span.add_event(
                 "candidate",
                 attributes={
                     "soulbot.candidate.name": str(c.get("name", "")),
                     "soulbot.candidate.score": float(c.get("score", 0.0)),
-                    "soulbot.candidate.reason": str(c.get("reason", ""))[:100],
+                    "soulbot.candidate.reason_chars": len(reason),
                 },
             )

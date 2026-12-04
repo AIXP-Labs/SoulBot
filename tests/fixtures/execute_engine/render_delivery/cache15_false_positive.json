@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "case_id": "cache15_false_positive",
+  "source_cache_number": 15,
+  "loading_mode": "normal",
+  "business_nodes": [
+    "Start",
+    "NLU",
+    "ParseSymbol",
+    "DelegateAnalysis",
+    "SaveHistory",
+    "SmartFollowUp",
+    "ExportReport"
+  ],
+  "skipped_nodes": [],
+  "executor_claims": {
+    "claimed_nodes": 7,
+    "all_claimed_rendered": true,
+    "old_audit_severity": "OK"
+  },
+  "l2a_capture": {
+    "terminal": "complete",
+    "chunks": [
+      "The functional workflow completed, but this sanitized public capture contains no per-node PLAN or node-info block."
+    ]
+  },
+  "l2b_final_present": true,
+  "expected": {
+    "claim_consistency": "CONSISTENT",
+    "delivery_status": "FAIL",
+    "observed_node_blocks": 0
+  }
+}

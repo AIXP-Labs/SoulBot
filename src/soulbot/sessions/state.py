@@ -7,17 +7,21 @@ be flushed into ``EventActions.state_delta`` at commit time.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from copy import deepcopy
+import math
 
 
 class State:
     """Session state with automatic change tracking.
 
-    Prefixes control the *scope* of a key:
+    Prefixes label the intended scope of a key:
 
-    * ``app:``  — shared across all users/sessions for the application
-    * ``user:`` — shared across all sessions for a given user
-    * ``temp:`` — ephemeral, never persisted (discarded after invocation)
-    * *(none)*  — scoped to the current session
+    * ``app:`` and ``user:`` are reserved labels.  Bundled session services
+      currently persist them inside the owning session; they do not provide
+      cross-session shared storage.
+    * ``temp:`` remains available on the live ``Session`` object but is never
+      written to durable state or persisted event deltas.
+    * *(none)* is durable state scoped to the current session.
     """
 
     APP_PREFIX = "app:"
@@ -25,8 +29,11 @@ class State:
     TEMP_PREFIX = "temp:"
 
     def __init__(self, initial: dict[str, object] | None = None):
-        self._value: dict[str, object] = dict(initial) if initial else {}
+        self._value: dict[str, object] = deepcopy(initial) if initial else {}
         self._delta: dict[str, object] = {}
+        # A detached committed snapshot lets commit_delta() detect in-place
+        # mutations such as state["profile"]["tags"].append(...).
+        self._committed: dict[str, object] = deepcopy(self._value)
 
     # -- dict-like interface ------------------------------------------------
 
@@ -64,19 +71,31 @@ class State:
 
     def to_dict(self) -> dict[str, object]:
         """Return a plain dict snapshot (for serialization)."""
-        return dict(self._value)
+        return deepcopy(self._value)
 
     # -- delta management ---------------------------------------------------
 
     @property
     def has_delta(self) -> bool:
-        return len(self._delta) > 0
+        return bool(
+            self._delta
+            or self._diff_values(self._committed, self._value)
+        )
 
     def commit_delta(self) -> dict[str, object]:
-        """Return and clear the pending delta."""
-        delta = dict(self._delta)
+        """Return a detached delta and advance the committed snapshot."""
+        detached = self._peek_delta()
         self._delta.clear()
-        return delta
+        self._committed = deepcopy(self._value)
+        return detached
+
+    def _peek_delta(self) -> dict[str, object]:
+        """Return a detached pending delta without advancing its owner."""
+        delta = self._diff_values(self._committed, self._value)
+        # Explicit top-level writes retain their existing semantics, including
+        # idempotent assignments that intentionally emit a delta.
+        delta.update(self._delta)
+        return deepcopy(delta)
 
     def apply_delta(self, delta: dict[str, object]) -> None:
         """Apply an external delta (e.g. from an Event) to the state.
@@ -88,8 +107,82 @@ class State:
         for key, value in delta.items():
             if value is None:
                 self._value.pop(key, None)
+                self._committed.pop(key, None)
             else:
-                self._value[key] = value
+                detached = deepcopy(value)
+                self._value[key] = detached
+                self._committed[key] = deepcopy(detached)
+            # External Event actions are already committed and take precedence
+            # over an earlier local write to the same key.
+            self._delta.pop(key, None)
+
+    def _checkpoint(
+        self,
+    ) -> tuple[
+        dict[str, object],
+        dict[str, object],
+        dict[str, object],
+    ]:
+        """Capture values, pending deltas, and the committed baseline."""
+        return (
+            deepcopy(self._value),
+            deepcopy(self._delta),
+            deepcopy(self._committed),
+        )
+
+    def _restore_checkpoint(
+        self,
+        checkpoint: tuple[
+            dict[str, object],
+            dict[str, object],
+            dict[str, object],
+        ],
+    ) -> None:
+        """Restore one internal checkpoint without creating a new delta."""
+        values, delta, committed = checkpoint
+        self._value = deepcopy(values)
+        self._delta = deepcopy(delta)
+        self._committed = deepcopy(committed)
+
+    def _replace_committed_values(self, values: dict[str, object]) -> None:
+        """Replace live values after an external durable commit."""
+        self._value = deepcopy(values)
+        self._delta.clear()
+        self._committed = deepcopy(self._value)
+
+    @classmethod
+    def _diff_values(
+        cls,
+        previous: dict[str, object],
+        current: dict[str, object],
+    ) -> dict[str, object]:
+        """Return changed values plus ``None`` deletion markers."""
+        delta = {
+            key: value
+            for key, value in current.items()
+            if key not in previous
+            or not cls._values_equal(previous[key], value)
+        }
+        delta.update({key: None for key in previous.keys() - current.keys()})
+        return delta
+
+    @staticmethod
+    def _values_equal(left: object, right: object) -> bool:
+        """Compare JSON-like values robustly, including unchanged NaN."""
+        if left is right:
+            return True
+        if (
+            isinstance(left, float)
+            and isinstance(right, float)
+            and math.isnan(left)
+            and math.isnan(right)
+        ):
+            return True
+        try:
+            result = left == right
+            return result if isinstance(result, bool) else bool(result)
+        except (TypeError, ValueError):
+            return False
 
     def __repr__(self) -> str:
         return f"State({self._value!r})"

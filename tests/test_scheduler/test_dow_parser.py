@@ -46,9 +46,10 @@ class TestDayOfWeekParser:
         result = CronTrigger._parse_day_of_week(" mon , fri ")
         assert result == {0, 4}
 
-    def test_invalid_name_ignored(self):
-        result = CronTrigger._parse_day_of_week("xyz")
-        assert result == set()
+    @pytest.mark.parametrize("spec", ["xyz", "7", "sun-mon", "mon--fri", ""])
+    def test_invalid_spec_rejected(self, spec):
+        with pytest.raises(ValueError):
+            CronTrigger._parse_day_of_week(spec)
 
     def test_trigger_uses_dow_set(self):
         trigger = CronTrigger(day_of_week="tue,thu")

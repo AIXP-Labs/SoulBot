@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "description": "Phase 1-3 checkpoint before the Phase 4 subtractive Engine refactor.",
+  "engine_version_target": "6.7.0",
+  "total_bytes": 397765,
+  "files": {
+    "main.aisop.json": {
+      "bytes": 99044,
+      "sha256": "c6a969cdaee64764f3ca1990abfb2f44c446d7a556333ae8373d95b9a4526c40"
+    },
+    "node_engine.aisop.json": {
+      "bytes": 111675,
+      "sha256": "0b667e2e4408b860e7e4b85b99e443e3eb576d9a1fcad70d25b3cc181cedcc98"
+    },
+    "normal_engine.aisop.json": {
+      "bytes": 102560,
+      "sha256": "a9c745e783fe38cc453ec844ce57a6f160a5fcf346e8feb48e6c444496cf888b"
+    },
+    "agent_engine.aisop.json": {
+      "bytes": 84486,
+      "sha256": "8240b2eb986f88dab99685c0a387c018a761fc83f7bee024ff43e6cf71ed23dd"
+    }
+  }
+}

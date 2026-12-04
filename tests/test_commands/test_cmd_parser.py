@@ -1,8 +1,7 @@
 """Tests for command parser — basic extraction."""
 
-import pytest
 
-from soulbot.commands.parser import parse_commands, ParsedCommand, CMD_PREFIX, CMD_SUFFIX
+from soulbot.commands.parser import parse_commands, CMD_PREFIX, CMD_SUFFIX
 
 
 class TestSingleCommand:

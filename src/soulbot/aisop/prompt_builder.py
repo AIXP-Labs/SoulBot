@@ -1,4 +1,4 @@
-"""AisopPromptBuilder — convert AISOP/AISIP blueprints to LLM system prompts."""
+"""AisopPromptBuilder — convert AISOP blueprints to LLM system prompts."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from .schema import AisopBlueprint
 
 
 class AisopPromptBuilder:
-    """Build LLM system prompts from AISOP/AISIP blueprints.
+    """Build LLM system prompts from AISOP blueprints.
 
     The generated prompt includes:
     1. Optional base prompt
@@ -37,16 +37,16 @@ class AisopPromptBuilder:
         Returns:
             Complete system prompt string.
         """
+        if blueprint.protocol != "aisop":
+            raise ValueError("Only canonical AISOP blueprints can be rendered")
         parts: list[str] = []
 
         # 1. Base prompt
         if base_prompt:
             parts.append(base_prompt)
 
-        # 2. Blueprint (full JSON, protocol-aware label)
-        proto = blueprint.protocol.upper()
-        ext = ".aisop.json" if blueprint.protocol == "aisop" else ".aisip.json"
-        parts.append(f"[LOADED {proto}: {blueprint.name}{ext}]")
+        # 2. Both flow representations use the same protocol identity.
+        parts.append(f"[LOADED AISOP: {blueprint.name}.aisop.json]")
         parts.append("```json")
         parts.append(
             json.dumps(blueprint.model_dump(), ensure_ascii=False, indent=2)

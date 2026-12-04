@@ -58,7 +58,7 @@ class TestFormatHelpers:
 
 
 class TestInjectExtract:
-    """Fix 8/12: round-trip OTel context through envelope carrier."""
+    """Round-trip OTel context through envelope carrier."""
 
     def test_inject_under_active_span(self, otel_trace):
         """inject_current inside a live span must produce a valid traceparent."""

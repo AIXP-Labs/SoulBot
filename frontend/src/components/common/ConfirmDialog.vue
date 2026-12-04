@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { onMounted, ref } from 'vue'
+
 defineProps<{
   title: string
   message: string
@@ -10,15 +12,19 @@ const emit = defineEmits<{
   confirm: []
   cancel: []
 }>()
+
+const cancelButton = ref<HTMLButtonElement | null>(null)
+
+onMounted(() => cancelButton.value?.focus())
 </script>
 
 <template>
-  <div class="modal-overlay" @click.self="emit('cancel')">
-    <div class="modal-card">
-      <h3 class="modal-title">{{ title }}</h3>
+  <div class="modal-overlay" @click.self="emit('cancel')" @keydown.esc.stop="emit('cancel')">
+    <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
+      <h3 id="confirm-title" class="modal-title">{{ title }}</h3>
       <p class="modal-message">{{ message }}</p>
       <div class="modal-actions">
-        <button class="btn btn-secondary" @click="emit('cancel')">Cancel</button>
+        <button ref="cancelButton" class="btn btn-secondary" @click="emit('cancel')">Cancel</button>
         <button
           class="btn"
           :class="confirmVariant === 'danger' ? 'btn-danger' : 'btn-primary'"

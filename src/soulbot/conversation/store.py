@@ -26,14 +26,15 @@ class ProviderSessionStore:
         cache: CacheBackend | None = None,
         ttl: int = DEFAULT_TTL,
     ) -> None:
+        if isinstance(ttl, bool) or not isinstance(ttl, int) or ttl < 1:
+            raise ValueError("ttl must be a positive integer")
         self._cache = cache or MemoryCache()
         self._ttl = ttl
 
     @staticmethod
     def _hash_id(user_id: str) -> str:
-        if user_id.isdigit():
-            return hashlib.sha256(user_id.encode()).hexdigest()[:10]
-        return user_id
+        """Return a stable pseudonymous key component for any user identity."""
+        return hashlib.sha256(user_id.encode("utf-8")).hexdigest()[:16]
 
     def _key(self, provider: str, user_id: str) -> str:
         return f"provider_session:{provider}:{self._hash_id(user_id)}"

@@ -1,4 +1,4 @@
-"""AISOP/AISIP — dual protocol blueprint system (AISOP Mermaid + AISIP JSON flow)."""
+"""AISOP blueprint system with Mermaid and structured JSON flow representations."""
 
 from .schema import AisopBlueprint, AisopTool
 from .loader import AisopLoader

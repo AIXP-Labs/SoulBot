@@ -1,4 +1,4 @@
-"""Tests for import_history_to_session (Doc 22 Step 7)."""
+"""Tests for import_history_to_session."""
 
 import pytest
 
@@ -6,12 +6,12 @@ from soulbot.history import (
     InMemoryChatHistoryService,
     import_history_to_session,
 )
-from soulbot.sessions import InMemorySessionService, Session
+from soulbot.sessions import InMemorySessionService
 
 
 @pytest.fixture
 def history_svc():
-    return InMemoryChatHistoryService()
+    return InMemoryChatHistoryService().for_app('app')
 
 
 @pytest.fixture

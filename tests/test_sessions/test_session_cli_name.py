@@ -1,4 +1,5 @@
-"""Tests for Doc 21 — CLI_NAME, data/ directory, last_agent soft classification.
+# ruff: noqa: E402
+"""Tests for CLI_NAME, data/ directory, last_agent soft classification.
 
 Verifies:
 - resolve_cli_name() from env vars
@@ -12,8 +13,6 @@ Verifies:
 - Web API last_agent in summary/detail
 """
 
-import os
-import time
 
 import pytest
 
@@ -39,7 +38,7 @@ from soulbot.sessions.database_session_service import DatabaseSessionService
 # ---------------------------------------------------------------------------
 
 
-class Doc21MockLlm(BaseLlm):
+class CliNameMockLlm(BaseLlm):
     _responses: list[LlmResponse] = []
 
     @classmethod
@@ -48,7 +47,7 @@ class Doc21MockLlm(BaseLlm):
 
     @classmethod
     def supported_models(cls):
-        return [r"doc21-mock-.*"]
+        return [r"cliname-mock-.*"]
 
     async def generate_content_async(self, llm_request, *, stream=False):
         if self._responses:
@@ -62,7 +61,7 @@ class Doc21MockLlm(BaseLlm):
 @pytest.fixture(autouse=True)
 def setup_mock():
     ModelRegistry.reset()
-    ModelRegistry.register(r"doc21-mock-.*", Doc21MockLlm)
+    ModelRegistry.register(r"cliname-mock-.*", CliNameMockLlm)
     yield
     ModelRegistry.reset()
 
@@ -83,7 +82,7 @@ def mem_svc():
 
 
 def _agent(name="hello_agent"):
-    return LlmAgent(name=name, model="doc21-mock-model", instruction="test")
+    return LlmAgent(name=name, model="cliname-mock-model", instruction="test")
 
 
 def _resp(text="ok"):
@@ -152,6 +151,7 @@ class TestResolveDbPath:
         agents = tmp_path / "my_agents"
         agents.mkdir()
         path = resolve_db_path(str(agents))
+        assert path == str(agents / "data" / "soulbot_sessions.db")
         assert (agents / "data").is_dir()
 
 
@@ -274,7 +274,7 @@ class TestSessionCrossAgent:
         agent_b = _agent("agent_b")
         # Create session with agent_a
         runner_a = Runner(agent=agent_a, app_name="cli", session_service=svc)
-        Doc21MockLlm.set_responses([_resp("Hi from A")])
+        CliNameMockLlm.set_responses([_resp("Hi from A")])
         async for _ in runner_a.run(user_id="u1", session_id="s1", message="Hello"):
             pass
         s = await svc.get_session("cli", "u1", "s1")
@@ -282,11 +282,45 @@ class TestSessionCrossAgent:
 
         # Reuse same session with agent_b → last_agent updated
         runner_b = Runner(agent=agent_b, app_name="cli", session_service=svc)
-        Doc21MockLlm.set_responses([_resp("Hi from B")])
+        CliNameMockLlm.set_responses([_resp("Hi from B")])
         async for _ in runner_b.run(user_id="u1", session_id="s1", message="Hello"):
             pass
         s = await svc.get_session("cli", "u1", "s1")
         assert s.last_agent == "agent_b"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("backend", ["memory", "database"])
+    async def test_runner_cross_agent_continuation_preserves_history(
+        self, backend, mem_svc, db_svc
+    ):
+        svc = mem_svc if backend == "memory" else db_svc
+        runner_a = Runner(
+            agent=_agent("agent_a"), app_name="cli", session_service=svc
+        )
+        runner_b = Runner(
+            agent=_agent("agent_b"), app_name="cli", session_service=svc
+        )
+        CliNameMockLlm.set_responses([_resp("A"), _resp("B")])
+
+        async for _ in runner_a.run(
+            user_id="u1", session_id="shared", message="first"
+        ):
+            pass
+        async for _ in runner_b.run(
+            user_id="u1", session_id="shared", message="second"
+        ):
+            pass
+
+        session = await svc.get_session("cli", "u1", "shared")
+        assert session is not None
+        assert session.agent_name == "agent_a"
+        assert session.last_agent == "agent_b"
+        assert [event.author for event in session.events] == [
+            "user",
+            "agent_a",
+            "user",
+            "agent_b",
+        ]
 
     @pytest.mark.asyncio
     async def test_select_pins_to_top(self, mem_svc):
@@ -394,7 +428,7 @@ class TestCliNameInRunner:
         agent = _agent("hello")
         svc = InMemorySessionService()
         runner = Runner(agent=agent, app_name="claude_cli", session_service=svc)
-        Doc21MockLlm.set_responses([_resp("ok")])
+        CliNameMockLlm.set_responses([_resp("ok")])
         async for _ in runner.run(user_id="u1", session_id="s1", message="Hi"):
             pass
         # Session should be under claude_cli, not hello
@@ -408,7 +442,7 @@ class TestCliNameInRunner:
         agent = _agent("hello")
         svc = InMemorySessionService()
         runner = Runner(agent=agent, app_name="claude_cli", session_service=svc)
-        Doc21MockLlm.set_responses([_resp("ok"), _resp("ok2")])
+        CliNameMockLlm.set_responses([_resp("ok"), _resp("ok2")])
         async for _ in runner.run(user_id="u1", session_id="s1", message="Hello"):
             pass
         # Second run on same session should work
@@ -475,29 +509,35 @@ class TestTelegramAutoSwitch:
         bridge = TelegramBridge(
             runner=runner_a, bot_token="fake", session_service=svc,
             runners=runners,
+            allowed_user_ids={12345},
         )
         return bridge, svc
 
     @pytest.mark.asyncio
-    async def test_session_switch_auto_switches_agent(self):
+    async def test_session_switch_is_scoped_to_current_agent(self):
         svc = InMemorySessionService()
+        telegram_user = "telegram:12345"
         s1 = await svc.create_session(
-            "claude_cli", DEFAULT_USER_ID, session_id="s1",
+            "claude_cli", telegram_user, session_id="s1",
             agent_name="hello_agent", title="Chat 1",
         )
         s1.last_update_time = 200.0
         s2 = await svc.create_session(
-            "claude_cli", DEFAULT_USER_ID, session_id="s2",
+            "claude_cli", telegram_user, session_id="s2",
             agent_name="weather_agent", title="Weather",
         )
         s2.last_update_time = 100.0
+        s3 = await svc.create_session(
+            "claude_cli", telegram_user, session_id="s3",
+            agent_name="hello_agent", title="Chat 2",
+        )
+        s3.last_update_time = 50.0
         bridge, _ = self._make_bridge(svc=svc, multi=True)
-        # Switch to session 2 (weather_agent)
         update = _FakeUpdate()
         ctx = _FakeContext(args=["2"])
         await bridge._handle_session_switch(update, ctx)
-        assert bridge._user_agent.get(DEFAULT_USER_ID) == "weather_agent"
-        assert bridge._user_session.get(DEFAULT_USER_ID) == "s2"
+        assert bridge._user_agent.get(telegram_user) == "hello_agent"
+        assert bridge._user_session.get(telegram_user) == "s3"
 
     @pytest.mark.asyncio
     async def test_resume_auto_switches_agent(self):
@@ -513,39 +553,115 @@ class TestTelegramAutoSwitch:
         assert sid == "s1"
 
     @pytest.mark.asyncio
-    async def test_switch_agent_no_new_session(self):
+    async def test_switch_agent_restores_target_agent_session(self):
         svc = InMemorySessionService()
         await svc.create_session(
             "claude_cli", DEFAULT_USER_ID, session_id="s1",
             agent_name="hello_agent",
         )
+        await svc.create_session(
+            "claude_cli", DEFAULT_USER_ID, session_id="s2",
+            agent_name="weather_agent",
+        )
         bridge, _ = self._make_bridge(svc=svc, multi=True)
         bridge._user_session[DEFAULT_USER_ID] = "s1"
         await bridge._switch_agent(DEFAULT_USER_ID, "weather_agent")
-        # Session should NOT change
-        assert bridge._user_session[DEFAULT_USER_ID] == "s1"
         assert bridge._user_agent[DEFAULT_USER_ID] == "weather_agent"
+        assert DEFAULT_USER_ID not in bridge._user_session
+        assert await bridge._get_session_id_for_user(DEFAULT_USER_ID) == "s2"
 
     @pytest.mark.asyncio
-    async def test_sessions_shows_all_agents(self):
+    async def test_sessions_shows_only_current_agent(self):
         svc = InMemorySessionService()
-        await svc.create_session(
-            "claude_cli", DEFAULT_USER_ID, session_id="s1",
+        telegram_user = "telegram:12345"
+        hello_session = await svc.create_session(
+            "claude_cli", telegram_user, session_id="s1",
             agent_name="hello_agent", title="Hello Chat",
         )
-        await svc.create_session(
-            "claude_cli", DEFAULT_USER_ID, session_id="s2",
+        weather_session = await svc.create_session(
+            "claude_cli", telegram_user, session_id="s2",
             agent_name="weather_agent", title="Weather Chat",
         )
+        hello_session.last_update_time = 200.0
+        weather_session.last_update_time = 100.0
         bridge, _ = self._make_bridge(svc=svc, multi=True)
         update = _FakeUpdate()
         ctx = _FakeContext()
         await bridge._handle_sessions(update, ctx)
         reply = update.message.replies[0]
         assert "hello_agent" in reply
-        assert "weather_agent" in reply
         assert "Hello Chat" in reply
+        assert "weather_agent" not in reply
+        assert "Weather Chat" not in reply
+
+    @pytest.mark.asyncio
+    async def test_sessions_restores_most_recent_agent(self):
+        svc = InMemorySessionService()
+        telegram_user = "telegram:12345"
+        hello_session = await svc.create_session(
+            "claude_cli", telegram_user, session_id="s1",
+            agent_name="hello_agent", title="Hello Chat",
+        )
+        weather_session = await svc.create_session(
+            "claude_cli", telegram_user, session_id="s2",
+            agent_name="weather_agent", title="Weather Chat",
+        )
+        hello_session.last_update_time = 100.0
+        weather_session.last_update_time = 200.0
+        bridge, _ = self._make_bridge(svc=svc, multi=True)
+        update = _FakeUpdate()
+
+        await bridge._handle_sessions(update, _FakeContext())
+
+        reply = update.message.replies[0]
+        assert bridge._user_agent[telegram_user] == "weather_agent"
+        assert "weather_agent" in reply
         assert "Weather Chat" in reply
+        assert "hello_agent" not in reply
+
+    @pytest.mark.asyncio
+    async def test_shared_telegram_owner_sees_web_session_for_same_agent(self):
+        svc = InMemorySessionService()
+        await svc.create_session(
+            "claude_cli",
+            DEFAULT_USER_ID,
+            session_id="web-session",
+            agent_name="hello_agent",
+            title="Created in Web",
+        )
+        bridge, _ = self._make_bridge(svc=svc, multi=True)
+        bridge._allowed_user_ids = frozenset({12345})
+        bridge._shared_user = True
+        update = _FakeUpdate()
+
+        await bridge._handle_sessions(update, _FakeContext())
+
+        assert "Created in Web" in update.message.replies[0]
+
+    @pytest.mark.asyncio
+    async def test_sessions_pagination_reaches_every_current_agent_session(self):
+        svc = InMemorySessionService()
+        telegram_user = "telegram:12345"
+        for index in range(21):
+            session = await svc.create_session(
+                "claude_cli",
+                telegram_user,
+                session_id=f"s{index:02d}",
+                agent_name="hello_agent",
+                title=f"Chat {index:02d}",
+            )
+            session.last_update_time = float(100 - index)
+        bridge, _ = self._make_bridge(svc=svc, multi=True)
+        bridge._user_agent[telegram_user] = "hello_agent"
+        update = _FakeUpdate()
+
+        await bridge._handle_sessions(update, _FakeContext(args=["2"]))
+
+        reply = update.message.replies[0]
+        assert "Page 2/2" in reply
+        assert "Total 21" in reply
+        assert "Chat 20" in reply
+        assert "Chat 00" not in reply
 
 
 # ===================================================================
@@ -583,7 +699,7 @@ class TestWebApiLastAgent:
 
     @pytest.fixture
     async def client(self, app):
-        from httpx import ASGITransport, AsyncClient
+        from httpx2 import ASGITransport, AsyncClient
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://test") as c:
             yield c
@@ -682,3 +798,70 @@ class TestDbMigration:
         await db_svc.create_session("cli", "u1", session_id="s1", agent_name="hello")
         sessions = await db_svc.list_all_sessions("cli", "u1")
         assert sessions[0].last_agent == "hello"
+
+
+# ===================================================================
+# cli_display_name (04 series doc 133): the page never shows "default"
+# ===================================================================
+
+
+class TestCliDisplayName:
+    def _clear(self, monkeypatch):
+        for flag in ("CLI_NAME", "CLAUDE_CLI", "CODEX_CLI", "OPENCODE_CLI", "GEMINI_CLI", "OPENCLAW_CLI"):
+            monkeypatch.delenv(flag, raising=False)
+
+    def test_known_namespaces_map_to_product_names(self, monkeypatch):
+        from soulbot.sessions.constants import cli_display_name
+        self._clear(monkeypatch)
+        assert cli_display_name("claude_cli") == "Claude Code"
+        assert cli_display_name("codex_cli") == "Codex"
+        assert cli_display_name("opencode_cli") == "OpenCode"
+        assert cli_display_name("gemini_cli") == "Gemini CLI"
+        assert cli_display_name("my_custom_cli") == "My Custom"
+
+    def test_default_namespace_resolves_the_effective_provider(self, monkeypatch):
+        from soulbot.sessions.constants import cli_display_name
+        self._clear(monkeypatch)
+        assert cli_display_name("default_cli") == "Claude Code" and cli_display_name("") == "Claude Code" and cli_display_name(None) == "Claude Code"
+        monkeypatch.setenv("CODEX_CLI", "true")
+        assert cli_display_name("default_cli") == "Codex"
+        monkeypatch.setenv("CODEX_CLI", "false")
+        monkeypatch.setenv("GEMINI_CLI", "1")
+        assert cli_display_name("default_cli") == "Gemini CLI"
+
+    def test_cli_info_route_carries_the_display_name(self, monkeypatch):
+        from soulbot.server.routes.system import create_system_router
+        self._clear(monkeypatch)
+
+        class _Runtime:
+            cli_name = "default_cli"
+            runners = {}
+
+        router = create_system_router(runtime=_Runtime(), version_string="test")
+        route = next(r for r in router.routes if getattr(r, "path", "") == "/cli-info")
+        import asyncio
+        assert asyncio.run(route.endpoint()) == {"cli_name": "default_cli", "cli_display": "Claude Code"}
+
+    def test_cli_info_route_names_the_loaded_agents_provider(self, monkeypatch):
+        """doc 135 §7 C4: a Codex agent whose flags live in its own .env (not process-wide) is shown as Codex."""
+        from soulbot.server.routes.system import create_system_router
+        from soulbot.sessions.constants import cli_display_for_model
+        self._clear(monkeypatch)
+        assert cli_display_for_model("codex-acp/gpt-5.6-sol") == "Codex" and cli_display_for_model("claude-acp/claude-opus-5") == "Claude Code"
+        assert cli_display_for_model("opencode-acp/opencode/claude-opus-5") == "OpenCode" and cli_display_for_model("unknown/x") is None
+        assert cli_display_for_model(None) is None
+
+        class _Agent:
+            model = "codex-acp/gpt-5.6-sol"
+
+        class _Runner:
+            agent = _Agent()
+
+        class _Runtime:
+            cli_name = "default_cli"
+            runners = {"Soul_Agent": _Runner()}
+
+        router = create_system_router(runtime=_Runtime(), version_string="test")
+        route = next(r for r in router.routes if getattr(r, "path", "") == "/cli-info")
+        import asyncio
+        assert asyncio.run(route.endpoint()) == {"cli_name": "default_cli", "cli_display": "Codex"}

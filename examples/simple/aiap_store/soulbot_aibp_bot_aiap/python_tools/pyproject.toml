@@ -1,32 +1,67 @@
 [build-system]
-requires = ["setuptools>=68.0"]
+requires = ["setuptools>=83.0.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "aibp-bot-tools"
-version = "0.1.0"
+version = "0.2.0"
 description = "AIBP Bot python_tools — email capabilities for soulbot_aibp_bot"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
-    "imap-tools>=1.5.0,<2.0",
-    "email-validator>=2.0,<3.0",
-    "pydantic>=2.0,<3.0",
-    "pydantic-settings>=2.0,<3.0",
-    "google-auth-oauthlib>=1.0,<2.0",
-    "google-api-python-client>=2.0,<3.0",
-    "myl-discovery>=0.1,<1.0",
-    "tenacity>=8.0,<10.0",
-    "keyring>=25.0,<26.0",
-    "filelock>=3.0,<4.0",
-    "structlog>=24.0,<26.0",
-    "charset-normalizer>=3.0,<4.0",
-    "pybreaker>=1.0,<2.0",
+    "imap-tools>=1.13.0,<2",
+    "email-validator>=2.3.0,<3",
+    "pydantic>=2.13.4,<3",
+    "pydantic-settings>=2.14.2,<3",
+    "google-auth-oauthlib>=1.4.0,<2",
+    "google-api-python-client>=2.198.0,<3",
+    "myl-discovery>=0.6.4,<1",
+    "tenacity>=9.1.4,<10",
+    "keyring>=25.7.0,<26",
+    "filelock>=4.2.1,<5",
+    "structlog>=26.1.0,<27",
+    "charset-normalizer>=3.4.9,<4",
+    "pybreaker>=1.4.1,<2",
+    "requests>=2.34.2,<3",
+    "certifi>=2026.10.18",
+    "dnspython>=2.9.2,<3",
+    "oauthlib>=4.0.1,<5",
+    "pyasn1>=0.6.5,<0.7",
+    "urllib3>=2.8.0,<3",
 ]
 
 [project.optional-dependencies]
 test = [
-    "pytest>=8.0",
-    "pytest-mock>=3.0",
+    "pytest>=9.1.1,<10",
+    "pytest-mock>=3.15.1,<4",
+    "ruff>=0.16.0,<0.17",
 ]
-outlook = ["msal>=1.20,<2.0"]
-parser = ["mail-parser-reply>=0.1,<1.0"]
+outlook = ["msal>=1.37.0,<2", "PyJWT>=2.15.0,<3"]
+parser = ["mail-parser-reply>=1.36,<2"]
+
+[tool.setuptools]
+py-modules = [
+    "_config",
+    "_schemas",
+    "aibp_builder",
+    "aibp_parser",
+    "data_erasure",
+    "email_auth",
+    "email_inbox",
+    "email_send",
+    "email_validate",
+    "thread_manager",
+    "trust_check",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "B004", "B023", "B905", "RUF012"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["RUF012"]

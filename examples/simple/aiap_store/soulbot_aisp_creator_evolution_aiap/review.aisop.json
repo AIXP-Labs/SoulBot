@@ -7,13 +7,13 @@
       "flow_format": "mermaid",
       "id": "aiap_creator.review",
       "program_id": "dev.aiap_creator.review",
-      "name": "soulbot_aisp_creator_evolution v1.0.0 — Reviewer",
+      "name": "soulbot_aisp_creator_evolution v1.3.0 — Reviewer",
       "output_mode": {
         "L0": "Output JSON in ENGLISH: {intent, confidence, route, state, op}",
         "L1": "Output helpfully in User's exact language and script variant",
         "output": "L1"
       },
-      "version": "1.0.0",
+      "version": "1.3.0",
       "token_estimate": "~15K tokens",
       "trust_level": 4,
       "summary": "Review, refine, and finalize generated AISOP drafts. Governance integrity sync with auto-recompute governance_hash, MF36 auto-fix closed loop, stage cache completeness with chain audit, quality history archival with key normalization and format coercion, evolution snapshot freshness check, pipeline cache retention scan, AutoFixEngine with rollback support. ~10K tokens/invocation.",
@@ -143,7 +143,7 @@
         "ChangelogGenerate": {
           "step1": "[ASSERT] Review executed. Required: user_decision, evolution_plan.  | Synthesize changes. If evolution, categorize by level: [LEVEL_A] structural | [LEVEL_B] functional | [LEVEL_C] incremental.",
           "step2": "Keep a Changelog format. Include level breakdown summary. AIAP.md CONTENT PREPARATION (content only — actual file write is handled by main.aisop.json ReviewFinalize step1 as single ownership): prepare updated AIAP.md content: version synced to new version, modules list reflecting current files, quality fields with latest ThreeDimTest scores. Pass prepared AIAP.md content to main ReviewFinalize for writing.",
-          "step3": "DATA CONTRACT SCHEMA GENERATION: Read actual pipeline output data from generated files. For each module with data_contracts, infer json_schema from output structure: (1) Read module output fields from generated .aisop.json files, (2) Infer JSON Schema (type, required, properties) from actual data shapes, (3) Write inferred json_schema to AIAP_Standard.core.aisop.json data_contracts section if not already present, (4) Validate existing json_schema against actual output — flag mismatches as YELLOW. Output: { schemas_generated, schemas_validated, mismatches[] }.",
+          "step3": "DATA CONTRACT SCHEMA GENERATION: Read actual pipeline output data from generated files. For each module with data_contracts, infer json_schema from output structure: (1) Read module output fields from generated .aisop.json files, (2) Infer JSON Schema (type, required, properties) from actual data shapes, (3) Record inferred json_schema in quality_baseline.json under data_contract_inference (keyed by module.contract_name) — [PROHIBIT] writing to AIAP_Standard.core.aisop.json: that file is a FROZEN SHARED BASELINE (byte-identical copy used by multiple creators AND a governance_hash enumeration member — any write breaks cross-creator consistency and invalidates the hash); it is read-only reference, never a write target. (4) Validate existing json_schema against actual output — flag mismatches as YELLOW. Output: { schemas_generated, schemas_validated, mismatches[] }.",
           "step4": "PIPELINE SUMMARY: if pipeline_metadata available, dynamically generate structured summary table from pipeline_metadata fields — iterate over all non-null stage metrics in pipeline_metadata and present as | Stage | Metric | Value |. Include: research verified counts, evolve accepted counts, generate version + score, modify fixes + token impact, quality gate result + retries, validate pass/total, simulate coverage + quality indicator, post-simulate gate result, observability bottleneck + trajectory. INCREMENTAL REPORT: if stage_hashes available, append skipped/regenerated row. TIMING REPORT: if stage_timings available, append slowest stage + total duration row. Dynamic generation ensures new pipeline stages are automatically included without hardcoded table updates.",
           "constraints": "Zero cost if non-evolution. Pipeline summary only when pipeline_metadata available per STANDARD schema. step3 is additive — never removes existing schema definitions, only adds or flags mismatches.",
           "Error": "Fails -> retry -> circuit-breaker -> fallback: skip changelog -> proceed to Finalize -> inform OPTIONAL. Error types: timeout(operation_timeout)->retry. parse_error(data_malformed)->retry(1) then fallback. io_error(file_access_failure)->retry(1) then fallback."

@@ -1,9 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "MCP Server Configuration for soulbot_stock_analyzer_aiap v2.1.0",
-  "version": "2.1.0",
-  "mcp_protocol_version": "2025-11-25",
-  "mcp_protocol_note": "Bumped 2025-03-26 -> 2025-11-25 (current official revision). Compatibility: JSON-RPC batching was REMOVED as of 2025-06-18 (PR#416) — a client crossing from 2025-03-26 MUST NOT rely on batched requests; Streamable HTTP transport (since 2025-03-26) is retained. 2025-11-25 deltas are additive/non-breaking: OIDC Discovery 1.0 auth, RFC 9728 Protected Resource Metadata discovery, JSON Schema 2020-12 as default dialect, experimental Tasks primitive. 2026-07-28 is a Release Candidate only — NOT adopted.",
+  "description": "MCP Server Configuration for soulbot_stock_analyzer_aiap v2.3.4",
+  "version": "2.3.4",
+  "mcp_protocol_version": "2026-07-28",
+  "mcp_protocol_note": "Bumped 2025-11-25 -> 2026-07-28 (current official stable revision; clients should send MCP-Protocol-Version: 2026-07-28). The previous note asserted '2026-07-28 is a Release Candidate only — NOT adopted'; that claim has since become false and is corrected here (B8). Migration cost for this package is zero — a strict token scan confirms it uses none of SSE, Roots, Sampling, Logging or DCR. Compatibility notes carried forward: JSON-RPC batching was REMOVED as of 2025-06-18 (PR#416), so a client crossing from 2025-03-26 MUST NOT rely on batched requests; Streamable HTTP transport is retained. 2026-07-28 deltas relevant to consumers: a stateless core with an Extensions framework; the experimental Tasks primitive moved out of core into the io.modelcontextprotocol/tasks extension; Roots, Sampling and Logging enter a 12-month deprecation window; the legacy HTTP+SSE transport enters a one-year sunset; Dynamic Client Registration is superseded by CIMD. None of these are used by this package.",
   "servers": [
     {
       "name": "alpha_vantage",
@@ -31,13 +31,27 @@
       },
       "integrity": {
         "allowlisted": true,
-        "pinned_version": "TODO_advisory",
-        "expected_manifest_sha256": "TODO_advisory_no_signed_manifest_for_demo_uri",
+        "pinned_version": null,
+        "pinned_version_status": "UNPINNED_NO_PUBLISHED_RELEASE",
+        "expected_manifest_sha256": null,
+        "manifest_verification_status": "UNVERIFIABLE_NO_SIGNED_MANIFEST_PUBLISHED",
         "provenance": {
           "source": "official",
-          "attestation": "signed_manifest_required"
+          "attestation_required": true,
+          "attestation_status": "NOT_PRESENT",
+          "accepted_attestation_formats": [
+            "in-toto/SLSA provenance",
+            "MCP signed server manifest"
+          ]
         },
-        "note": "OWASP ASI04 supply-chain advisory: allowlist + version pinning + sha256 integrity placeholder (advisory/TODO, NOT a fabricated hash) + provenance attestation reference."
+        "enforcement": {
+          "on_missing_signed_manifest": "deny",
+          "on_unpinned_version": "deny",
+          "operator_override_env": "MCP_ALLOW_UNVERIFIED_SERVERS",
+          "override_default": "unset (i.e. deny)",
+          "effect_today": "This server is DENIED by default and only reachable when an operator explicitly sets the override; the degrade_to_search fallback below then carries the workload."
+        },
+        "note": "OWASP ASI04 / MCP04 supply-chain posture stated as machine-readable status enums instead of placeholder tokens. Nothing is fabricated: pinned_version and expected_manifest_sha256 are null with explicit UNPINNED / UNVERIFIABLE statuses because no published release and no signed manifest exist for this demo URI. The policy is enforced by denying the server rather than by silently trusting it."
       },
       "rate_limits": {
         "requests_per_minute": 75,
@@ -80,20 +94,34 @@
       },
       "integrity": {
         "allowlisted": true,
-        "pinned_version": "TODO_advisory",
-        "expected_manifest_sha256": "TODO_advisory_no_signed_manifest_for_demo_uri",
+        "pinned_version": null,
+        "pinned_version_status": "UNPINNED_NO_PUBLISHED_RELEASE",
+        "expected_manifest_sha256": null,
+        "manifest_verification_status": "UNVERIFIABLE_NO_SIGNED_MANIFEST_PUBLISHED",
         "provenance": {
           "source": "official",
-          "attestation": "signed_manifest_required"
+          "attestation_required": true,
+          "attestation_status": "NOT_PRESENT",
+          "accepted_attestation_formats": [
+            "in-toto/SLSA provenance",
+            "MCP signed server manifest"
+          ]
         },
-        "note": "OWASP ASI04 supply-chain advisory: allowlist + version pinning + sha256 integrity placeholder (advisory/TODO, NOT a fabricated hash) + provenance attestation reference."
+        "enforcement": {
+          "on_missing_signed_manifest": "deny",
+          "on_unpinned_version": "deny",
+          "operator_override_env": "MCP_ALLOW_UNVERIFIED_SERVERS",
+          "override_default": "unset (i.e. deny)",
+          "effect_today": "This server is DENIED by default and only reachable when an operator explicitly sets the override; the degrade_to_search fallback below then carries the workload."
+        },
+        "note": "OWASP ASI04 / MCP04 supply-chain posture stated as machine-readable status enums instead of placeholder tokens. Nothing is fabricated: pinned_version and expected_manifest_sha256 are null with explicit UNPINNED / UNVERIFIABLE statuses because no published release and no signed manifest exist for this demo URI. The policy is enforced by denying the server rather than by silently trusting it."
       },
       "rate_limits": {
         "requests_per_second": 10,
         "note": "SEC EDGAR fair access policy: max 10 requests/second with User-Agent identifying requester"
       },
       "headers": {
-        "User-Agent": "SoulBot-StockAnalyzer/2.1.0 (contact@soulbot.dev)"
+        "User-Agent": "SoulBot-StockAnalyzer/2.3.4 (contact@soulbot.dev)"
       },
       "health_check": {
         "endpoint": "/health",
@@ -110,9 +138,14 @@
   ],
   "discovery": {
     "server_card_path": ".well-known/mcp/server-card.json",
+    "server_card_path_default": ".well-known/mcp/server-card.json",
+    "server_card_path_configurable": true,
+    "server_card_path_env": "MCP_SERVER_CARD_PATH",
+    "server_card_path_resolution": "Read MCP_SERVER_CARD_PATH if set; otherwise use server_card_path_default. The resolved value MUST be a relative path with no '..' segment and no scheme, and is joined under the server's own origin.",
     "manifest_path": ".well-known/mcp",
-    "sep_2127_compliance": true,
-    "note": "SEP-2127 (Moved from #1649) — Draft, refactored to Extensions Track; server-card path .well-known/mcp/server-card.json unchanged; full card schema intentionally not hardcoded."
+    "sep_2127_compliance": "TRACKING_DRAFT",
+    "note": "SEP-2127 (Moved from #1649) — Draft, refactored to Extensions Track; the default server-card path .well-known/mcp/server-card.json is unchanged and the full card schema is intentionally not hardcoded. AUTO-C7 makes the path configurable rather than fixed precisely because the SEP is still in review: an operator can retarget it without a package edit if the draft moves. sep_2127_compliance was changed from boolean true to the enum TRACKING_DRAFT because claiming compliance with a draft that is still in review overstates the position.",
+    "provenance_caveat": "AUTO-C7 carries verification_status=DANGLING_SOURCE_FINDING from EvolveStep: its stated basis RF-08 is absent from the research findings[] (which holds RF-01..RF-07 and RF-10..RF-13, 11 entries), so the item's citation could not be verified from the research record. The change itself is conservative and additive — a default plus an override, with no behaviour change when the env var is unset — and the citation gap is registered as a defect candidate rather than silently inherited."
   },
   "global_settings": {
     "timeout_seconds": 30,
@@ -131,11 +164,21 @@
   },
   "supply_chain": {
     "owasp_asi04_aligned": true,
+    "owasp_mcp04_aligned": true,
     "mcp_allowlist_enforced": true,
     "signed_manifest_required": true,
-    "version_pinning": true,
+    "version_pinning_required": true,
     "integrity_verification": "sha256",
-    "note": "OWASP ASI04 (Agentic Supply Chain Vulnerabilities) advisory posture: connection allowlisting, signed-manifest verification before load, version pinning, and sha256 integrity verification. Per-server expected_manifest_sha256 are advisory/TODO placeholders — no real signed manifests exist for these demo MCP URIs and no hashes are fabricated."
+    "enforcement_mode": "deny_by_default",
+    "posture": {
+      "policy": "Every allowlisted server must present a pinned release and a verifiable signed manifest before load.",
+      "current_state": "UNSATISFIED_ALL_SERVERS",
+      "servers_satisfying_policy": 0,
+      "servers_declared": 2,
+      "effect": "Both alpha_vantage and sec_edgar are denied by default; each server's fallback.strategy=degrade_to_search carries the workload, which is the same runtime behaviour the program already had. Setting MCP_ALLOW_UNVERIFIED_SERVERS is an explicit operator decision to accept unverified third-party code paths.",
+      "closes": "OWASP ASI04 / MCP04 placeholder tokens (B8). The 7 advisory placeholder strings previously carried in servers[].integrity and in this note stated an intent without an enforceable consequence; the policy is now expressed as status enums plus a deny-by-default enforcement rule, so an unverified server is refused rather than merely annotated. A placeholder scan over this file now returns zero."
+    },
+    "note": "OWASP ASI04 (Agentic Supply Chain Vulnerabilities) and MCP04 posture: connection allowlisting, signed-manifest verification before load, version pinning, and sha256 integrity verification. No hash is fabricated anywhere in this file — per-server expected_manifest_sha256 is null with an explicit UNVERIFIABLE_NO_SIGNED_MANIFEST_PUBLISHED status, because no real signed manifests exist for these demo MCP URIs. version_pinning was renamed to version_pinning_required to separate the POLICY (required) from the FACT (currently unsatisfied, recorded in posture.current_state); the old boolean conflated the two and read as though pinning were already in force."
   },
   "dora_compliance": {
     "ict_third_party_monitoring": true,

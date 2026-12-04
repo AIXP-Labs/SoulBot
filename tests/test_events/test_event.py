@@ -1,8 +1,18 @@
 """Tests for Event data models."""
 
 import pytest
+from pydantic import ValidationError
 
-from soulbot.events import Content, Event, EventActions, FunctionCall, FunctionResponse, Part
+from soulbot.events import (
+    Content,
+    Event,
+    EventActions,
+    FunctionCall,
+    FunctionResponse,
+    Part,
+    ProviderReasoningDelta,
+    RecoveryProgress,
+)
 
 
 class TestPart:
@@ -65,6 +75,7 @@ class TestEvent:
         assert e.author == ""
         assert e.content is None
         assert e.partial is False
+        assert e.synthetic is False
         assert e.actions.state_delta == {}
         assert e.error_code is None
 
@@ -108,6 +119,11 @@ class TestEvent:
         e = Event(author="agent", content=content)
         assert e.is_final_response() is True
 
+    def test_is_final_response_user_text(self):
+        content = Content(role="user", parts=[Part(text="original request")])
+        e = Event(author="user", content=content)
+        assert e.is_final_response() is False
+
     def test_is_final_response_function_call(self):
         fc = FunctionCall(name="tool", args={})
         content = Content(role="model", parts=[Part(function_call=fc)])
@@ -119,6 +135,37 @@ class TestEvent:
         e = Event(author="agent", content=content, partial=True)
         assert e.is_final_response() is False
 
+    def test_is_final_response_internal(self):
+        content = Content(role="model", parts=[Part(text="delegated audit output")])
+        e = Event(author="agent", content=content, internal=True)
+        assert e.is_final_response() is False
+
+    def test_is_final_response_synthetic_input(self):
+        content = Content(role="user", parts=[Part(text="host resume")])
+        event = Event(author="user", content=content, synthetic=True)
+
+        assert event.is_final_response() is False
+        assert Event.model_validate(event.model_dump()).synthetic is True
+
+    def test_skip_summarization_makes_function_response_final(self):
+        content = Content(
+            role="user",
+            parts=[
+                Part(
+                    function_response=FunctionResponse(
+                        name="direct_result",
+                        response={"result": "done"},
+                    )
+                )
+            ],
+        )
+        e = Event(
+            author="agent",
+            content=content,
+            actions=EventActions(skip_summarization=True),
+        )
+        assert e.is_final_response() is True
+
     def test_is_final_response_no_content(self):
         e = Event(author="agent")
         assert e.is_final_response() is False
@@ -129,10 +176,80 @@ class TestEvent:
         e = Event(
             author="agent",
             content=content,
+            internal=True,
+            synthetic=True,
             actions=EventActions(state_delta={"key": "val"}),
         )
         data = e.model_dump()
         e2 = Event.model_validate(data)
         assert e2.author == "agent"
         assert e2.content.parts[0].function_call.name == "test"
+        assert e2.internal is True
+        assert e2.synthetic is True
         assert e2.actions.state_delta == {"key": "val"}
+
+    def test_recovery_progress_roundtrip_is_content_free_and_nonterminal(self):
+        event = Event(
+            author="system",
+            internal=True,
+            recovery=RecoveryProgress(
+                state="scheduled",
+                attempt=1,
+                max_attempts=3,
+                delay_seconds=10,
+                error_code="ACP_PROMPT_INTERRUPTED",
+            ),
+        )
+
+        restored = Event.model_validate(event.model_dump())
+        assert restored.recovery == event.recovery
+        assert restored.content is None
+        assert restored.is_final_response() is False
+
+    def test_reasoning_event_is_partial_and_content_free(self):
+        reasoning = ProviderReasoningDelta(
+            update_type="agent_thought_chunk",
+            sequence=0,
+            text="provider reasoning",
+        )
+        event = Event(author="agent", partial=True, reasoning=reasoning)
+
+        assert event.content is None
+        assert event.reasoning.text == "provider reasoning"
+        assert Event.model_validate(event.model_dump()) == event
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"partial": False},
+            {
+                "partial": True,
+                "content": Content(role="model", parts=[Part(text="mixed")]),
+            },
+            {"partial": True, "internal": True},
+            {"partial": True, "synthetic": True},
+        ],
+    )
+    def test_reasoning_event_rejects_non_transient_shapes(self, kwargs):
+        reasoning = ProviderReasoningDelta(
+            update_type="agent_thought_chunk",
+            sequence=0,
+            text="provider reasoning",
+        )
+
+        with pytest.raises(ValidationError):
+            Event(author="agent", reasoning=reasoning, **kwargs)
+
+    def test_reasoning_delta_requires_text_or_truncation(self):
+        with pytest.raises(ValidationError, match="text or mark truncation"):
+            ProviderReasoningDelta(
+                update_type="agent_thought_chunk",
+                sequence=0,
+            )
+
+        marker = ProviderReasoningDelta(
+            update_type="agent_thought_chunk",
+            sequence=1,
+            truncated=True,
+        )
+        assert marker.text == ""

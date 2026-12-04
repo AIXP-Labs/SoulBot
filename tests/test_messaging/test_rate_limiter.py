@@ -1,6 +1,4 @@
-"""Tests for AgentMessageService._RateLimiter (Doc 08 §4.8)."""
-
-import time
+"""Tests for AgentMessageService._RateLimiter."""
 
 import pytest
 
@@ -30,13 +28,23 @@ class TestAllow:
         assert limiter.allow("bob") is True
 
     def test_window_slides(self, limiter):
+        now = [100.0]
+        limiter = _RateLimiter(max_per_second=10, clock=lambda: now[0])
         # Saturate alice
         for _ in range(10):
             limiter.allow("alice")
         assert limiter.allow("alice") is False
 
-        # After 1.05s the window has slid; bucket should be empty
-        time.sleep(1.05)
+        now[0] += 1.05
+        assert limiter.allow("alice") is True
+
+    def test_wall_clock_changes_do_not_affect_injected_monotonic_clock(self):
+        now = [50.0]
+        limiter = _RateLimiter(max_per_second=1, clock=lambda: now[0])
+
+        assert limiter.allow("alice") is True
+        assert limiter.allow("alice") is False
+        now[0] += 1.01
         assert limiter.allow("alice") is True
 
 
@@ -51,3 +59,14 @@ class TestCustomLimit:
     def test_zero_max_blocks_all(self):
         lim = _RateLimiter(max_per_second=0)
         assert lim.allow("a") is False
+
+    @pytest.mark.parametrize(
+        ("kwargs", "message"),
+        [
+            ({"max_per_second": -1}, "non-negative"),
+            ({"max_senders": 0}, "positive"),
+        ],
+    )
+    def test_invalid_limits_rejected(self, kwargs, message):
+        with pytest.raises(ValueError, match=message):
+            _RateLimiter(**kwargs)

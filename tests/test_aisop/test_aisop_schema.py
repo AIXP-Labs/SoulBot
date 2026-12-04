@@ -1,6 +1,5 @@
 """Tests for AISOP schema models."""
 
-import pytest
 
 from soulbot.aisop.schema import AisopBlueprint, AisopTool
 

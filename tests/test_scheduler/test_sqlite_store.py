@@ -1,6 +1,6 @@
-"""Tests for SqliteScheduleStore (Doc 23)."""
+"""Tests for SqliteScheduleStore."""
 
-import json
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -27,13 +27,17 @@ def _make_entry(id: str = "test_1", **overrides) -> ScheduleEntry:
 
 class TestSaveAndGet:
     def test_save_and_get(self, store):
-        entry = _make_entry()
+        carrier = {
+            "traceparent": "00-11111111111111111111111111111111-2222222222222222-01"
+        }
+        entry = _make_entry(otel_headers=carrier)
         store.save_entry(entry)
         got = store.get_entry("test_1")
         assert got is not None
         assert got.id == "test_1"
         assert got.status == "active"
         assert got.trigger_config == {"type": "once", "delay": 60}
+        assert got.otel_headers == carrier
 
     def test_save_overwrites(self, store):
         entry = _make_entry(status="active")
@@ -68,6 +72,10 @@ class TestUpdateEntry:
         assert got.last_run == "2026-02-16T12:00:00"
         assert got.last_result == "Task done!"
 
+    def test_update_missing_entry_fails(self, store):
+        with pytest.raises(KeyError, match="Schedule entry not found"):
+            store.update_entry(_make_entry("missing"))
+
 
 class TestListEntries:
     def test_list_all(self, store):
@@ -89,6 +97,21 @@ class TestListEntries:
     def test_list_empty(self, store):
         assert store.list_entries() == []
 
+    def test_list_skips_corrupt_row_and_keeps_valid_rows(self, store):
+        store.save_entry(_make_entry("valid"))
+        conn = store._connect()
+        try:
+            conn.execute(
+                "INSERT INTO schedules (id, trigger_config, created_at) "
+                "VALUES (?, ?, ?)",
+                ("corrupt", "{", "2026-02-16T10:00:01"),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        assert [entry.id for entry in store.list_entries()] == ["valid"]
+
 
 class TestDeleteEntry:
     def test_delete(self, store):
@@ -101,6 +124,10 @@ class TestDeleteEntry:
 
 
 class TestJsonRoundtrip:
+    def test_save_rejects_non_finite_json(self, store):
+        with pytest.raises(ValueError, match="JSON"):
+            store.save_entry(_make_entry(task={"value": float("nan")}))
+
     def test_aisop_roundtrip(self, store):
         aisop = [
             {"role": "system", "content": {"id": "s1", "protocol": "AISOP"}},
@@ -132,3 +159,38 @@ class TestDbCreation:
         store = SqliteScheduleStore(db_path)
         store.save_entry(_make_entry())
         assert Path(db_path).exists()
+
+    def test_legacy_database_gains_trace_carrier_column(self, tmp_path):
+        db_path = tmp_path / "legacy.db"
+        conn = sqlite3.connect(db_path)
+        try:
+            conn.execute(
+                """CREATE TABLE schedules (
+                    id TEXT PRIMARY KEY,
+                    trigger_config TEXT NOT NULL,
+                    aisop TEXT NOT NULL DEFAULT '[]',
+                    task TEXT NOT NULL DEFAULT '{}',
+                    status TEXT NOT NULL DEFAULT 'active',
+                    origin_channel TEXT NOT NULL DEFAULT '',
+                    origin_user TEXT NOT NULL DEFAULT '',
+                    from_agent TEXT NOT NULL DEFAULT '',
+                    to_agent TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    last_run TEXT,
+                    run_count INTEGER NOT NULL DEFAULT 0,
+                    last_result TEXT,
+                    last_error TEXT
+                )"""
+            )
+            conn.execute(
+                """INSERT INTO schedules
+                   (id, trigger_config, created_at)
+                   VALUES ('old', '{"type":"once","delay":1}', '2026-01-01')"""
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        migrated = SqliteScheduleStore(str(db_path))
+
+        assert migrated.get_entry("old").otel_headers == {}

@@ -235,9 +235,7 @@ def check_status(config: AibpConfig) -> dict:
 
 def revoke_auth(config: AibpConfig) -> dict:
     """Revoke token and delete token.json"""
-    import urllib.request
-    import urllib.parse
-    import urllib.error
+    import requests
 
     creds = _load_token(config)
     token_file = _token_path(config)
@@ -245,23 +243,18 @@ def revoke_auth(config: AibpConfig) -> dict:
     revoked = False
     if creds and creds.token:
         try:
-            data = urllib.parse.urlencode({"token": creds.token}).encode("ascii")
-            req = urllib.request.Request(
+            response = requests.post(
                 "https://oauth2.googleapis.com/revoke",
-                data=data,
-                method="POST",
-                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                data={"token": creds.token},
+                timeout=10,
             )
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                revoked = resp.status == 200
+            revoked = response.status_code == 200
             if revoked:
                 log.info("token_revoked")
             else:
-                log.warning("revoke_failed")
-        except urllib.error.HTTPError as e:
-            log.warning("revoke_failed", status_code=e.code)
-        except Exception as e:
-            log.warning("revoke_request_failed", error=str(e))
+                log.warning("revoke_failed", status_code=response.status_code)
+        except requests.RequestException:
+            log.warning("revoke_request_failed")
 
     # Delete local token file
     deleted = False

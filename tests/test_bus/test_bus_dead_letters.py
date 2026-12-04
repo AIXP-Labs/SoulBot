@@ -1,7 +1,5 @@
 """Tests for EventBus dead letter queue."""
 
-import pytest
-
 from soulbot.bus.events import BusEvent
 from soulbot.bus.event_bus import EventBus
 
@@ -14,13 +12,26 @@ class TestDeadLetters:
             raise ValueError("oops")
 
         bus.subscribe("test", bad_handler)
-        count = await bus.publish(BusEvent(type="test"))
+        count = await bus.publish(BusEvent(type="test", data={"text": "private"}))
 
         assert count == 0
         letters = bus.get_dead_letters()
         assert len(letters) == 1
-        assert "oops" in letters[0].error
+        assert letters[0].error == "ValueError"
+        assert "oops" not in letters[0].error
         assert letters[0].event.type == "test"
+        assert letters[0].event.data == {}
+
+    async def test_dead_letter_payload_retention_is_explicit(self):
+        bus = EventBus(retain_dead_letter_data=True)
+
+        async def bad_handler(event: BusEvent):
+            raise ValueError("oops")
+
+        bus.subscribe("test", bad_handler)
+        await bus.publish(BusEvent(type="test", data={"diagnostic": 1}))
+
+        assert bus.get_dead_letters()[0].event.data == {"diagnostic": 1}
 
     async def test_good_handlers_still_work(self):
         bus = EventBus()

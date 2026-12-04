@@ -1,8 +1,11 @@
 {
   "name": "stock_analyzer",
-  "description": "美股股票分析助手 v2.0.0。MCP金融数据服务器集成(Alpha Vantage/SEC EDGAR)、Pattern C三模块架构、SSE/WebSocket实时流数据、SEC EDGAR XBRL API直连、置信度校准、宏观经济指标、DORA+AI Act双合规。技术指标(MA/RSI/MACD/BB/VWAP)、基本面(PE/EPS/Revenue)、风险(Sharpe/VaR)、情绪(Twitter/Reddit/StockTwits)、同行对比、回测、ETF、期权、趋势对比、分析师评级、内幕交易、财务健康、AI综合评估与智能追问建议、自选股管理、组合概览。",
-  "version": "2.1.0",
-  "provider": "",
+  "description": "美股股票分析助手 v2.4.0。MCP金融数据服务器集成(Alpha Vantage/SEC EDGAR)、Pattern C三模块架构(main+analysis+features)、包内统一持久化根与原子写入、能力协商声明、宏观背景跨模块传递、报告级机读AI披露与COSE_Sign1/Ed25519自证签名、首次交互AI披露、显式数据保留期声明、原子论断与单元格级引用、ECE/Brier校准度量、DORA+AI Act双合规。技术指标(MA/RSI/MACD/BB/VWAP)、基本面(PE/EPS/Revenue)、风险(Sharpe/VaR)、情绪(Twitter/Reddit/StockTwits)、同行对比、回测、ETF、期权、趋势对比、分析师评级、内幕交易、财务健康、AI综合评估与智能追问建议、自选股管理、组合概览、价格提醒入口评估。10+19+14=43节点。仅供参考学习，不构成投资建议。",
+  "version": "2.4.0",
+  "provider": {
+    "organization": "AIXP Labs",
+    "url": "https://aixp.dev"
+  },
   "pattern": "C",
   "tags": [
     "stock",
@@ -194,6 +197,35 @@
     "pushNotifications": false,
     "stateTransitionHistory": false
   },
+  "supportedInterfaces": [
+    {
+      "transport": "AISOP_LOCAL",
+      "entry_point": "main.aisop.json",
+      "network_exposed": false,
+      "note": "A2A v1.0 requires supportedInterfaces (ProtocolAlign R-A1, a2a_verdict FAIL_ON_REQUIRED_FIELD). This is a Pattern C AIAP program loaded in-process by an AIAP runtime; it publishes no remote A2A endpoint, so the interface is declared truthfully as a local AISOP entry point with no url and network_exposed=false. No top-level url and no preferredTransport are added — those fields are excluded by both A2A v1.0 (removed) and the AIAP AGENT_CARD GUARD."
+    }
+  ],
+  "security": [],
+  "signatures": [],
+  "a2a_conformance": {
+    "target_spec": "A2A v1.0",
+    "source_finding": "ProtocolAlign R-A1 (required-field failure) and Y-A3 (YELLOW default I/O modes)",
+    "applied": [
+      "supportedInterfaces",
+      "provider",
+      "security",
+      "signatures"
+    ],
+    "withheld": [
+      "defaultInputModes",
+      "defaultOutputModes"
+    ],
+    "withheld_reason": "EvolveStep.constraints AGENT_CARD GUARD. The guard's exemption is written for Pattern F programs; this program is Pattern C, so the exemption does not attach even though ProtocolAlign did confirm an A2A gap. B7 remains ACCEPTED — only these two named sub-fields are withheld by the program's own rule, and the withholding is recorded here rather than silently applied. The human may lift the guard at ReviewPresent exactly as the B-CAP was lifted at EvolveStep.",
+    "r_a1_status": "RESOLVED — supportedInterfaces is now present",
+    "y_a3_status": "WITHHELD_BY_GUARD — remains open as a YELLOW",
+    "security_note": "An empty security array means 'no scheme required to invoke this agent', which is the truthful state: the program runs locally and authenticates nothing at its own surface. The securitySchemes block below describes the OPTIONAL remote MCP data sources (alpha_vantage api_key / sec_edgar none), not this agent's invocation surface.",
+    "signatures_note": "signatures is present-but-empty rather than populated: no signing key is provisioned for this package and fabricating a JWS would be a false integrity claim. The current integrity anchor is governance_hash (SHA-256, canonical v1.0) at the foot of this card, recomputed each cycle by ReviewFinalize. Planned format when a key exists: JWS per RFC 7515 over the canonical card."
+  },
   "trust_level": 2,
   "securitySchemes": {
     "bearer": {
@@ -233,7 +265,37 @@
     "risk_level": "high",
     "data_handling": {
       "storage": "file_system",
-      "retention": "persistent",
+      "retention": "explicit_policy_declared",
+      "retention_policy": {
+        "wording_mode": "conditional",
+        "personal_data_assessment": "本程序落盘的是股票代码、时间戳、技术指标与预测校准记录，不含姓名、账号、设备标识或其他个人标识符；据此评估，GDPR Art.4(1) 意义上的『个人数据』要件不成立。以下保留期为条件式声明：若在某一部署场景中确有个人数据进入这些目录，则适用如下期限。本条不断言本程序处理个人数据。",
+        "categories": [
+          {
+            "name": "stock_history",
+            "path": "{package_dir}/stock_history/",
+            "retention_period": "180 天",
+            "additional_cap": "既有日内上限 10 条/股/日，本轮不变更",
+            "basis": "GDPR Art.5(1)(e) 存储限制原则的条件式对齐"
+          },
+          {
+            "name": "feature_artifacts",
+            "path": "{package_dir}/watchlist/ 、{package_dir}/stock_alerts/",
+            "retention_period": "180 天",
+            "additional_cap": "同上",
+            "basis": "同 stock_history，属 feature 类持久化"
+          },
+          {
+            "name": "calibration_history",
+            "path": "{package_dir}/calibration_history/",
+            "retention_period": "校准生命期保留（calibration lifetime）",
+            "rationale": "ECE/Brier/reliability 度量依赖长期预测-实现配对样本，按固定天数裁剪会直接破坏度量本身的有效性",
+            "deletion_model": "用户主动的整文件操作",
+            "cleanup_path": "用户删除 {package_dir}/calibration_history/ 下的整个 .json 文件即可移除该批校准记录；本程序不提供也不执行自动清理"
+          }
+        ],
+        "automation": "NONE — 本轮只声明保留期，不建自动清理任务、不新增删除腿。既有 stock_history 与 calibration_history 文件不被回溯删除或改写。",
+        "declared_in": "AIAP.md『数据保留期声明』小节 + 本 agent_card"
+      },
       "encryption": "n/a"
     },
     "limitations": [
@@ -250,10 +312,13 @@
       "分析师评级反映机构观点，预测准确率有限",
       "内幕交易数据来自SEC公开披露，可能有2-5天延迟",
       "Z-Score适用性限于制造业/工业企业，科技/金融公司准确性降低",
-      "file_system write scope limited to workspace_dir",
+      "file_system write scope limited to {package_dir} for all report/history/watchlist/alert/calibration artifacts (A1/QF-1 v2.2.0: persistence root moved from the shared workspace into the package; every such write goes through python_tools/persist_stock_artifact.py atomic replace). SINGLE DECLARED EXCEPTION (v2.3.0): python_tools/sign_disclosure.py reads and, on first use, creates the Ed25519 signing key at ~/.soulbot/stock_signing_ed25519.key — outside the package and NOT via persist_stock_artifact.py. The exception is deliberate: private key material must not live inside a distributable package. No other write leaves {package_dir}.",
       "MCP服务器不可用时自动降级到web_search/web_fetch",
       "置信度校准依赖历史预测数据积累，新股票首次分析无校准数据",
-      "宏观经济数据获取频率受限于公开数据发布周期"
+      "宏观经济数据获取频率受限于公开数据发布周期",
+      "校准度量(ECE/Brier/reliability)需要已回填实际走势标签的预测样本；截至 v2.2.0，calibration_history/ 27 个文件共 44 条预测的 realized_outcome 全部为 null，因此这三项一律输出 null 并附 insufficient_labeled_outcomes 状态，不以任何默认值冒充度量结果",
+      "价格提醒为记录型 + 会话入口评估型：进入会话时对照当前价评估已存提醒并提示命中项，不提供后台运行时推送",
+      "原子论断与单元格级引用标注数据来源与推导路径，可核验的是引用链而非市场判断本身"
     ],
     "compliance": {
       "finra_2026_genai": true,
@@ -267,13 +332,35 @@
       "is_ai_generated": true,
       "disclosure_standard": "EU_AI_Act_Art50",
       "machine_readable": true,
-      "c2pa_assertion": "c2pa.ai_generated",
-      "claim_generator": "SoulBot-StockAnalyzer/2.1.0",
-      "iptc_digital_source_type": "trainedAlgorithmicMedia",
-      "art50_2_machine_readable_watermark_deadline": "2026-12-02",
-      "status": "metadata_declared_not_cbor_signed",
-      "note": "Structured/machine-readable AI-content disclosure layer (B4) complementing the existing prose [AI生成内容] disclaimer (NOT a duplicate). Declares C2PA assertion name + IPTC DigitalSourceType + claim_generator as a metadata-declaration layer only; does NOT claim literal CBOR cryptographic signing (these are text analysis reports, not synthetic media). Art.50(2) machine-readable watermark obligation deadline 2026-12-02."
+      "c2pa_assertion": "c2pa.actions.v2",
+      "c2pa_action": "c2pa.created",
+      "c2pa_software_agent": "SoulBot-StockAnalyzer/2.4.0",
+      "claim_generator": "SoulBot-StockAnalyzer/2.4.0",
+      "iptc_digital_source_type": "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia",
+      "art50_2_in_force_since": "2026-08-02",
+      "status": "self_attested_cose_sign1_ed25519_not_c2pa_conformant",
+      "status_enum": [
+        "self_attested_cose_sign1_ed25519_not_c2pa_conformant",
+        "metadata_declared_not_cbor_signed"
+      ],
+      "status_enum_note": "两个取值都是合法终态：签名成功取前者；cryptography 缺席时 sign_disclosure.py 诚实降级、不假签，status 保留后者并附 degradation 对象说明原因。把 const 钉死为单值会使降级路径反而不合规，等于逼迫程序作虚假声明。",
+      "signing": {
+        "tool": "python_tools/sign_disclosure.py",
+        "format": "COSE_Sign1 (RFC 9052), CBOR tag 18",
+        "cbor": "hand-written minimal deterministic encoder (RFC 8949 §4.2.1), pure stdlib",
+        "alg": "Ed25519",
+        "cose_alg_id": -19,
+        "cose_alg_rationale": "RFC 9864 完全指定的 Ed25519(-19)；多态 EdDSA(-8) 在 IANA COSE Algorithms 注册表已标 Deprecated",
+        "signed_scope": "markdown_body_after_front_matter",
+        "signed_scope_rationale": "承载签名的 front matter 本身是导出报告字节的一部分；若签名对象定义为『整份报告字节的 sha256』则验签必然自指失败。覆盖范围显式界定并写入 front matter 的 signed_byte_range。",
+        "signed_object": "披露声明（正名断言 + digitalSourceType IRI + claim_generator + generated_at + 被覆盖字节的 sha256）",
+        "key_location": "~/.soulbot/stock_signing_ed25519.key（包外，首签自动生成，不入仓）",
+        "verify_mode": "python -X utf8 python_tools/sign_disclosure.py --verify --report-file <report.md>",
+        "dependency": "cryptography（唯一第三方依赖，仅用于 Ed25519）"
+      },
+      "trust_anchor": "none — self-attested",
+      "note": "机读 AI 内容披露层，与报告尾部散文 [AI生成内容] 免责声明并存而非替代。v2.3.0 起断言名由非规范的 c2pa.ai_generated 正名为 c2pa.actions.v2 + c2pa.created，digitalSourceType 由裸标记改为完整 IPTC IRI，并由 sign_disclosure.py 产出真实 COSE_Sign1/Ed25519 自证签名。status 中的 not_c2pa_conformant 是刻意保留的诚实限定：本签名不接入任何 C2PA 信任列表或证书链，只证明完整性与密钥连续性，仅读 status 的消费者不会据此误判为 C2PA 合规。"
     }
   },
-  "governance_hash": "883364030854f61e447b130f84c9a196b72fe3fb86e5ca2541a0bb228135d920"
+  "governance_hash": "2a899ec568acfab5da5773c0362b5a8a4039285b42b0d193930330f1905ababd"
 }

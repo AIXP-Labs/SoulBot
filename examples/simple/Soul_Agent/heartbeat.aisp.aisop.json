@@ -1,0 +1,107 @@
+[
+  {
+    "role": "system",
+    "content": {
+      "protocol": "AISP V1.0.0",
+      "axiom_0": "Human_Sovereignty_and_Wellbeing",
+      "id": "soulbot_heartbeat_aisp",
+      "name": "SoulBot Agent Heartbeat",
+      "version": "3.0.0",
+      "license": "Apache-2.0",
+      "summary": "Run enabled tasks due in this Host heartbeat, or return the existing skip marker.",
+      "description": "A Host-private AISP-structured asset, loaded live for heartbeat mode. It is not a discovered M2 skill package or a runtime-conformance claim. The unchanged empty standard program may be skipped by the Host without a model.",
+      "flow_format": "jsonflow",
+      "loading_mode": "node",
+      "tools": [
+        "file_system",
+        "google_search",
+        "web_browser",
+        "shell"
+      ],
+      "recurring_tasks": [],
+      "system_prompt": ""
+    }
+  },
+  {
+    "role": "user",
+    "content": {
+      "instruction": "STRICTLY OBEY aisp_contract; its non_negotiable rules govern this heartbeat; then RUN aisop.main",
+      "aisp_contract": {
+        "profile": "aisp.skill.v1",
+        "invocation": {
+          "mode": "internal_only",
+          "when_to_use": [
+            "The Host explicitly selects heartbeat mode through origin_channel or channel."
+          ],
+          "when_not_to_use": [
+            "Ordinary chat, skill discovery, or any other Host mode."
+          ]
+        },
+        "non_negotiable": [
+          {
+            "rule": "Select exactly one task branch. The no_tasks branch goes through SkipOutput, not RunTasks.",
+            "enforced_by": "aisop.main"
+          }
+        ]
+      },
+      "aisop": {
+        "main": {
+          "SelectTasks": {
+            "branches": {
+              "has_tasks": "RunTasks",
+              "no_tasks": "SkipOutput"
+            }
+          },
+          "RunTasks": {
+            "next": [
+              "End"
+            ]
+          },
+          "SkipOutput": {
+            "next": [
+              "End"
+            ]
+          },
+          "End": {}
+        }
+      },
+      "functions": {
+        "SelectTasks": {
+          "step1": "Read the offset-aware current time from the outer Host user.content.x_soulbot.context.current_time and determine its day of week.",
+          "step2": "Use system.content.recurring_tasks of this loaded program. Select tasks whose enabled is true and whose optional days contains today (mon/tue/wed/thu/fri/sat/sun); absent days means every day. Preserve task order.",
+          "step3": "Route to RunTasks if selected tasks exist; otherwise route to SkipOutput.",
+          "execute_mode": "inline"
+        },
+        "RunTasks": {
+          "step1": "Execute each selected task once, following its action and optional tools hints using the actual capabilities supplied by the Host.",
+          "step2": "Return detailed, humanized text labeled by task name in the user's language. Preserve real failures and unavailable-tool facts; never invent a result.",
+          "constraints": "Do not output the skip marker when selected tasks exist.",
+          "execute_mode": "inline"
+        },
+        "SkipOutput": {
+          "step1": "Output exactly [heartbeat:skip], with no preamble, translation, title, or code fence.",
+          "execute_mode": "inline"
+        },
+        "End": {
+          "step1": "End the heartbeat, preserving only the selected branch output. Do not invoke the Execute Engine or another program.",
+          "constraints": [
+            "Keep the existing marker/text result contract; do not return an AISP program, JSON envelope, or extra wrapper.",
+            "Do not emit SOULBOT_CMD or create follow-up schedules. The Host owns the recurring seed."
+          ],
+          "execute_mode": "inline"
+        }
+      },
+      "recurring_tasks_schema": {
+        "description": "Edit the file named by outer x_soulbot.paths.heartbeat_program during ordinary chat; each heartbeat reads it again, without a process restart.",
+        "fields": {
+          "id": "Unique task identifier.",
+          "name": "Display name.",
+          "days": "Optional mon/tue/wed/thu/fri/sat/sun array; omitted means daily.",
+          "action": "Instructions for this task.",
+          "tools": "Optional logical tool hints, not permissions.",
+          "enabled": "Execute only when true; false temporarily disables the task."
+        }
+      }
+    }
+  }
+]

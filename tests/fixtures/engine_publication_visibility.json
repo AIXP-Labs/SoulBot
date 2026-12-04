@@ -1,0 +1,30 @@
+{
+  "schema": "engine_publication_visibility.v1",
+  "contract": "Only outer splitEngineBlocks ref segments count. Report/thinking/Engine block bodies are opaque; Markdown code and HTML retain existing parser compatibility. Offsets are original Unicode code points.",
+  "cases": [
+    {"id":"plain","text":"前言🤖\n⟦engine:1/node.01.Start.v1.txt⟧\n","files":["node.01.Start.v1.txt"]},
+    {"id":"glued","text":"⟦engine:1/plan.01.Start.v1.txt⟧⟦engine:1/node.01.Start.v1.txt⟧","files":["plan.01.Start.v1.txt","node.01.Start.v1.txt"]},
+    {"id":"report","text":":::report Other\n⟦engine:1/node.01.Start.v1.txt⟧\n:::\n⟦engine:1/plan.01.Start.v1.txt⟧","files":["plan.01.Start.v1.txt"]},
+    {"id":"message","text":":::message Other\n⟦engine:1/node.01.Start.v1.txt⟧\n:::\n","files":[]},
+    {"id":"explain","text":":::explain Other\n⟦engine:1/node.01.Start.v1.txt⟧\n:::\n","files":[]},
+    {"id":"answer","text":":::answer Other\n⟦engine:1/node.01.Start.v1.txt⟧\n:::\n","files":[]},
+    {"id":"gate","text":":::gate Other\n⟦engine:1/node.01.Start.v1.txt⟧\n:::\n","files":[]},
+    {"id":"open-report","text":":::report Other\n⟦engine:1/node.01.Start.v1.txt⟧","files":[],"safe_end":false},
+    {"id":"thinking","text":":::thinking\n⟦engine:1/node.01.Start.v1.txt⟧\n:::\n⟦engine:1/plan.01.Start.v1.txt⟧","files":["plan.01.Start.v1.txt"]},
+    {"id":"open-thinking","text":":::thinking\n⟦engine:1/node.01.Start.v1.txt⟧","files":[],"safe_end":false},
+    {"id":"glued-closer","text":":::report Other\n⟦engine:1/node.01.Start.v1.txt⟧\n:::⟦engine:1/plan.01.Start.v1.txt⟧","files":["plan.01.Start.v1.txt"]},
+    {"id":"body-closer","text":":::report Other\n⟦engine:1/node.01.Start.v1.txt⟧\nlast sentence.:::\n⟦engine:1/plan.01.Start.v1.txt⟧","files":["plan.01.Start.v1.txt"]},
+    {"id":"glued-opener","text":"前言:::report Other\n⟦engine:1/node.01.Start.v1.txt⟧\n:::\n⟦engine:1/plan.01.Start.v1.txt⟧","files":["plan.01.Start.v1.txt"]},
+    {"id":"ref-opener","text":"⟦engine:1/plan.01.Start.v1.txt⟧:::report Other\n⟦engine:1/node.01.Start.v1.txt⟧\n:::\n","files":["plan.01.Start.v1.txt"]},
+    {"id":"crlf-leading-final-marker","text":"🤖前言\r\n:::report Other\r\n⟦engine:1/node.01.Start.v1.txt⟧\r\n:::\r\n⟦engine:1/plan.01.Start.v1.txt⟧","files":[],"safe_end":false},
+    {"id":"crlf-unicode","text":"前言🤖\r\n:::report Other\r\n⟦engine:1/node.01.Start.v1.txt⟧\r\n:::\r\n⟦engine:1/plan.01.Start.v1.txt⟧","files":["plan.01.Start.v1.txt"]},
+    {"id":"node-block","text":"━━━━━━━━━━ [1/2] Other ━━━━━━━━━━\n⟦engine:1/node.01.Start.v1.txt⟧\n━━━━━━━━━━ end [1/2] Other ━━━━━━━━━━\n⟦engine:1/plan.01.Start.v1.txt⟧","files":["plan.01.Start.v1.txt"]},
+    {"id":"plan-block","text":"▶ NEXT-NODE PLAN — [1/2] Other\n⟦engine:1/node.01.Start.v1.txt⟧\n⚓Align Axiom 0: Human Sovereignty and Wellbeing · HSAW.dev\n⟦engine:1/plan.01.Start.v1.txt⟧","files":["plan.01.Start.v1.txt"]},
+    {"id":"guard-glued-block","text":"前言·····▶ NEXT-NODE PLAN — [1/2] Other\n⟦engine:1/node.01.Start.v1.txt⟧\n⚓Align Axiom 0: Human Sovereignty and Wellbeing · HSAW.dev\n·····⟦engine:1/plan.01.Start.v1.txt⟧","files":["plan.01.Start.v1.txt"]},
+    {"id":"open-node-block","text":"━━━━━━━━━━ [1/2] Other ━━━━━━━━━━\n⟦engine:1/node.01.Start.v1.txt⟧","files":[],"safe_end":false},
+    {"id":"final-block","text":"🤖 a final block\n⟦engine:1/node.01.Start.v1.txt⟧\n🍁AI生成内容 ⚓Align Axiom 0: Human Sovereignty and Wellbeing · HSAW.dev\n⟦engine:1/plan.01.Start.v1.txt⟧","files":["plan.01.Start.v1.txt"]},
+    {"id":"code-existing-compat","text":"```text\n⟦engine:1/node.01.Start.v1.txt⟧\n```","files":["node.01.Start.v1.txt"]},
+    {"id":"html-existing-compat","text":"<!-- ⟦engine:1/node.01.Start.v1.txt⟧ -->","files":["node.01.Start.v1.txt"]},
+    {"id":"notes-existing-compat","text":"⟦engine:1/node.01.Start （node info）.v1.txt ⟧","files":["node.01.Start.v1.txt"]}
+  ]
+}

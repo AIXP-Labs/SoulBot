@@ -4,9 +4,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .base_history_service import BaseChatHistoryService, ChatMessage
+from .base_history_service import (
+    BaseChatHistoryService,
+    ChatMessage,
+    HistoryRecentSessionUnsupportedError,
+)
 from .in_memory_history_service import InMemoryChatHistoryService
 from .sqlite_history_service import SqliteChatHistoryService
+from .app_scope import (
+    AppHistoryView, HistoryAppScopeError, HistoryAppScopeMismatchError,
+    HistoryAppScopeUnsupportedError, history_for_app,
+)
 
 if TYPE_CHECKING:
     from ..sessions.base_session_service import BaseSessionService
@@ -15,9 +23,12 @@ if TYPE_CHECKING:
 __all__ = [
     "BaseChatHistoryService",
     "ChatMessage",
+    "HistoryRecentSessionUnsupportedError",
     "InMemoryChatHistoryService",
     "SqliteChatHistoryService",
     "import_history_to_session",
+    "AppHistoryView", "HistoryAppScopeError", "HistoryAppScopeMismatchError",
+    "HistoryAppScopeUnsupportedError", "history_for_app",
 ]
 
 
@@ -40,7 +51,8 @@ async def import_history_to_session(
     """
     from ..events.event import Content, Event, Part
 
-    messages = await history_service.get_agent_history(
+    scoped = history_for_app(history_service, session.app_name)
+    messages = await scoped.get_agent_history(
         user_id, agent, limit=limit,
     )
     if not messages:

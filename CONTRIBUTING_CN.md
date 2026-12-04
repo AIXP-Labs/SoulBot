@@ -20,7 +20,9 @@
 
 - 使用 [GitHub Issues](https://github.com/AIXP-Labs/SoulBot/issues) 报告 bug、提议功能或建议新示例
 - 附 Python 版本、OS、LLM CLI 工具版本
-- 提供最小复现步骤
+- 使用合成输入提供最小复现步骤，并删除私密数据
+- 安全漏洞通过 [SECURITY.md](SECURITY.md) 的私密入口报告，不发公开 Issue；
+  不得附真实凭据或私有诊断文件
 - AISOP / AIAP 相关问题请引用相关的 `.aisop.json` 文件
 
 ### 讨论驱动开发
@@ -46,24 +48,86 @@
 
 ### 质量标准
 
-- 所有新代码必须包含测试（单元 + 集成测试，在可行时）
+- 行为变更必须包含定向回归测试；共享契约和用户工作流需要扩大覆盖范围
 - 代码风格：`ruff`（配置见 `pyproject.toml`）
-- 必须含 Python 3.11+ 类型注解
+- 新增或修改的 Python API 必须使用 Python 3.11+ 类型注解
 - 最大行长：100 字符
 - 公开函数和类必须有 docstring
 - 禁止 wildcard imports
+
+必须先从经过审查的包来源取得满足声明的 SoulRun 版本，见[安装前提](INSTALL.md)。
+使用独立开发环境，不接入 live Agent 配置或生产数据库。
+
+维护者应执行与 CI 相同的边界：
+
+```bash
+python -m pip install -e ".[dev,sqlite,telegram,observability]"
+python -m pip check
+python -m ruff check src tests tools start.py
+python -m tools.check_docs
+python -m pytest -q -m "not live"
+```
+
+当前没有 `distributed` extra，也不宣称已实现 Redis/PostgreSQL 运行时后端。
+隐私回归使用合成 canary 与临时数据；可用 `-B`、`PYTHONDONTWRITEBYTECODE=1`、
+`-p no:cacheprovider` 和全新外置 `--basetemp` 隔离测试工作区，不得指向 live 数据库。
+非 live 测试选择不等于允许调用真实已认证模型或变更外部/生产服务；
+依赖获取与审计本身是单独明确请求的联网步骤。
+
+请在独立开发或打包副本中执行以下前端检查。Vite 会清空并重建该副本的 `src/soulbot/server/static/`。开发和发行审查见[前端指南](frontend/README.md)。
+
+前端变更还必须执行：
+
+```bash
+cd frontend
+npm ci
+npm audit --audit-level=moderate
+npm test
+npm run build -- --outDir ../build/web-ui-check
+```
+
+上述构建写入隔离检出的 `build/web-ui-check/`。前端源码和对应的内容哈希资源应一起审查。
+打包前按[前端验证指南](frontend/README.md#verification)核对活动构建和已提交的兼容资源。
+
+带 `live` 或 `live_codex` 标记的测试会调用已认证的外部 CLI，必须由运行者明确授权，
+不得加入普通 Pull Request CI。
+
+### 打包与隐私审查
+
+打包变更应遵循 [INSTALL.md](INSTALL.md)，在隔离 checkout 构建真实 wheel/sdist，
+核查两者成员名和字节；合成 archive 测试不能代替真实发布构建。显式 Hatch 排除在
+没有 VCS 元数据时也须有效。检查公开 env 示例只含占位符，并保留合法源码/资源；
+不得用一概排除所有 JSON 或包内 `data/` 来掩盖泄露。Git 忽略规则不能清理已跟踪
+文件或历史。疑似凭据泄露按 [SECURITY.md](SECURITY.md) 处理；发行方撤销/轮换与
+本机删除或隔离是不同操作。
 
 ### AISOP / AIAP 贡献
 
 修改 AISOP 蓝图（`.aisop.json`）或 AIAP 包（`*_aiap/`）需：
 
 - 遵循 [AIAP 协议](https://github.com/AIXP-Labs/AIAP) 规范
-- 保持 mermaid 图中执行路径的确定性
+- 保持 Mermaid 控制流显式且内部一致；不得把具有不确定性的模型输出描述为确定性执行
 - 新包必须在 `AIAP.md` 中包含治理元数据
+
+生成索引、协议镜像和 append-only 演化证据具有不同所有权。先更新权威源和生成器；
+不得仅为满足风格检查而改写 `.evolution_snapshot/` 或 `.version_history/`。
+
+### 文档变更
+
+- 在仓库根目录运行 `python -m tools.check_docs`。
+- 命令必须与 `.github/workflows/ci.yml`、`pyproject.toml` 和
+  `frontend/package.json` 对齐。
+- 同时更新受维护的中英文对照文件。
+- 测试数量必须标注日期，并与支持版本政策或行为保证分开表述。
+- 不得发布凭据、用户数据、本机绝对路径、运行时数据库、span、含隐私内容的截图或执行缓存。
+
+权威源、镜像和生成记录边界见[文档地图](docs/README.md)。
 
 ### 双语要求
 
-README 和 CONTRIBUTING 同时维护英文和中文版本。Issue 可使用任一语言。
+README、CONTRIBUTING 与 DEPENDENCIES 维护中英文对照版本；SECURITY 与文档地图在
+同一文件中包含两种语言。共享事实发生变化时必须保持两个语言表面一致。Issue
+可使用任一语言。
 
 ## 行为准则
 
@@ -72,6 +136,7 @@ README 和 CONTRIBUTING 同时维护英文和中文版本。Issue 可使用任�
 ## 贡献的许可
 
 提交即同意您的贡献以 [Apache License 2.0](LICENSE) 授权（无论通过 issue 或未来的 PR）。
+仅提交您有权共享的材料；Issue 不用于提交第三方私有数据、凭据或保密证据。
 
 Copyright 2026 AIXP Labs AIXP.dev | SoulBot.dev
 

@@ -1,7 +1,5 @@
 """Tests for RateLimiter — allow/deny, window expiry, multi-client isolation."""
 
-import time
-
 import pytest
 
 from soulbot.server.middleware import RateLimiter
@@ -33,11 +31,16 @@ class TestRateLimiterBasic:
 
 class TestRateLimiterWindow:
     def test_window_expiry(self):
-        limiter = RateLimiter(max_requests=2, window_seconds=1)
+        now = [100.0]
+        limiter = RateLimiter(
+            max_requests=2,
+            window_seconds=1,
+            clock=lambda: now[0],
+        )
         limiter.is_allowed("c1")
         limiter.is_allowed("c1")
         assert limiter.is_allowed("c1") is False
-        time.sleep(1.1)
+        now[0] += 1.1
         assert limiter.is_allowed("c1") is True
 
 
@@ -55,3 +58,32 @@ class TestRateLimiterIsolation:
             assert limiter.is_allowed(f"client-{i}") is True
         # First client is now blocked
         assert limiter.is_allowed("client-0") is False
+
+    def test_client_store_is_lru_bounded(self):
+        limiter = RateLimiter(
+            max_requests=2,
+            window_seconds=60,
+            max_clients=2,
+        )
+        assert limiter.is_allowed("first") is True
+        assert limiter.is_allowed("second") is True
+        assert limiter.is_allowed("first") is True  # refresh first
+        assert limiter.is_allowed("third") is True
+
+        assert list(limiter._store) == ["first", "third"]
+
+
+class TestRateLimiterConfiguration:
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"max_requests": 0},
+            {"window_seconds": 0},
+            {"max_clients": 0},
+            {"max_clients": True},
+            {"max_clients": "10"},
+        ],
+    )
+    def test_invalid_limits_are_rejected(self, kwargs):
+        with pytest.raises(ValueError, match="must be positive"):
+            RateLimiter(**kwargs)

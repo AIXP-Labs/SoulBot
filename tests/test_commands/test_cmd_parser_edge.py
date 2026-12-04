@@ -1,8 +1,13 @@
 """Tests for command parser — edge cases."""
 
-import pytest
 
-from soulbot.commands.parser import parse_commands, _find_json_end
+from soulbot.commands.parser import (
+    MAX_COMMANDS_PER_RESPONSE,
+    MAX_COMMAND_JSON_CHARS,
+    MAX_COMMAND_SCAN_CHARS,
+    _find_json_end,
+    parse_commands,
+)
 
 
 class TestEscapedQuotes:
@@ -35,6 +40,21 @@ class TestMissingFields:
         cmds, _ = parse_commands(text)
         assert len(cmds) == 0
 
+    def test_non_string_service_and_action_are_rejected(self):
+        text = '<!--SOULBOT_CMD:{"service":[],"action":{"bad":true}}-->'
+
+        cmds, _ = parse_commands(text)
+
+        assert cmds == []
+
+    def test_oversized_service_name_is_rejected(self):
+        service = "s" * 65
+        text = f'<!--SOULBOT_CMD:{{"service":"{service}","action":"run"}}-->'
+
+        cmds, _ = parse_commands(text)
+
+        assert cmds == []
+
 
 class TestMalformed:
     def test_invalid_json(self):
@@ -62,6 +82,32 @@ class TestMalformed:
         text = "<!--SOULBOT_CMD: not json -->"
         cmds, cleaned = parse_commands(text)
         assert len(cmds) == 0
+
+    def test_non_standard_numeric_constants_are_rejected(self):
+        for constant in ("NaN", "Infinity", "-Infinity"):
+            text = (
+                '<!--SOULBOT_CMD:{"service":"test","action":"run",'
+                f'"value":{constant}}}-->'
+            )
+
+            commands, cleaned = parse_commands(text)
+
+            assert commands == []
+            assert "SOULBOT_CMD" not in cleaned
+
+    def test_duplicate_keys_are_rejected_at_every_depth(self):
+        texts = [
+            '<!--SOULBOT_CMD:{"service":"safe","service":"other",'
+            '"action":"run"}-->',
+            '<!--SOULBOT_CMD:{"service":"safe","action":"run",'
+            '"params":{"path":"first","path":"second"}}-->',
+        ]
+
+        for text in texts:
+            commands, cleaned = parse_commands(text)
+
+            assert commands == []
+            assert "SOULBOT_CMD" not in cleaned
 
 
 class TestWhitespace:
@@ -92,6 +138,11 @@ class TestFindJsonEnd:
     def test_empty_object(self):
         assert _find_json_end('{}', 0) == 2
 
+    def test_scan_is_bounded(self):
+        text = '{"value":"' + ("x" * MAX_COMMAND_JSON_CHARS) + '"}'
+
+        assert _find_json_end(text, 0) == -1
+
 
 class TestCleanedText:
     def test_multiline_cleanup(self):
@@ -105,3 +156,21 @@ class TestCleanedText:
         raw_text = '<!--SOULBOT_CMD:{"service":"s","action":"a","x":1}-->'
         cmds, _ = parse_commands(f"text {raw_text} more")
         assert cmds[0].raw == raw_text
+
+
+class TestCommandBudgets:
+    def test_command_count_is_capped(self):
+        command = '<!--SOULBOT_CMD:{"service":"s","action":"a"}-->'
+
+        commands, _ = parse_commands(command * (MAX_COMMANDS_PER_RESPONSE + 20))
+
+        assert len(commands) == MAX_COMMANDS_PER_RESPONSE
+
+    def test_oversized_response_is_not_scanned_for_side_effects(self):
+        command = '<!--SOULBOT_CMD:{"service":"s","action":"a"}-->'
+        text = command + ("x" * MAX_COMMAND_SCAN_CHARS)
+
+        commands, cleaned = parse_commands(text)
+
+        assert commands == []
+        assert cleaned == text

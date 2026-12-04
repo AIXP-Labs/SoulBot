@@ -1,20 +1,19 @@
-"""Tests for SOULBOT_CMD integration (Doc 17.3, Doc 26).
+"""Tests for SOULBOT_CMD integration.
 
 Verifies that:
 - LlmAgent parses SOULBOT_CMD directives from model responses
 - CMD markers are stripped from text delivered to the caller
 - Routing info (origin_channel, origin_user, agent_name) is injected
 - Commands are executed via CommandExecutor
-- CMD results are fed back to LLM as function_response (Doc 26)
+- CMD results are fed back to LLM as function_response
 - Events pass through normally when no commands exist
 """
 
 import pytest
 
-from soulbot.agents import LlmAgent, InvocationContext, RunConfig
+from soulbot.agents import LlmAgent, RunConfig
 from soulbot.commands.executor import CommandExecutor
-from soulbot.commands.parser import ParsedCommand
-from soulbot.events.event import Content, Event, FunctionCall, Part
+from soulbot.events.event import Content, Part
 from soulbot.models.base_llm import BaseLlm
 from soulbot.models.llm_request import LlmResponse
 from soulbot.models.registry import ModelRegistry
@@ -84,6 +83,10 @@ class RecordingService:
         self.calls.append({"action": "list", **kwargs})
         return {"entries": [], "count": 0}
 
+    def send(self, **kwargs):
+        self.calls.append({"action": "send", **kwargs})
+        return {"message_id": "msg_test", "status": "pending", "depth": 0}
+
 
 async def _collect_events(runner, user_id="u1", session_id="s1",
                           message="hello", run_config=None):
@@ -102,7 +105,7 @@ async def _collect_events(runner, user_id="u1", session_id="s1",
 
 
 class TestRunnerCommandParsing:
-    """LlmAgent parses SOULBOT_CMD and feeds results back to LLM (Doc 26)."""
+    """LlmAgent parses SOULBOT_CMD and feeds results back to LLM."""
 
     async def test_cmd_stripped_from_response(self):
         """CMD markers are removed from the event text delivered to caller."""
@@ -133,7 +136,7 @@ class TestRunnerCommandParsing:
         )
         events = await _collect_events(runner)
 
-        # Doc 26: CMD triggers a second LLM call, so 2 final responses
+        # CMD triggers a second LLM call, so 2 final responses
         final = [e for e in events if e.is_final_response()]
         assert len(final) == 2
         # First final: cleaned CMD text
@@ -181,6 +184,8 @@ class TestRunnerCommandParsing:
                 Part(text=(
                     'Set!'
                     '<!--SOULBOT_CMD:{"service":"schedule","action":"add",'
+                    '"origin_channel":"spoofed","origin_user":"victim",'
+                    '"from_agent":"other_agent",'
                     '"trigger":{"type":"once","delay":60},'
                     '"task":{"id":"t2","message":"hey"}}-->'
                 ))
@@ -209,6 +214,39 @@ class TestRunnerCommandParsing:
         assert call["origin_user"] == "789"
         assert call["from_agent"] == "my_agent"
         assert call["to_agent"] == "my_agent"
+
+    async def test_message_routing_identity_overwrites_model_values(self):
+        CmdMockLlm.set_responses([
+            LlmResponse(content=Content(role="model", parts=[
+                Part(text=(
+                    '<!--SOULBOT_CMD:{"service":"message","action":"send",'
+                    '"from_agent":"spoofed","origin_channel":"internal",'
+                    '"origin_user":"victim","to_agent":"worker","aisop":[]}-->'
+                ))
+            ]))
+        ])
+        recording = RecordingService()
+        executor = CommandExecutor()
+        executor.register_service("message", recording)
+        runner = Runner(
+            agent=_make_agent(name="entry_agent"),
+            app_name="test",
+            session_service=InMemorySessionService(),
+            cmd_executor=executor,
+        )
+
+        await _collect_events(
+            runner,
+            run_config=RunConfig(context={
+                "channel": "telegram",
+                "user_id": "telegram:42",
+            }),
+        )
+
+        call = recording.calls[0]
+        assert call["from_agent"] == "entry_agent"
+        assert call["origin_channel"] == "telegram"
+        assert call["origin_user"] == "telegram:42"
 
     async def test_no_cmd_passthrough(self):
         """Events without commands pass through unchanged."""
@@ -322,8 +360,9 @@ class TestRunnerCommandParsing:
         final = [e for e in events if e.is_final_response()]
         assert len(final) == 2
 
-        # Error is captured in function_response (Doc 26)
+        # Error is captured in function_response
         fr_events = [e for e in events if e.get_function_responses()]
         assert len(fr_events) == 1
         fr = fr_events[0].get_function_responses()[0]
-        assert "Service down" in fr.response.get("error", "")
+        assert fr.response.get("error") == "RuntimeError"
+        assert "Service down" not in str(fr.response)

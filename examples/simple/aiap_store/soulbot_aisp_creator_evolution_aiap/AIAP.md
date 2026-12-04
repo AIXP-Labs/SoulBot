@@ -10,10 +10,10 @@ governance_mode: NORMAL
 
 # Project Fields (8 required)
 name: soulbot_aisp_creator_evolution_aiap
-version: "1.0.0"
+version: "1.6.3"
 pattern: D
 flow_format: "mermaid"
-summary: "AIAP meta-program (AIAP V1.0.0 shell, executed by the AIAP engine) whose FUNCTION is to create and evolve AISP V1.0.0 skill-packages. Product protocol = AISP V1.0.0; products = aisp.aisop.json + a real aisp_contract object + M1-M6 conformance + non_negotiable enforced_by. Pattern D orchestrator (Research -> Evolve -> Generate -> Modify -> QualityGate -> Validate -> Simulate -> Observability -> Review) with ThreeDimTest quality scoring and governance hash canonical v1.0 + QUAD-SYNC verification via tool_dirs/governance_hash.py (SOLE AUTHORITY). RESEARCH BASELINE = the program's embedded AISP specification snapshot (AISP_Protocol.md / AISP_Protocol_cn.md / aisp.proto / AISP_Standard.{core,security,ecosystem}.aisop.json), version-frozen 1.0.0; the authoritative upstream D:\\workspace\\AISP-Protocol is a read-only reference only, NOT a trust root. Identity re-baselined from copied AIAP Creator v2.47.0 to start its own version line at 0.1.0."
+summary: "AIAP meta-program (AIAP V1.0.0 shell, executed by the AIAP engine) whose FUNCTION is to create and evolve AISP V1.0.0 skill-packages. Product protocol = AISP V1.0.0; products = aisp.aisop.json + a real aisp_contract object + M1-M7 conformance + non_negotiable enforced_by. Pattern D orchestrator (Research -> Evolve -> Generate -> Modify -> QualityGate -> Validate -> Simulate -> Observability -> Review) with ThreeDimTest quality scoring and governance hash canonical v1.0 + QUAD-SYNC verification via tool_dirs/governance_hash.py (SOLE AUTHORITY). RESEARCH BASELINE = the program's embedded AISP specification snapshot (AISP_Protocol.md / AISP_Protocol_cn.md / aisp.proto / AISP_Standard.{core,security,ecosystem}.aisop.json), version-frozen 1.0.0, fully embedded — no runtime read of any external repository. Identity re-baselined from copied AIAP Creator v2.47.0 to start its own version line at 0.1.0."
 tools:
   - name: file_system
     required: true
@@ -119,13 +119,15 @@ modules:
     side_effects: []
 
 # Optional Fields
-governance_hash: "cf79a11de4bb659c59e14d4cfc9f14ca81c02d4e33b8d15479863cba30396426"
+governance_hash: "cab07ee93e209c8fdd271047bdcdd9d88f9ed2dc3eda670c3b77f516c0f1f983"
 governance_hash_canonical_version: "1.0"
 quality:
   weighted_score: 4.987
   grade: S
-  last_pipeline: "v0.2.2"
-  weighted_score_note: "v0.2.2 within-version store-scope prose sync (score_scope=partial: only the single modified main.aisop.json PipelineStart.step1 resolve_target store-scope description prose was scored). Whole-program weighted_score 4.987/S PRESERVED per SCORE SCOPE GUARD (not replaced by any partial this-run score); a full whole-program re-score remains deferred. This evolution synced the PipelineStart.step1 resolve_target STORE-SCOPE DESCRIPTION prose to match the already-fixed resolve_target.py (SOVBUG-002): aiap_store->aisp_store and {name}_aiap->{name}_aisp, EXACTLY 1 changed line (8 store-scope substitutions confined to that line). NO-TOUCH hard-deps byte-stable (contract fields target_aiap_dir/candidates/creator_directory, the 5 upstream error codes, RUN resolve_target.py --cache_dir, creator skeleton/two-gates/governance/other-nodes/python_tools), C6 example token 'soulbot_execute_engine_aiap' preserved verbatim, 0 collateral (14/15 manifest files byte-identical, only main.aisop.json changed). governance_hash recomputed 87a28e5b->eb1fdc4c canonical v1.0 via SOLE-AUTHORITY tool_dirs/governance_hash.py TRI-SYNC; general AIAP creator self-hash 38b6acc7 verified unchanged."
+  last_pipeline: "v1.6.0"
+  changed_file_score: 4.933
+  regression_weighted_delta: "N/A (partial re-score; not comparable to prior whole-program baseline)"
+  weighted_score_note: "v1.6.0 MINOR (breaks:none) — ReviewFinalize.step7_6 FEEDBACK WRITEBACK hardening. FORM-1 pins each feedback-ledger suggested_changes[] entry to EXACTLY the two schema-required keys {field,change} (citing ainp.v1.0.0.generationfeedback additionalProperties:false + required:['field','change']); FB-1 (human-approved option a) adds a MANDATORY post-writeback INLINE schema self-validation asserting set(entry.keys())=={'field','change'} AND verdict in {accept,revise,reject}, with .bak restore + writeback-FAILED surfacing on any read-back/assertion failure — closing the empirically-observed cache/60 gap (random_draw v1.1.0) where a 5-key entry {addresses,status,version,change,disposition} missing required 'field' was committed and only failed jsonschema post-hoc. LEGAL-ZERO this run: the AISP creator itself has no feedback file -> revision_targets=0, step7_6 FORM-1 + FB-1 correctly no-op; the very mechanism being evolved is a no-op this cycle. partial score 4.933/S (main.aisop.json changed-file scope; deferred-excluded 4.955); whole-program weighted_score 4.987/S is PRESERVED per SCORE SCOPE GUARD (generate2_score_scope='partial'), not replaced by any partial this-run score; a full whole-program re-score remains deferred. Pure step-text hardening: 0 node add/remove, 33 functions intact, no enforced_by predicate flip -> MINOR (not a quality drop), redline_map EMPTY. 0 collateral; product boundary = AISP creator body (aiap_store) main.aisop.json node-text + governance products only; sub-modules (advisor/convert/generate/modify/nihil_density/observability/research/review/simulate @1.3.0) + frozen AIAP_Standard.*/AISP_Standard.* (@1.0.0) BYTE-UNCHANGED; engine/general-creator/ainp-creator/aisp_store skill packs untouched. governance_hash re-sealed 073b820c->5e164818 via SOLE-AUTHORITY tool_dirs/governance_hash.py QUAD-SYNC over the 18 *.aisop.json enumeration base; attestation_chain advanced 11->12."
 tags: [aiap, creator, pipeline, governance, meta, execution, strict_mode, density_metrics, strict_semantics, self_evolution, dsm, token_efficiency, evolution_fitness, attestation, insights, quality, threedimscore]
 author: SoulBot.dev
 license: Apache-2.0
@@ -227,7 +229,7 @@ min_protocol_version: "AIAP V1.0.0"
 identity:
   program_id: "aiap.dev/aiap_creator"
   publisher: "AIXP Labs AIXP.dev | SoulBot.dev"
-  verified_on: "2026-06-24"
+  verified_on: "2026-07-19"
 benchmark:
   threedimscore: 4.987
   grade: "S"
@@ -236,6 +238,10 @@ benchmark:
   total_nodes: 213
   pass_rate: "997/997 (100%) — 0 RED, 10 YELLOW_accepted"
 ---
+
+## Manual M7 Adaptation Scope
+
+This package received a bounded manual M7 product-interface adaptation without a Creator run or full quality reassessment. Its current governance digest is recomputed by its own unchanged tool. Historical scores and the attestation chain do not certify these changed bytes; the package version is retained. Product SKILL.md is a mandatory executor interface, not an optional discovery-only bridge. Embedded references record the uncommitted AISP working-tree source in tool_dirs/aisp_suite/SNAPSHOT.json; hashes establish byte integrity, not external trust.
 
 ## Governance Declaration
 
@@ -246,13 +252,13 @@ immutable axiom, ensuring all outputs align with human sovereignty and benefit t
 three-domain governance chain (aisop.dev -> aiap.dev -> soulbot.dev).
 
 The product protocol is AISP V1.0.0 (AI Skill Protocol; AISP defines the package, AISOP executes
-it). Products = aisp.aisop.json + a real aisp_contract object + M1-M6 conformance +
+it). Products = aisp.aisop.json + a real aisp_contract object + M1-M7 conformance +
 non_negotiable enforced_by.
 
 RESEARCH BASELINE = the program's embedded AISP specification snapshot
 (AISP_Protocol.md / AISP_Protocol_cn.md / aisp.proto /
-AISP_Standard.{core,security,ecosystem}.aisop.json), version-frozen at 1.0.0. The authoritative
-upstream AISP-Protocol reference is a read-only reference, NOT a trust root.
+AISP_Standard.{core,security,ecosystem}.aisop.json), version-frozen at 1.0.0, fully
+embedded — no runtime read of any external repository.
 
 This program is itself an AIAP program (it is governed by AIAP while it creates and evolves AISP
 skill-packages). Identity re-baselined from a copy of AIAP Creator v2.47.0 to start its own
@@ -338,3 +344,7 @@ soulbot_aisp_creator_evolution_aiap manages the complete lifecycle of AISP V1.0.
 ---
 
 Align Axiom 0: Human Sovereignty and Wellbeing. Version: AIAP V1.0.0. <www.aiap.dev>
+
+<!-- aisp-reference-refresh-20261113 -->
+
+AISP reference refresh only: the program version is unchanged. Current governance integrity is recomputed by this package's own unchanged tool. Historical scores and attestation/reconciliation references do not certify these refreshed contents. No Creator/model run or complete quality reassessment was performed.

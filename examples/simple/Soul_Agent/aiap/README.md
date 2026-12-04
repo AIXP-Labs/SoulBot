@@ -1,6 +1,8 @@
 # AIAP Directory
 
-This directory holds **agent-private AIAP packages** scanned at startup by `agent.py`'s `_get_aiap_registry()`.
+This directory holds **agent-private AIAP packages**. The generated Agent's
+`_router_instruction()` supplies the current turn and package root to the
+installed SoulRun package; it does not implement a separate registry scanner.
 
 ## How to populate
 
@@ -17,8 +19,14 @@ aiap/
 │   └── ...
 ```
 
-## What gets injected into the LLM
+## Discovery and execution
 
-- `[AIAP Directory]` system prompt block points here
-- `[Available AIAP packages]` lists each `*_aiap` subdirectory with `loading_mode`, `entry`, `workspace_dir`
-- LLM matches user request to a package and dispatches it via the engine
+`aiap_list.py` generates the discovery cache `aiap_list.json` from package
+directories. SoulRun owns matching, context preparation, and Engine execution.
+An empty generated index is valid; do not hand-edit it as a second program.
+Copy complete packages, not just entry JSON, and review their declared tools,
+human gates, resources, and trust boundaries before execution.
+
+Prompt blocks depend on SoulRun's entry/loading mode. Old block names are not
+a stable API. Use the returned context and machine state rather than inventing
+an independent routing or dispatch implementation in this Agent.

@@ -34,7 +34,7 @@ from typing import Optional
 import pybreaker
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 
-from _config import load_config, get_logger, AibpConfig, detect_smtp_server
+from _config import load_config, get_logger, get_email_password, AibpConfig, detect_smtp_server
 from _schemas import SendResult, ErrorResult, ErrorCode
 
 log = get_logger("email_send")
@@ -149,9 +149,7 @@ def _record_send(to: str = "") -> None:
 def _send_smtp(config: AibpConfig, msg: EmailMessage) -> str:
     """Send email via SMTP, return Message-ID"""
     host, port = detect_smtp_server(config)
-    password = config.aibp_email_password
-    if password is None:
-        raise RuntimeError("AUTH_PASSWORD_WRONG: AIBP_EMAIL_PASSWORD not configured")
+    password = get_email_password(config)
 
     ctx = ssl.create_default_context()
 

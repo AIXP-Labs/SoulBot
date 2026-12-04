@@ -2,15 +2,12 @@
 
 Provides InMemorySpanExporter + InMemoryMetricReader that let tests assert
 span attributes / metric data points directly without writing to disk.
-
-Reference: Doc 12 v2.3 §9.1
 """
 from __future__ import annotations
 
-import os
 
 import pytest
-from opentelemetry import metrics, trace
+from opentelemetry import trace
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.resources import Resource
@@ -203,8 +200,17 @@ def fake_acp_pool(monkeypatch):
     from soulbot.models import acp_llm as acp_mod
 
     pool = _FakePool()
-    monkeypatch.setattr(acp_mod.ACPLlm, "_get_pool", lambda self: pool)
-    monkeypatch.setattr(acp_mod.ACPLlm, "_get_config", lambda self: _FakeACPConfig())
+    monkeypatch.setattr(acp_mod.ACPLlm, "_get_pool", lambda self, **kwargs: pool)
+    monkeypatch.setattr(
+        acp_mod.ACPLlm,
+        "_get_claude_pool",
+        classmethod(lambda cls, **kwargs: pool),
+    )
+    monkeypatch.setattr(
+        acp_mod.ACPLlm,
+        "_get_config",
+        lambda self, **kwargs: _FakeACPConfig(),
+    )
     return pool
 
 
@@ -219,8 +225,17 @@ def fake_acp_streaming(monkeypatch):
             first_chunk_delay_s=0.02,
         )
     )
-    monkeypatch.setattr(acp_mod.ACPLlm, "_get_pool", lambda self: pool)
-    monkeypatch.setattr(acp_mod.ACPLlm, "_get_config", lambda self: _FakeACPConfig())
+    monkeypatch.setattr(acp_mod.ACPLlm, "_get_pool", lambda self, **kwargs: pool)
+    monkeypatch.setattr(
+        acp_mod.ACPLlm,
+        "_get_claude_pool",
+        classmethod(lambda cls, **kwargs: pool),
+    )
+    monkeypatch.setattr(
+        acp_mod.ACPLlm,
+        "_get_config",
+        lambda self, **kwargs: _FakeACPConfig(),
+    )
     return pool
 
 
@@ -230,8 +245,17 @@ def fake_acp_pool_flaky(monkeypatch):
     from soulbot.models import acp_llm as acp_mod
 
     pool = _FakePool(fail_first_n=1)
-    monkeypatch.setattr(acp_mod.ACPLlm, "_get_pool", lambda self: pool)
-    monkeypatch.setattr(acp_mod.ACPLlm, "_get_config", lambda self: _FakeACPConfig())
+    monkeypatch.setattr(acp_mod.ACPLlm, "_get_pool", lambda self, **kwargs: pool)
+    monkeypatch.setattr(
+        acp_mod.ACPLlm,
+        "_get_claude_pool",
+        classmethod(lambda cls, **kwargs: pool),
+    )
+    monkeypatch.setattr(
+        acp_mod.ACPLlm,
+        "_get_config",
+        lambda self, **kwargs: _FakeACPConfig(),
+    )
     return pool
 
 
@@ -241,6 +265,15 @@ def fake_acp_pool_rotating(monkeypatch):
     from soulbot.models import acp_llm as acp_mod
 
     pool = _FakePool(sid="new-session", rotate_to_sid="new-session")
-    monkeypatch.setattr(acp_mod.ACPLlm, "_get_pool", lambda self: pool)
-    monkeypatch.setattr(acp_mod.ACPLlm, "_get_config", lambda self: _FakeACPConfig())
+    monkeypatch.setattr(acp_mod.ACPLlm, "_get_pool", lambda self, **kwargs: pool)
+    monkeypatch.setattr(
+        acp_mod.ACPLlm,
+        "_get_claude_pool",
+        classmethod(lambda cls, **kwargs: pool),
+    )
+    monkeypatch.setattr(
+        acp_mod.ACPLlm,
+        "_get_config",
+        lambda self, **kwargs: _FakeACPConfig(),
+    )
     return pool

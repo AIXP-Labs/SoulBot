@@ -1,0 +1,22 @@
+{
+  "source": "sanitized cache37 and provider public transcript aggregate",
+  "engine_version": "6.12.1",
+  "model": "claude-opus-5",
+  "request_class": "stock_analysis",
+  "terminal": "complete",
+  "business_nodes": 15,
+  "plans": 17,
+  "node_infos": 18,
+  "contract_blocks": 35,
+  "leading_lf_zero": 35,
+  "trailing_lf_zero": 35,
+  "all_nonterminal_stop_reason_tool_use": true,
+  "router_match_mixed_status_preamble": true,
+  "execution_summary_chars": 6411,
+  "final_answer_chars": 2161,
+  "result_cache_user_summary_chars": 1778,
+  "result_cache_output_chars": 3196,
+  "contains_session_id": false,
+  "contains_local_path": false,
+  "contains_private_reasoning": false
+}

@@ -21,7 +21,7 @@ class BaseLlm(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     model: str
-    """The model identifier (e.g. 'gpt-4o-mini')."""
+    """The model identifier (for example, ``"claude-acp/sonnet"``)."""
 
     @classmethod
     def supported_models(cls) -> list[str]:

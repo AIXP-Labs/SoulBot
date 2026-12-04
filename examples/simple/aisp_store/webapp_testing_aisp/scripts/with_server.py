@@ -55,7 +55,7 @@ def main():
         sys.exit(1)
 
     servers = []
-    for cmd, port in zip(args.servers, args.ports):
+    for cmd, port in zip(args.servers, args.ports, strict=True):
         servers.append({'cmd': cmd, 'port': port})
 
     server_processes = []

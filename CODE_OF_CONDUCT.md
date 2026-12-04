@@ -11,19 +11,25 @@ This pledge is known as **Axiom 0**.
 Examples of behavior that contributes to a positive environment for our community include:
 
 - Demonstrating empathy and kindness toward other contributors
-- Enforcing mathematical rigor and Zero-Entropy principles in code reviews
-- Gracefully accepting constructive feedback on protocol design
+- Giving specific, evidence-based technical feedback without attacking people
+- Gracefully receiving constructive feedback and acknowledging uncertainty
 - Prioritizing the physical and psychological safety of the end-users executing SoulBot programs
 - Being transparent about the limitations and risks of AI governance approaches
+- Respecting privacy, consent, attribution, and accessibility needs
 
 Examples of unacceptable behavior include:
 
-- Proposing modifications to SoulBot or its underlying AIXP protocols (AISOP, AIAP, HSAW) that compromise, dilute, or bypass Axiom 0
-- Intentionally introducing "phantom tools" or unverified logic branches that increase the Nihil Density (Logical Entropy) of an agent
-- Mixing L0 (machine-parseable) and L1 (human-convincing) output mechanisms in ways designed to obfuscate the agent's true state from a human operator
-- Submitting SoulBot programs with undeclared tools, hidden side effects, or misleading trust level declarations
 - Public or private harassment of other contributors
+- Discriminatory, sexualized, threatening, or demeaning language or imagery
+- Sustained disruption, intimidation, personal attacks, or retaliation for a report
 - Publishing others' private information without explicit permission
+- Knowingly misrepresenting authorship, test evidence, security properties,
+  permissions, side effects, or conflicts of interest
+
+Technical submissions that violate Axiom 0, hide side effects, or lack required
+evidence may be rejected under project governance. A good-faith proposal or
+technical disagreement is not by itself a conduct violation; conduct decisions
+are based on behavior toward people and the integrity of participation.
 
 ## Scope
 
@@ -31,15 +37,33 @@ This Code of Conduct applies within all community spaces, including GitHub repos
 
 ## Enforcement Responsibilities
 
-The AIXP Labs maintainers are responsible for clarifying and enforcing our standards of acceptable behavior.
+The AIXP Labs maintainers are responsible for clarifying and enforcing these
+standards. They may remove content, restrict participation, or apply a
+proportionate temporary or permanent ban. A maintainer with a direct conflict
+in a report should not be its sole reviewer.
 
-Any protocol change request (PR) that is mathematically quantified to increase the logical entropy (H_L) of the AIXP protocol standards without a proportional increase in human security will be rejected regardless of performance benefits.
+Technical acceptance remains governed separately by [GOVERNANCE.md](GOVERNANCE.md).
 
 ## Reporting
 
-Instances of unacceptable behavior may be reported to the AIXP Labs maintainers at the contact information listed in [SECURITY.md](SECURITY.md).
+Report conduct concerns through a private contact explicitly published by the
+maintainers for that purpose. This document does not claim that a dedicated
+conduct mailbox or private intake service is currently available. If no suitable
+contact is published, request one without naming affected people or publishing
+private evidence. Do not use the GitHub vulnerability form for unrelated
+personal or conduct disputes; actual security vulnerabilities use
+[SECURITY.md](SECURITY.md).
 
-All reports will be reviewed and investigated promptly and fairly.
+Share only the minimum context needed to investigate, limit access to those
+handling the report, and redact credentials and unrelated personal information.
+Do not publish reports, logs or screenshots as evidence in a public issue.
+Maintainers should provide a suitable private route before requesting sensitive
+conduct material.
+
+Reports are handled on a best-effort basis with no guaranteed response time.
+Maintainers should limit disclosure to people needed for review, preserve
+evidence, hear affected parties where safe, and document the outcome. Absolute
+confidentiality cannot be promised where disclosure is required for safety or law.
 
 ---
 

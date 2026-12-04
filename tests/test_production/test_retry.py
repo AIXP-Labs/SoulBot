@@ -1,6 +1,5 @@
 """Tests for retry_async — retryable detection, exponential backoff, max retries."""
 
-import asyncio
 import time
 
 import pytest

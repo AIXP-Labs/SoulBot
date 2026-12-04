@@ -1,0 +1,170 @@
+{
+  "schema_version": "mcp-1.0",
+  "server_id": "yijing_divination.tools",
+  "server_enabled": false,
+  "server_enabled_rationale": "This package bundles executable code but exposes NO MCP server. tool_dirs/*.py are invoked directly by the executor over shell (see main.aisop.json::tool_dirs[].invocation), not over an stdio JSON-RPC transport. No mcp_adapter is shipped and none is claimed. Declaring a transport and an entry_point here would assert infrastructure that does not exist — the same phantom-capability error ProtocolAlign declined to make for oauth2 and bridge_config in this same evolution run.",
+  "transport": null,
+  "runtime": "python>=3.9",
+  "entry_point": null,
+  "exposed_tools": [],
+  "purpose": "HASH MANIFEST ONLY. Code Trust Gate step 3 recomputes SHA-256 for every file inside manifest_scope (non-recursive tool_dirs/*.py) and compares the result against file_hashes below; anything else present under tool_dirs/ is handled by manifest_scope.unlisted_file_disposition rather than ignored. This file is that comparison target, and it is also what DependencyCheck.step5 clause (b) looks for once a structured tool_dirs declaration exists.",
+  "file_hashes": {
+    "tool_dirs/aiap_schema.py": {
+      "sha256": "2fa5b2ff765f3cac28cc10deb642f8623cae82f1ee1af3c4e49b9959641e1c97",
+      "bytes": 21867
+    },
+    "tool_dirs/cast_hexagram.py": {
+      "sha256": "26b3190c0d600aaf36a6d855c4cdbbeb88d5d3cfa48b0651a33f36e96845d8f5",
+      "bytes": 14508
+    },
+    "tool_dirs/repeat_guard.py": {
+      "sha256": "3447fdbaf44f2fdd8cef4439049cb812ad35ca25b9afa078691616b6d071c18d",
+      "bytes": 8229
+    },
+    "tool_dirs/save_record.py": {
+      "sha256": "512ef3d88f2a6ad4aad5c6a248d9ecd08c4e73cb8a4792046680a54d0e139892",
+      "bytes": 76991
+    },
+    "tool_dirs/clear_history.py": {
+      "sha256": "0ba4a407121ecc2ff7286cee63076291ed0493343e1e11e04f0637d7eb2bfefc",
+      "bytes": 11888
+    }
+  },
+  "hash_scope": "raw file bytes, SHA-256, hex lowercase",
+  "manifest_scope": {
+    "scope_root": "tool_dirs/",
+    "covered_glob": "tool_dirs/*.py",
+    "recursive": false,
+    "unlisted_file_disposition": "FINDING",
+    "disposition_rationale": "Deliberately fail-closed. Any file present under scope_root that covered_glob does not match and file_hashes does not list is reported as a finding — never silently treated as out of scope. Declaring an unbounded set instead (the pre-QS-2 wording, every file in tool_dirs/) is unverifiable in both directions: read strictly it makes the gate fail on a clean package, and read loosely it lets unlisted executable bytecode sit inside the declared executable surface.",
+    "known_generated_artifacts": "tool_dirs/__pycache__/ is a CPython interpreter by-product, never source, never manifested. Two such .pyc files (aiap_schema.cpython-312.pyc, cast_hexagram.cpython-312.pyc) were measured present and unlisted by Research2 (QS-2) and removed by ModifyStep in the same cycle; they are not hidden by an exclusion rule, they are simply not shipped.",
+    "added_in": "v1.22.0 QS-2 (ModifyStep, from Research2 RF-4)."
+  },
+  "code_properties": {
+    "network_access": false,
+    "file_writes": true,
+    "subprocess": false,
+    "third_party_imports": [],
+    "stdlib_imports_only": true,
+    "verification": "AST-enumerated actual stdlib imports and raw file SHA/bytes. clear_history.py validates actual selected Engine gate consistency then delegates to the sole transactional writer; not an OS capability boundary. Other helpers remain read-only except coordination metadata.",
+    "imports_actual": {
+      "tool_dirs/cast_hexagram.py": [
+        "argparse",
+        "json",
+        "random",
+        "secrets",
+        "sys"
+      ],
+      "tool_dirs/aiap_schema.py": [
+        "argparse",
+        "json",
+        "pathlib",
+        "re",
+        "sys"
+      ],
+      "tool_dirs/repeat_guard.py": [
+        "__future__",
+        "argparse",
+        "datetime",
+        "json",
+        "pathlib",
+        "re",
+        "runpy",
+        "sys",
+        "unicodedata"
+      ],
+      "tool_dirs/save_record.py": [
+        "__future__",
+        "argparse",
+        "base64",
+        "contextlib",
+        "contextvars",
+        "datetime",
+        "fcntl",
+        "hashlib",
+        "json",
+        "msvcrt",
+        "os",
+        "pathlib",
+        "re",
+        "sys",
+        "tempfile",
+        "time",
+        "uuid"
+      ],
+      "tool_dirs/clear_history.py": [
+        "__future__",
+        "argparse",
+        "datetime",
+        "hashlib",
+        "json",
+        "pathlib",
+        "re",
+        "runpy"
+      ]
+    },
+    "file_writes_scope": {
+      "tool_dirs/save_record.py": [
+        "yijing_history/*.json",
+        "yijing_history/.audit_log.json",
+        "yijing_history/.save_record.lock",
+        "yijing_history/._save_record/**",
+        "yijing_memory/recurring_topics.json",
+        "yijing_memory/recent_episodes.json",
+        "yijing_memory/.audit_log.json",
+        "yijing_history/.*.json.<owned-token>.tmp",
+        "yijing_memory/.*.json.<owned-token>.tmp"
+      ],
+      "note": "All persistent business/decision writes are implemented by save_record.py. clear_history.py delegates validated single-use decisions; it does not directly edit Engine proofs or business files.",
+      "tool_dirs/repeat_guard.py": [
+        "yijing_history/.save_record.lock"
+      ],
+      "tool_dirs/clear_history.py": [
+        "yijing_history/*.json",
+        "yijing_history/.audit_log.json",
+        "yijing_history/.save_record.lock",
+        "yijing_history/._save_record/**",
+        "yijing_memory/recurring_topics.json",
+        "yijing_memory/recent_episodes.json",
+        "yijing_memory/.audit_log.json",
+        "yijing_history/.*.json.<owned-token>.tmp",
+        "yijing_memory/.*.json.<owned-token>.tmp"
+      ]
+    },
+    "file_reads_scope": {
+      "tool_dirs/clear_history.py": [
+        "same_agents/current_cache/_index.json",
+        "same_agents/current_cache/_gate.<question_id>.json",
+        "same_agents/current_cache/_host_lifecycle.json",
+        "same_agents/current_cache/_evidence.json",
+        "same_agents/current_cache/<program>.ConfirmClearHistory[.visitN].json",
+        "program_dir/tool_dirs/save_record.py",
+        "program_dir declared writer state"
+      ]
+    }
+  },
+  "governance": {
+    "aiap_protocol": "AIAP V1.0.0",
+    "program_id": "aiap.dev.yijing_divination",
+    "pattern": "A",
+    "trust_level": 3,
+    "governance_hash": "fbd1cea5b6d29bb41e3997e102c71a796883b40e9e09706a45adee0139d57ff6",
+    "declared_in": "main.aisop.json::system.content.tool_dirs and AIAP.md front matter tool_dirs",
+    "governance_hash_canonical_version": "1.0"
+  },
+  "_generated": {
+    "by": "soulbot_aiap_creator_evolution :: Generate1 -> generate.aisop.json :: GenerateToolDirs",
+    "at_version": "1.24.0",
+    "item": "v1.23.0 manual PATCH (04 series doc 44): save_record.py added to the manifest",
+    "pipeline_run_id": "manual-yijing-v1.23.0-save-record-tool",
+    "regeneration_duty": "file_hashes MUST be recomputed on any change to tool_dirs/. A stale manifest makes the Code Trust Gate fail closed, which is the correct direction to fail, but it is still a maintenance obligation this package now carries. SCOPE CLARIFICATION (QS-2 v1.22.0, ModifyStep): a change to tool_dirs/ means a change to a file matched by manifest_scope.covered_glob. Appearance of an UNMATCHED file does not create a recomputation duty — it creates a removal duty, because manifest_scope.unlisted_file_disposition is FINDING. Reading the original sentence the other way would have obliged this package to manifest its own __pycache__."
+  },
+  "maintenance_update": {
+    "at_version": "1.24.4",
+    "scope": "governance_metadata_alignment",
+    "full_evaluation": "NOT_PERFORMED",
+    "full_pipeline_completed": false,
+    "quality_claim": "NOT_REASSESSED",
+    "note": "Current raw tool digests/imports/scope are synchronized for this maintenance patch; _generated retains historical generation provenance."
+  }
+}

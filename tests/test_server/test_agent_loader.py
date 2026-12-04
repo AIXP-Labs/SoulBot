@@ -1,9 +1,9 @@
 """Tests for AgentLoader."""
 
 import os
+import sys
 
 import pytest
-from pathlib import Path
 
 from soulbot.server.agent_loader import AgentLoader
 
@@ -133,6 +133,40 @@ class TestAgentLoader:
         with pytest.raises(TypeError, match="BaseAgent"):
             loader.load_agent("wrong_type")
 
+    def test_clear_agent_cache_removes_only_the_owned_module(self, tmp_path):
+        source = (
+            "from soulbot.agents import BaseAgent\n"
+            "class _Agent(BaseAgent):\n"
+            "    async def _run_async_impl(self, ctx):\n"
+            "        if False:\n"
+            "            yield\n"
+            "root_agent = _Agent(name={name!r})\n"
+        )
+        for name in ("agent", "other_agent"):
+            directory = tmp_path / name
+            directory.mkdir()
+            (directory / "agent.py").write_text(
+                source.format(name=name),
+                encoding="utf-8",
+            )
+            (directory / ".env").write_text(
+                f"PRIVATE_VALUE={name}\n",
+                encoding="utf-8",
+            )
+
+        loader = AgentLoader(tmp_path)
+        target = loader.load_agent("agent")
+        other = loader.load_agent("other_agent")
+        target_module = type(target).__module__
+        other_module = type(other).__module__
+
+        loader.clear_agent_cache("agent")
+
+        assert "agent" not in loader._agent_envs
+        assert loader._agent_envs["other_agent"]["PRIVATE_VALUE"] == "other_agent"
+        assert target_module not in sys.modules
+        assert other_module in sys.modules
+
 
 # ---------------------------------------------------------------------------
 # Hierarchical env tests
@@ -243,8 +277,8 @@ class TestAgentEnv:
         assert env_a["SHARED"] == "root"
         assert env_b["SHARED"] == "root"
 
-    def test_load_agent_env_applies_to_os(self, tmp_path, monkeypatch):
-        """_load_agent_env writes the merged env into os.environ."""
+    def test_agent_env_overlay_applies_and_restores_os(self, tmp_path, monkeypatch):
+        """The import overlay is visible temporarily and restores prior values."""
         (tmp_path / ".env").write_text(
             "ROOT_KEY=root_val\n", encoding="utf-8"
         )
@@ -256,14 +290,104 @@ class TestAgentEnv:
         )
 
         # Clean env to avoid interference
-        monkeypatch.delenv("ROOT_KEY", raising=False)
+        monkeypatch.setenv("ROOT_KEY", "process_val")
         monkeypatch.delenv("AGENT_KEY", raising=False)
 
         loader = AgentLoader(tmp_path)
-        loader._load_agent_env("my_agent")
+        with loader._agent_env_overlay("my_agent"):
+            assert os.environ["ROOT_KEY"] == "root_val"
+            assert os.environ["AGENT_KEY"] == "agent_val"
 
-        assert os.environ["ROOT_KEY"] == "root_val"
-        assert os.environ["AGENT_KEY"] == "agent_val"
+        assert os.environ["ROOT_KEY"] == "process_val"
+        assert "AGENT_KEY" not in os.environ
+
+    def test_load_agent_sees_private_env_without_leaking(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("PRIVATE_MODEL", "process_default")
+        agent_dir = tmp_path / "private_agent"
+        agent_dir.mkdir()
+        (agent_dir / ".env").write_text(
+            "PRIVATE_MODEL=agent_secret\n", encoding="utf-8"
+        )
+        (agent_dir / "agent.py").write_text(
+            """
+import os
+from soulbot.agents import BaseAgent
+
+class _Agent(BaseAgent):
+    async def _run_async_impl(self, ctx):
+        if False:
+            yield
+
+root_agent = _Agent(
+    name="private_agent",
+    description=os.environ["PRIVATE_MODEL"],
+)
+""",
+            encoding="utf-8",
+        )
+
+        agent = AgentLoader(tmp_path).load_agent("private_agent")
+
+        assert agent.description == "agent_secret"
+        assert os.environ["PRIVATE_MODEL"] == "process_default"
+
+    def test_failed_import_restores_environment(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("PRIVATE_MODEL", "process_default")
+        agent_dir = tmp_path / "broken_agent"
+        agent_dir.mkdir()
+        (agent_dir / ".env").write_text(
+            "PRIVATE_MODEL=agent_secret\n", encoding="utf-8"
+        )
+        (agent_dir / "agent.py").write_text(
+            "raise RuntimeError('import failed')\n", encoding="utf-8"
+        )
+
+        loader = AgentLoader(tmp_path)
+        with pytest.raises(RuntimeError, match="import failed"):
+            loader.load_agent("broken_agent")
+
+        assert os.environ["PRIVATE_MODEL"] == "process_default"
+
+    def test_symbolic_link_agent_env_is_rejected(self, tmp_path):
+        agent_dir = tmp_path / "linked_env_agent"
+        agent_dir.mkdir()
+        (agent_dir / "agent.py").write_text(
+            "from soulbot.agents import LlmAgent\n"
+            "root_agent = LlmAgent(name='linked_env_agent', model='test')\n",
+            encoding="utf-8",
+        )
+        outside = tmp_path / "outside.env"
+        outside.write_text("SECRET=outside\n", encoding="utf-8")
+        try:
+            (agent_dir / ".env").symlink_to(outside)
+        except (NotImplementedError, OSError):
+            pytest.skip("symbolic-link creation is unavailable")
+
+        with pytest.raises(ValueError, match="Symbolic-link .env"):
+            AgentLoader(tmp_path).load_agent("linked_env_agent")
+
+    @pytest.mark.parametrize(
+        "name", ["../outside", "..", ".hidden", "bad-name", "a/b", "a\\b", ""],
+    )
+    def test_invalid_agent_name_rejected(self, agents_dir, name):
+        loader = AgentLoader(agents_dir)
+        with pytest.raises(ValueError, match="Invalid agent name"):
+            loader.load_agent(name)
+
+    def test_symbolic_link_agent_is_not_discovered(self, tmp_path):
+        outside = tmp_path.parent / f"{tmp_path.name}_outside_agent"
+        outside.mkdir()
+        (outside / "agent.py").write_text("root_agent = None\n", encoding="utf-8")
+        link = tmp_path / "linked_agent"
+        try:
+            link.symlink_to(outside, target_is_directory=True)
+        except (NotImplementedError, OSError):
+            pytest.skip("symbolic-link creation is unavailable")
+
+        loader = AgentLoader(tmp_path)
+        assert "linked_agent" not in loader.list_agents()
+        with pytest.raises(FileNotFoundError):
+            loader.load_agent("linked_agent")
 
     def test_single_file_agent_uses_root(self, tmp_path):
         """Single-file agent (no directory) inherits root env."""

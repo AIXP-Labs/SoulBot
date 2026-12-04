@@ -19,8 +19,6 @@ import argparse
 import json
 import re
 import sys
-from typing import Optional
-
 from _config import get_logger, parse_aibp_type
 from _schemas import ErrorResult, ErrorCode
 

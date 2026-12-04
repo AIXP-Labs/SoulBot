@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "case_id": "cache35_boundary_false_positive",
+  "source_cache_number": 35,
+  "source_engine_version": "6.11.0",
+  "loading_mode": "normal",
+  "business_nodes": [
+    "Start"
+  ],
+  "skipped_nodes": [],
+  "executor_claim": {
+    "executor_claimed_rendered": true,
+    "leading_blank_before_separator": true,
+    "trailing_blank_after_block": true,
+    "plan_leading_blank": true,
+    "claim_scope": "executor_self_report"
+  },
+  "l2a_capture": {
+    "terminal": "complete",
+    "chunks": [
+      "status text without a trailing newline",
+      "▶ NEXT-NODE PLAN — [1/1] Start\nnode=Start · execute_mode=inline · expected_agent_id=inline_planned\nplanned_action=Run the declared Start steps\nMUST_render_node_info=YES · MUST_output_next_node_plan=YES · report_MUST_align_user_summary=YES\nnode_workflow: ① Output NEXT-NODE PLAN and persist to _index · ② Execute STRICTLY per NEXT-NODE PLAN · ③ Output node info\nRULE: MUST ALL BE YES",
+      "━━━━━━━━━━ [1/1] Start ━━━━━━━━━━\n\n**Node State:** [1/1] Start (inline) ✓ PASS\n\n**For Audit:** fixture\n\n**Report:** 已处理脱敏请求。\n\n**Explain:** 此内容仅保留公开格式证据，不含私有推理。\n\n**Axiom Governance:**\n- Next: Pipeline complete\n- Assert: evidence only\n- Output: exact contract block\n- Governance: human audit\n- Align Axiom 0: Human Sovereignty and Wellbeing\n\n━━━━━━━━━━ end [1/1] Start ━━━━━━━━━━",
+      "following text without a leading newline"
+    ]
+  },
+  "expected": {
+    "claim_consistency": "CONSISTENT",
+    "delivery_status": "FAIL",
+    "detected_node_blocks": 1,
+    "structurally_complete_node_blocks": 1,
+    "observed_node_blocks": 0,
+    "format_violations": [
+      "PLAN_LEADING_BLANK_MISSING",
+      "PLAN_TRAILING_BLANK_MISSING",
+      "BLOCK_LEADING_BLANK_MISSING",
+      "BLOCK_TRAILING_BLANK_MISSING"
+    ]
+  }
+}

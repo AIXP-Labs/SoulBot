@@ -1,9 +1,9 @@
-"""Tests for Runner core lifecycle (Doc 24).
+"""Tests for Runner core lifecycle.
 
 Verifies that Runner correctly:
 - Creates or reuses sessions (get/create logic)
 - Auto-generates session title from first message
-- Sets and updates last_agent (Doc 21 soft classification)
+- Sets and updates last_agent (soft classification)
 - Appends user event to session before agent execution
 - Publishes SESSION_UPDATED and AGENT_RESPONSE on EventBus
 - Constructs InvocationContext with correct RunConfig
@@ -13,9 +13,12 @@ Verifies that Runner correctly:
 - Propagates agent exceptions without swallowing
 """
 
+import asyncio
+from typing import ClassVar
+
 import pytest
 
-from soulbot.agents import LlmAgent
+from soulbot.agents import BaseAgent, LlmAgent
 from soulbot.agents.invocation_context import RunConfig
 from soulbot.bus.event_bus import EventBus
 from soulbot.bus.events import AGENT_RESPONSE, SESSION_UPDATED, BusEvent
@@ -24,12 +27,33 @@ from soulbot.models.base_llm import BaseLlm
 from soulbot.models.llm_request import LlmResponse
 from soulbot.models.registry import ModelRegistry
 from soulbot.runners import Runner
+from soulbot.runners import runner as runner_module
 from soulbot.sessions import InMemorySessionService
 
 
 # ---------------------------------------------------------------------------
 # Mock LLM
 # ---------------------------------------------------------------------------
+
+
+def test_shutdown_check_can_be_scoped_cleared_and_restored():
+    def baseline():
+        return False
+
+    original = runner_module.set_shutdown_check(baseline)
+    try:
+        def active():
+            return True
+
+        previous = runner_module.set_shutdown_check(active)
+        assert previous is baseline
+        assert runner_module._shutdown_requested() is True
+
+        previous = runner_module.set_shutdown_check(None)
+        assert previous is active
+        assert runner_module._shutdown_requested() is False
+    finally:
+        runner_module.set_shutdown_check(original)
 
 
 class RunnerMockLlm(BaseLlm):
@@ -82,6 +106,16 @@ def _resp(text: str) -> LlmResponse:
     return LlmResponse(content=Content(role="model", parts=[Part(text=text)]))
 
 
+class _MarkerAgent(BaseAgent):
+    marker: str
+
+    async def _run_async_impl(self, ctx):
+        yield Event(
+            author=self.name,
+            content=Content(role="model", parts=[Part(text=self.marker)]),
+        )
+
+
 async def _collect(runner, user_id="u1", session_id="s1",
                    message="hello", run_config=None):
     events = []
@@ -130,7 +164,7 @@ class TestRunnerSessionLifecycle:
     async def test_reuses_existing_session(self):
         """Existing session is reused, not replaced.
 
-        Plan 18 / 01: session reuse now requires matching agent_name to
+        Session reuse now requires matching agent_name to
         prevent cross-agent session leak. agent_name="test_agent" matches
         _make_agent()'s default name.
         """
@@ -309,6 +343,46 @@ class TestRunnerInvocationContext:
         events = await _collect(runner, run_config=config)
         assert any(e.is_final_response() for e in events)
 
+    async def test_runtime_context_does_not_mutate_caller_run_config(self):
+        RunnerMockLlm.set_responses([_resp("reply")])
+        agent = _make_agent()
+        registry = {agent.name: agent}
+        runner = Runner(
+            agent=agent,
+            app_name="app",
+            session_service=InMemorySessionService(),
+            agents_registry=registry,
+        )
+        config = RunConfig(context={"channel": "web"})
+
+        await _collect(runner, run_config=config)
+
+        assert config.context == {"channel": "web"}
+        assert "agents_registry" not in config.context
+
+    async def test_shared_registry_hot_reload_is_snapshotted_per_turn(self):
+        service = InMemorySessionService()
+        first = _MarkerAgent(name="worker", marker="old")
+        replacement = _MarkerAgent(name="worker", marker="new")
+        registry = {"worker": first}
+        runner = Runner(
+            agent=first,
+            app_name="app",
+            session_service=service,
+            agents_registry=registry,
+        )
+        registry["worker"] = replacement
+
+        events = await _collect(runner, session_id="reloaded")
+
+        assert events[-1].content.parts[0].text == "new"
+
+        del registry["worker"]
+        unavailable = await _collect(runner, session_id="deleted")
+
+        assert unavailable[0].error_code == "AGENT_UNAVAILABLE"
+        assert await service.get_session("app", "u1", "deleted") is None
+
     async def test_run_config_streaming_flag(self):
         """RunConfig(streaming=True) causes partial events to be yielded."""
         RunnerMockLlm.set_responses([_resp("streamed")])
@@ -370,7 +444,10 @@ class TestRunnerEventProcessing:
         ar_events = capture.of_type(AGENT_RESPONSE)
         assert len(ar_events) == 1
         assert ar_events[0].data["agent"] == "bot"
+        assert ar_events[0].data["app_name"] == "app"
+        assert ar_events[0].data["user_id"] == "u1"
         assert ar_events[0].data["session_id"] == "s1"
+        assert ar_events[0].data["session_owner"] == "bot"
         assert "answer" in ar_events[0].data["text"]
 
     async def test_agent_response_bus_text_extraction(self):
@@ -391,6 +468,32 @@ class TestRunnerEventProcessing:
         assert len(ar_events) == 1
         assert ar_events[0].data["text"] == "Part A Part B"
 
+    async def test_agent_response_bus_skips_the_reasoning_channel(self):
+        """doc 293: a thought-flagged part is reasoning, not a reply.
+
+        Since the final response keeps the ACP channel split, every joiner that
+        republishes a turn as message text has to drop the reasoning runs - otherwise
+        the bus, the chat history, scheduled deliveries and agent-to-agent replies all
+        start carrying the model's private narration.
+        """
+        bus = EventBus()
+        capture = BusCapture(bus)
+        runner = Runner(agent=_make_agent(), app_name="app",
+                        session_service=InMemorySessionService(), bus=bus)
+        RunnerMockLlm.set_responses([
+            LlmResponse(content=Content(role="model", parts=[
+                Part(text="thinking out loud", thought=True),
+                Part(text="Part A"),
+                Part(text="more thinking", thought=True),
+                Part(text="Part B"),
+            ]))
+        ])
+        await _collect(runner)
+
+        ar_events = capture.of_type(AGENT_RESPONSE)
+        assert len(ar_events) == 1
+        assert ar_events[0].data["text"] == "Part A Part B"
+
     async def test_events_yielded_in_order(self):
         """Runner yields events in the same order agent produces them."""
         RunnerMockLlm.set_responses([_resp("reply")])
@@ -401,6 +504,39 @@ class TestRunnerEventProcessing:
         # All events should have increasing timestamps (or same)
         timestamps = [e.timestamp for e in events]
         assert timestamps == sorted(timestamps)
+
+    async def test_internal_events_are_persisted_but_not_delivered(self):
+        class InternalAgent(BaseAgent):
+            async def _run_async_impl(self, ctx):
+                yield Event(
+                    author=self.name,
+                    internal=True,
+                    content=Content(
+                        role="model",
+                        parts=[Part(text="audit-only")],
+                    ),
+                )
+                yield Event(
+                    author=self.name,
+                    content=Content(role="model", parts=[Part(text="public")]),
+                )
+
+        service = InMemorySessionService()
+        bus = EventBus()
+        capture = BusCapture(bus)
+        runner = Runner(
+            agent=InternalAgent(name="internal-agent"),
+            app_name="app",
+            session_service=service,
+            bus=bus,
+        )
+
+        yielded = await _collect(runner, session_id="internal")
+        session = await service.get_session("app", "u1", "internal")
+
+        assert [event.content.parts[0].text for event in yielded] == ["public"]
+        assert [event.internal for event in session.events] == [False, True, False]
+        assert len(capture.of_type(AGENT_RESPONSE)) == 1
 
     async def test_streaming_partial_then_final(self):
         """With streaming, partial events come before final event."""
@@ -420,6 +556,233 @@ class TestRunnerEventProcessing:
 # ---------------------------------------------------------------------------
 # TestRunnerMultiTurn
 # ---------------------------------------------------------------------------
+
+
+class TestRunnerStateOwnership:
+    """Custom Agent State has an explicit success or rollback owner."""
+
+    async def test_tail_state_is_persisted_internally_and_replayable(self):
+        class TailWriter(BaseAgent):
+            async def _run_async_impl(self, ctx):
+                yield Event(
+                    author=self.name,
+                    content=Content(
+                        role="model",
+                        parts=[Part(text="done")],
+                    ),
+                )
+                ctx.session.state["tail"] = {"items": ["durable"]}
+
+        service = InMemorySessionService()
+        runner = Runner(
+            agent=TailWriter(name="tail-writer"),
+            app_name="app",
+            session_service=service,
+        )
+
+        delivered = await _collect(runner, session_id="tail-state")
+        session = await service.get_session("app", "u1", "tail-state")
+
+        assert [event.content.parts[0].text for event in delivered] == ["done"]
+        assert session.state.to_dict() == {
+            "tail": {"items": ["durable"]},
+        }
+        assert session.events[-1].internal is True
+        assert session.events[-1].content is None
+        assert session.events[-1].actions.state_delta == {
+            "tail": {"items": ["durable"]},
+        }
+        replayed: dict[str, object] = {}
+        for event in session.events:
+            for key, value in event.actions.state_delta.items():
+                if value is None:
+                    replayed.pop(key, None)
+                else:
+                    replayed[key] = value
+        assert replayed == session.state.to_dict()
+        assert not session.state.has_delta
+
+    async def test_error_rolls_back_only_state_after_last_event(self):
+        class FailingTailWriter(BaseAgent):
+            async def _run_async_impl(self, ctx):
+                ctx.session.state["checkpoint"] = "durable"
+                yield Event(
+                    author=self.name,
+                    content=Content(role="model", parts=[Part(text="checkpoint")]),
+                )
+                ctx.session.state["tail"] = "rollback"
+                raise RuntimeError("failed after checkpoint")
+
+        service = InMemorySessionService()
+        runner = Runner(
+            agent=FailingTailWriter(name="failing-tail"),
+            app_name="app",
+            session_service=service,
+        )
+
+        with pytest.raises(RuntimeError, match="failed after checkpoint"):
+            await _collect(runner, session_id="failed-tail")
+
+        session = await service.get_session("app", "u1", "failed-tail")
+        assert session.state.to_dict() == {"checkpoint": "durable"}
+        assert session.events[-1].actions.state_delta == {
+            "checkpoint": "durable",
+        }
+        assert not session.state.has_delta
+
+    async def test_cancellation_rolls_back_unyielded_state(self):
+        started = asyncio.Event()
+
+        class WaitingWriter(BaseAgent):
+            async def _run_async_impl(self, ctx):
+                ctx.session.state["pending"] = "rollback"
+                started.set()
+                await asyncio.Event().wait()
+                yield  # pragma: no cover
+
+        service = InMemorySessionService()
+        runner = Runner(
+            agent=WaitingWriter(name="waiting-writer"),
+            app_name="app",
+            session_service=service,
+        )
+
+        task = asyncio.create_task(_collect(runner, session_id="cancelled-tail"))
+        await asyncio.wait_for(started.wait(), timeout=1)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+        session = await service.get_session("app", "u1", "cancelled-tail")
+        assert session.state.to_dict() == {}
+        assert not session.state.has_delta
+
+    async def test_close_after_delivered_event_keeps_committed_state(self):
+        closed = asyncio.Event()
+
+        class BlockingWriter(BaseAgent):
+            async def _run_async_impl(self, ctx):
+                ctx.session.state["owned"] = "durable"
+                try:
+                    yield Event(
+                        author=self.name,
+                        content=Content(role="model", parts=[Part(text="ready")]),
+                    )
+                    await asyncio.Event().wait()
+                finally:
+                    closed.set()
+
+        service = InMemorySessionService()
+        runner = Runner(
+            agent=BlockingWriter(name="blocking-writer"),
+            app_name="app",
+            session_service=service,
+        )
+        run = runner.run(
+            user_id="u1",
+            session_id="closed-after-event",
+            message="run",
+        )
+
+        event = await anext(run)
+        assert event.actions.state_delta == {"owned": "durable"}
+        await run.aclose()
+
+        session = await service.get_session("app", "u1", "closed-after-event")
+        assert closed.is_set()
+        assert session.state.to_dict() == {"owned": "durable"}
+        assert not session.state.has_delta
+
+    async def test_rejected_tail_event_rolls_back_live_state(self):
+        class RejectTailService(InMemorySessionService):
+            async def append_event(self, session, event):
+                if event.internal and event.actions.state_delta:
+                    raise OSError("tail persistence rejected")
+                return await super().append_event(session, event)
+
+        class TailWriter(BaseAgent):
+            async def _run_async_impl(self, ctx):
+                yield Event(
+                    author=self.name,
+                    content=Content(role="model", parts=[Part(text="done")]),
+                )
+                ctx.session.state["tail"] = "must rollback"
+
+        service = RejectTailService()
+        runner = Runner(
+            agent=TailWriter(name="tail-writer"),
+            app_name="app",
+            session_service=service,
+        )
+
+        with pytest.raises(OSError, match="tail persistence rejected"):
+            await _collect(runner, session_id="rejected-tail")
+
+        session = await service.get_session("app", "u1", "rejected-tail")
+        assert session.state.to_dict() == {}
+        assert not session.state.has_delta
+        assert all(not event.internal for event in session.events)
+
+    @pytest.mark.parametrize("stage", ["before", "after"])
+    async def test_rejected_callback_event_rolls_back_state_and_control(
+        self,
+        stage,
+    ):
+        live_contexts = []
+
+        class RejectCallbackService(InMemorySessionService):
+            async def append_event(self, session, event):
+                if "callback_write" in event.actions.state_delta:
+                    raise OSError("callback persistence rejected")
+                return await super().append_event(session, event)
+
+        class OneEventAgent(BaseAgent):
+            def _callback_event(self, ctx, content=None, *, stage):
+                live_contexts.append(ctx)
+                return super()._callback_event(ctx, content, stage=stage)
+
+            async def _run_async_impl(self, ctx):
+                yield Event(
+                    author=self.name,
+                    content=Content(role="model", parts=[Part(text="done")]),
+                )
+
+        observed_contexts = []
+
+        def callback(ctx):
+            observed_contexts.append(ctx)
+            ctx.session.state["callback_write"] = stage
+            ctx.end_invocation = True
+
+        callbacks = (
+            {"before_agent_callback": callback}
+            if stage == "before"
+            else {"after_agent_callback": callback}
+        )
+        service = RejectCallbackService()
+        runner = Runner(
+            agent=OneEventAgent(name="callback-agent", **callbacks),
+            app_name="app",
+            session_service=service,
+        )
+
+        with pytest.raises(OSError, match="callback persistence rejected"):
+            await _collect(runner, session_id=f"rejected-{stage}-callback")
+
+        session = await service.get_session(
+            "app",
+            "u1",
+            f"rejected-{stage}-callback",
+        )
+        assert session.state.to_dict() == {}
+        assert not session.state.has_delta
+        assert observed_contexts[0] is not live_contexts[0]
+        assert observed_contexts[0].end_invocation is True
+        assert live_contexts[0].end_invocation is False
+        assert all(
+            "callback_write" not in event.actions.state_delta
+            for event in session.events
+        )
 
 
 class TestRunnerMultiTurn:
@@ -462,6 +825,44 @@ class TestRunnerMultiTurn:
         ]
         assert user_texts == ["Msg A", "Msg B"]
 
+
+    async def test_concurrent_turns_for_same_session_are_serialized(self):
+        class ProbeAgent(BaseAgent):
+            active: ClassVar[int] = 0
+            max_active: ClassVar[int] = 0
+
+            async def _run_async_impl(self, ctx):
+                type(self).active += 1
+                type(self).max_active = max(type(self).max_active, type(self).active)
+                try:
+                    await asyncio.sleep(0.03)
+                    yield Event(
+                        author=self.name,
+                        content=Content(role="model", parts=[Part(text="done")]),
+                    )
+                finally:
+                    type(self).active -= 1
+
+        ProbeAgent.active = 0
+        ProbeAgent.max_active = 0
+        svc = InMemorySessionService()
+        runner = Runner(
+            agent=ProbeAgent(name="probe"),
+            app_name="app",
+            session_service=svc,
+        )
+
+        await asyncio.gather(
+            _collect(runner, user_id="u1", session_id="same", message="first"),
+            _collect(runner, user_id="u1", session_id="same", message="second"),
+        )
+
+        session = await svc.get_session("app", "u1", "same")
+        assert session is not None
+        assert ProbeAgent.max_active == 1
+        assert len(session.events) == 4
+        assert svc._session_run_locks == {}
+
     async def test_multi_turn_invocation_ids_differ(self):
         """Different turns produce different invocation_ids."""
         runner = Runner(agent=_make_agent(), app_name="app",
@@ -483,6 +884,37 @@ class TestRunnerMultiTurn:
 # ---------------------------------------------------------------------------
 
 
+class TestRunnerInvocationBudgets:
+    async def test_history_budget_failure_is_persisted_and_yielded(self):
+        service = InMemorySessionService()
+        runner = Runner(
+            agent=LlmAgent(
+                name="budget_agent",
+                model="runner-mock-model",
+                instruction="fixed input that cannot fit in one token",
+            ),
+            app_name="app",
+            session_service=service,
+        )
+
+        events = await _collect(
+            runner,
+            session_id="budget",
+            run_config=RunConfig(max_history_tokens=1),
+        )
+
+        assert len(events) == 1
+        assert events[0].error_code == "INVOCATION_BUDGET_EXCEEDED"
+        details = events[0].error_details
+        assert details["resource"] == "history_tokens"
+        assert details["requested"] > 1
+        assert details["consumed"] == 0
+        assert details["limit"] == 1
+        assert details["component"] == "fixed_input"
+        session = await service.get_session("app", "u1", "budget")
+        assert session.events[-1].error_code == "INVOCATION_BUDGET_EXCEEDED"
+
+
 class TestRunnerErrorHandling:
     """Error handling behavior."""
 
@@ -492,7 +924,7 @@ class TestRunnerErrorHandling:
         class FailingAgent(LlmAgent):
             async def _run_async_impl(self, ctx):
                 raise RuntimeError("Agent crashed")
-                yield  # noqa: unreachable — make it an async generator
+                yield  # pragma: no cover - make this an async generator
 
         agent = FailingAgent(
             name="failing", model="runner-mock-model",
@@ -510,7 +942,7 @@ class TestRunnerErrorHandling:
         class FailingAgent(LlmAgent):
             async def _run_async_impl(self, ctx):
                 raise RuntimeError("Agent crashed")
-                yield  # noqa: unreachable
+                yield  # pragma: no cover - make this an async generator
 
         svc = InMemorySessionService()
         agent = FailingAgent(
@@ -530,12 +962,12 @@ class TestRunnerErrorHandling:
 
 
 # ---------------------------------------------------------------------------
-# TestMessageLengthGuard (Doc 14)
+# TestMessageLengthGuard
 # ---------------------------------------------------------------------------
 
 
 class TestMessageLengthGuard:
-    """User message length soft limit (Doc 14 Fix 5)."""
+    """User message length soft limit."""
 
     async def test_long_message_returns_warning(self):
         """Messages exceeding max_message_length get a warning instead of LLM call."""
@@ -583,7 +1015,4 @@ class TestMessageLengthGuard:
         )
 
         session = await svc.get_session("app", "u1", "s1")
-        # Session may not even be created, or if created has no user events
-        if session:
-            user_events = [e for e in session.events if e.author == "user"]
-            assert len(user_events) == 0
+        assert session is None

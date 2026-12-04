@@ -21,6 +21,9 @@ class Artifact(BaseModel):
     size: int = 0
     """Size in bytes."""
 
+    version: int = Field(default=0, ge=0)
+    """Monotonically increasing version within one artifact identity."""
+
     metadata: dict = Field(default_factory=dict)
     """Arbitrary metadata (agent name, session id, etc.)."""
 
@@ -52,8 +55,10 @@ class BaseArtifactService(ABC):
         user_id: str,
         session_id: str,
         name: str,
+        *,
+        version: int | None = None,
     ) -> Optional[bytes]:
-        """Retrieve artifact data by name.  Returns None if not found."""
+        """Retrieve artifact data by name/version, latest when omitted."""
         ...
 
     @abstractmethod
@@ -63,8 +68,10 @@ class BaseArtifactService(ABC):
         user_id: str,
         session_id: str,
         name: str,
+        *,
+        version: int | None = None,
     ) -> Optional[Artifact]:
-        """Retrieve artifact metadata.  Returns None if not found."""
+        """Retrieve artifact metadata by version, latest when omitted."""
         ...
 
     @abstractmethod
@@ -87,3 +94,23 @@ class BaseArtifactService(ABC):
     ) -> None:
         """Delete an artifact."""
         ...
+
+    async def list_versions(
+        self,
+        app_name: str,
+        user_id: str,
+        session_id: str,
+        name: str,
+    ) -> list[int]:
+        """List available versions.
+
+        Legacy services that only retain a latest value inherit a compatible
+        one-version implementation. Version-aware services should override it.
+        """
+        metadata = await self.get_artifact_metadata(
+            app_name,
+            user_id,
+            session_id,
+            name,
+        )
+        return [] if metadata is None else [metadata.version]

@@ -97,7 +97,9 @@ Example pagination response:
   "total": 150,
   "count": 20,
   "offset": 0,
-  "items": [...],
+  "items": [
+    {"id": "item-001", "name": "Example item"}
+  ],
   "has_more": true,
   "next_offset": 20
 }

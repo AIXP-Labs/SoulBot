@@ -1,7 +1,6 @@
 """Tests for AisopPromptBuilder."""
 
 import json
-import pytest
 
 from soulbot.aisop.schema import AisopBlueprint, AisopTool
 from soulbot.aisop.prompt_builder import AisopPromptBuilder

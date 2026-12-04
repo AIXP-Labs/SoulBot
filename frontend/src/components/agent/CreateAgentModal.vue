@@ -31,6 +31,7 @@ onMounted(async () => {
 })
 
 async function handleCreate() {
+  if (creating.value) return
   error.value = ''
   if (!name.value) {
     error.value = 'Agent name is required'
@@ -40,10 +41,12 @@ async function handleCreate() {
     error.value = 'Name must start with a letter, contain only letters, digits, _, max 50 chars'
     return
   }
+  const submittedName = finalName.value
+  const submittedTemplate = selectedTemplate.value
   creating.value = true
   try {
-    await agentStore.createAgent(finalName.value, selectedTemplate.value)
-    emit('created', finalName.value)
+    await agentStore.createAgent(submittedName, submittedTemplate)
+    emit('created', submittedName)
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : String(e)
   } finally {
@@ -64,6 +67,7 @@ async function handleCreate() {
           class="form-input"
           :class="{ 'input-error': !nameValid }"
           placeholder="Input_Name"
+          maxlength="50"
           @keyup.enter="handleCreate"
         />
         <span class="field-hint">

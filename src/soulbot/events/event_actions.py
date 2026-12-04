@@ -22,7 +22,7 @@ class EventActions(BaseModel):
     """If set, the Runner should hand control to the named agent."""
 
     escalate: bool | None = None
-    """If True, signals LoopAgent to exit the loop."""
+    """If True, signals the enclosing workflow Agent to stop and escalate."""
 
     skip_summarization: bool | None = None
     """If True, tool result is used as the final response without LLM summarization."""

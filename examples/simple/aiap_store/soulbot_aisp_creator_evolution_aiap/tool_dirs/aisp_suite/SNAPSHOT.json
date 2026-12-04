@@ -1,0 +1,123 @@
+{
+  "source_url": "https://github.com/AIXP-Labs/AISP",
+  "source_revision": "uncommitted-working-tree",
+  "snapshot_state": "working_tree_revision",
+  "snapshot_date": "2026-11-13",
+  "trust_boundary": "Local reference and byte integrity only; not external provenance or freshness proof.",
+  "files": [
+    {
+      "source_path": "schemas/aisp-contract-v1.schema.json",
+      "path": "tool_dirs/aisp_suite/schemas/aisp-contract-v1.schema.json",
+      "bytes": 5112,
+      "sha256": "e3a627960dad7f2c94ddb33ee72ceee0d650ab48b6a3f94d6440fb21356b6845"
+    },
+    {
+      "source_path": "schemas/registry-manifest-v1.schema.json",
+      "path": "tool_dirs/aisp_suite/schemas/registry-manifest-v1.schema.json",
+      "bytes": 2699,
+      "sha256": "1fd5409561adcaa7891276dc15fd11b17dfa81f124effa4c13b080dd669a9a86"
+    },
+    {
+      "source_path": "schemas/runtime-trace-v1.schema.json",
+      "path": "tool_dirs/aisp_suite/schemas/runtime-trace-v1.schema.json",
+      "bytes": 1683,
+      "sha256": "46aaba6fe4551c3c4983a5c7c2496ec76fc12965947f480d9cff8b86c06b8f5e"
+    },
+    {
+      "source_path": "schemas/tool-capabilities-v1.schema.json",
+      "path": "tool_dirs/aisp_suite/schemas/tool-capabilities-v1.schema.json",
+      "bytes": 1406,
+      "sha256": "49b7f97d536fcae33a701cc617c68e930e7f47582890c7682ea2d9339551f01c"
+    },
+    {
+      "source_path": "specification/AISP_Protocol.md",
+      "path": "AISP_Protocol.md",
+      "bytes": 81201,
+      "sha256": "997001a7caeff12ccc771bf9f6d0f1d5ae180517d0eb75f4b41fc1ae5890624d"
+    },
+    {
+      "source_path": "specification/AISP_Protocol_cn.md",
+      "path": "AISP_Protocol_cn.md",
+      "bytes": 73507,
+      "sha256": "a092482149c90c028e2b99f8892d0f935ad180f52acd9af7d2b03546237fc078"
+    },
+    {
+      "source_path": "specification/aisp.proto",
+      "path": "aisp.proto",
+      "bytes": 11318,
+      "sha256": "38066b3bc1f61bc61c39f8288b7ef42a4c900e086ceba3766cbff033b13718f9"
+    },
+    {
+      "source_path": "specification/standards/AISP_Standard.core.aisop.json",
+      "path": "AISP_Standard.core.aisop.json",
+      "bytes": 16801,
+      "sha256": "7eae24d23295eed252d57722e51e7fa4d4240121fd050c7379a9ae00cf1bc01b"
+    },
+    {
+      "source_path": "specification/standards/AISP_Standard.ecosystem.aisop.json",
+      "path": "AISP_Standard.ecosystem.aisop.json",
+      "bytes": 7710,
+      "sha256": "6fbd4bba02da41394539693f48742bf1c266aed1951cfa5bbe49db57eed220ce"
+    },
+    {
+      "source_path": "specification/standards/AISP_Standard.security.aisop.json",
+      "path": "AISP_Standard.security.aisop.json",
+      "bytes": 9111,
+      "sha256": "5adc978d30d0373ab4fef68246693e43838f0958949c81d6b1b34e14b626997f"
+    },
+    {
+      "source_path": "tools/__init__.py",
+      "path": "tool_dirs/aisp_suite/__init__.py",
+      "bytes": 1,
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
+    },
+    {
+      "source_path": "tools/aisp_check_runtime_trace.py",
+      "path": "tool_dirs/aisp_suite/aisp_check_runtime_trace.py",
+      "bytes": 13296,
+      "sha256": "bc345527d264136fcbb3764e584e296116b1601cec044321a13f7f9fc2b2ad01"
+    },
+    {
+      "source_path": "tools/aisp_hash.py",
+      "path": "tool_dirs/aisp_suite/aisp_hash.py",
+      "bytes": 9874,
+      "sha256": "ba7f81e74a4801d765e31bdda694c8a45044d4a64ae047e4a56e5e2c99c17a2d"
+    },
+    {
+      "source_path": "tools/aisp_readme.py",
+      "path": "tool_dirs/aisp_suite/aisp_readme.py",
+      "bytes": 13027,
+      "sha256": "78d11506c7c2f4c216ab16e1c7e09e6472ddf760a664c11e93e79dfb56b63254"
+    },
+    {
+      "source_path": "tools/aisp_skill_md.py",
+      "path": "tool_dirs/aisp_suite/aisp_skill_md.py",
+      "bytes": 36980,
+      "sha256": "e08af2119133d9a24e141032a15ede041146e3ed2549100931665dfaf1a496f6"
+    },
+    {
+      "source_path": "tools/aisp_validate.py",
+      "path": "tool_dirs/aisp_suite/aisp_validate.py",
+      "bytes": 61435,
+      "sha256": "4b783569076ed9c6f8c299fe4b1a2a7dd8d849069eb0b25c493364c0138a7eb8"
+    },
+    {
+      "source_path": "tools/aisp_validate_agent_skill_bridge.py",
+      "path": "tool_dirs/aisp_suite/aisp_validate_agent_skill_bridge.py",
+      "bytes": 18147,
+      "sha256": "c590b57bce975741fbf740889594feba53d34f95122dd301f91751a4dfa246d0"
+    },
+    {
+      "source_path": "tools/check_doc_sync.py",
+      "path": "tool_dirs/aisp_suite/check_doc_sync.py",
+      "bytes": 17583,
+      "sha256": "640ff82017fea3f52dc7e377718edb7cf096e35e45453b861bfb104d06118a69"
+    },
+    {
+      "source_path": "tools/check_markdown_links.py",
+      "path": "tool_dirs/aisp_suite/check_markdown_links.py",
+      "bytes": 8746,
+      "sha256": "353c3b214c4cb3c2b703b9b4822867621a42dd035a3924bca0f65036a6aa4aee"
+    }
+  ]
+}

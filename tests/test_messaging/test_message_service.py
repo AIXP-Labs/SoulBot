@@ -1,11 +1,11 @@
-"""End-to-end tests for AgentMessageService (Doc 08).
+"""End-to-end tests for AgentMessageService.
 
 Covers: send full happy path, error codes, callback, cancel, restore, close.
 """
 
 import asyncio
-import json
 from pathlib import Path
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -20,6 +20,8 @@ from soulbot.messaging.message_entry import (
     ERR_RATE_LIMITED,
     ERR_RECEIVER_UNKNOWN,
     ERR_SERVICE_CLOSED,
+    ERR_DUPLICATE_MESSAGE_ID,
+    ERR_INVALID_MESSAGE_ID,
     REPLY_MODE_CALLBACK,
     REPLY_MODE_NONE,
     STATUS_CANCELLED,
@@ -66,6 +68,13 @@ def _slow_runner_factory(delay: float = 0.5):
     return factory
 
 
+async def _wait_for_dispatch(svc: AgentMessageService, message_id: str):
+    """Wait for the tracked dispatch, including callback persistence."""
+    task = svc._tasks.get(message_id)
+    if task is not None:
+        await asyncio.wait_for(asyncio.shield(task), timeout=5.0)
+
+
 @pytest.fixture
 def store(tmp_path: Path):
     return SqliteMessageStore(str(tmp_path / "svc.db"))
@@ -100,7 +109,7 @@ class TestSendHappyPath:
             is_known_agent=known_agents,
         )
         result = await svc.send(to_agent="bob", from_agent="alice", aisop=[])
-        await asyncio.sleep(0.05)  # let dispatch run
+        await _wait_for_dispatch(svc, result["message_id"])
         got = svc.get(id=result["message_id"])
         assert got["status"] == STATUS_DELIVERED
         assert got["result"] == "hello back"
@@ -114,11 +123,33 @@ class TestSendHappyPath:
             is_known_agent=known_agents,
         )
         result = await svc.send(to_agent="bob", from_agent="alice", aisop=[])
-        await asyncio.sleep(0.05)
+        await _wait_for_dispatch(svc, result["message_id"])
         got = svc.get(id=result["message_id"])
         assert got["status"] == STATUS_FAILED
-        assert "kaboom" in got["error"]
+        assert got["error"] == "RuntimeError"
+        assert "kaboom" not in got["error"]
         await svc.close()
+
+
+class TestHealth:
+    def test_health_uses_public_store_snapshot(self, store, known_agents):
+        svc = AgentMessageService(store=store, is_known_agent=known_agents)
+
+        result = svc.get_health()
+
+        assert result == {
+            "status": "ok",
+            "pending": 0,
+            "processing": 0,
+            "delivered": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "total": 0,
+            "in_flight_tasks": 0,
+        }
+
+    def test_health_without_store_is_explicit(self):
+        assert AgentMessageService().get_health() == {"status": "no_store"}
 
 
 # ---------------------------------------------------------------------------
@@ -126,6 +157,50 @@ class TestSendHappyPath:
 # ---------------------------------------------------------------------------
 
 class TestErrorCodes:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("message_id", "bad/id"),
+            ("message_id", "x" * 65),
+            ("parent_id", "bad\nparent"),
+        ],
+    )
+    async def test_invalid_durable_ids_are_rejected(
+        self,
+        store,
+        known_agents,
+        field,
+        value,
+    ):
+        svc = AgentMessageService(store=store, is_known_agent=known_agents)
+        kwargs = {field: value}
+
+        with pytest.raises(ValueError, match=ERR_INVALID_MESSAGE_ID):
+            await svc.send(
+                to_agent="bob",
+                from_agent="alice",
+                aisop=[],
+                **kwargs,
+            )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("depth", [True, "1", 1.5])
+    async def test_non_integer_depth_is_rejected(
+        self,
+        store,
+        known_agents,
+        depth,
+    ):
+        svc = AgentMessageService(store=store, is_known_agent=known_agents)
+        with pytest.raises(ValueError, match="depth must be an integer"):
+            await svc.send(
+                to_agent="bob",
+                from_agent="alice",
+                aisop=[],
+                depth=depth,
+            )
+
     @pytest.mark.asyncio
     async def test_receiver_unknown(self, store, known_agents):
         svc = AgentMessageService(store=store, is_known_agent=known_agents)
@@ -138,6 +213,14 @@ class TestErrorCodes:
         big = [{"role": "user", "content": {"x": "A" * 200_000}}]
         with pytest.raises(ValueError, match=ERR_PAYLOAD_TOO_LARGE):
             await svc.send(to_agent="bob", from_agent="alice", aisop=big)
+
+    @pytest.mark.asyncio
+    async def test_payload_rejects_non_finite_json(self, store, known_agents):
+        svc = AgentMessageService(store=store, is_known_agent=known_agents)
+        payload = [{"role": "user", "content": {"value": float("nan")}}]
+
+        with pytest.raises(ValueError, match=ERR_PAYLOAD_TOO_LARGE):
+            await svc.send(to_agent="bob", from_agent="alice", aisop=payload)
 
     @pytest.mark.asyncio
     async def test_rate_limited(self, store, known_agents):
@@ -158,6 +241,61 @@ class TestErrorCodes:
         with pytest.raises(ValueError, match=ERR_SERVICE_CLOSED):
             await svc.send(to_agent="bob", from_agent="alice", aisop=[])
 
+    @pytest.mark.asyncio
+    async def test_send_racing_with_close_does_not_leave_pending_row(
+        self, store, known_agents,
+    ):
+        svc = AgentMessageService(store=store, is_known_agent=known_agents)
+        save_started = asyncio.Event()
+        allow_save = asyncio.Event()
+        original_safe_save = svc._safe_save
+
+        async def paused_save(entry):
+            save_started.set()
+            await allow_save.wait()
+            return await original_safe_save(entry)
+
+        svc._safe_save = paused_save
+        sending = asyncio.create_task(
+            svc.send(
+                to_agent="bob",
+                from_agent="alice",
+                aisop=[],
+                message_id="close-race",
+            )
+        )
+        await save_started.wait()
+        await svc.close()
+        allow_save.set()
+
+        with pytest.raises(ValueError, match=ERR_SERVICE_CLOSED):
+            await sending
+        persisted = store.get_entry("close-race")
+        assert persisted is not None
+        assert persisted.status == STATUS_CANCELLED
+        assert persisted.error == ERR_SERVICE_CLOSED
+
+    @pytest.mark.asyncio
+    async def test_duplicate_message_id_is_rejected_without_overwrite(
+        self, store, known_agents,
+    ):
+        svc = AgentMessageService(
+            store=store,
+            runner_factory=_slow_runner_factory(delay=10.0),
+            is_known_agent=known_agents,
+        )
+        await svc.send(
+            to_agent="bob", from_agent="alice", aisop=[], message_id="fixed",
+        )
+        with pytest.raises(ValueError, match=ERR_DUPLICATE_MESSAGE_ID):
+            await svc.send(
+                to_agent="carol", from_agent="alice", aisop=[], message_id="fixed",
+            )
+        persisted = store.get_entry("fixed")
+        assert persisted is not None
+        assert persisted.to_agent == "bob"
+        await svc.close(timeout=0.1)
+
 
 # ---------------------------------------------------------------------------
 # Callback chain
@@ -174,7 +312,7 @@ class TestCallback:
             to_agent="bob", from_agent="alice",
             aisop=[], reply_mode=REPLY_MODE_CALLBACK,
         )
-        await asyncio.sleep(0.1)  # let dispatch + callback complete
+        await _wait_for_dispatch(svc, result["message_id"])
         children = store.list_entries(parent_id=result["message_id"])
         assert len(children) == 1
         child = children[0]
@@ -191,13 +329,16 @@ class TestCallback:
             store=store, runner_factory=_failing_runner_factory("oops"),
             is_known_agent=known_agents,
         )
-        result = await svc.send(
-            to_agent="bob", from_agent="alice",
-            aisop=[], reply_mode=REPLY_MODE_CALLBACK,
-        )
-        await asyncio.sleep(0.1)
-        children = store.list_entries(parent_id=result["message_id"])
-        assert len(children) == 1
+        try:
+            result = await svc.send(
+                to_agent="bob", from_agent="alice",
+                aisop=[], reply_mode=REPLY_MODE_CALLBACK,
+            )
+            await _wait_for_dispatch(svc, result["message_id"])
+            children = store.list_entries(parent_id=result["message_id"])
+            assert len(children) == 1
+        finally:
+            await svc.close()
 
 
 # ---------------------------------------------------------------------------
@@ -268,7 +409,7 @@ class TestRestore:
         )
         count = await svc.restore()
         assert count == 1
-        await asyncio.sleep(0.05)
+        await _wait_for_dispatch(svc, "crashed_1")
         got = store.get_entry("crashed_1")
         assert got.status == STATUS_DELIVERED
         await svc.close()
@@ -293,6 +434,52 @@ class TestRestore:
         assert got.status == STATUS_FAILED
         assert got.error == "shutdown_or_crash"
         await svc.close()
+
+    @pytest.mark.asyncio
+    async def test_restore_failure_releases_process_lock(self, store, known_agents):
+        svc = AgentMessageService(store=store, is_known_agent=known_agents)
+        original_list = store.list_entries
+
+        def broken_list(*args, **kwargs):
+            raise RuntimeError("restore failed")
+
+        store.list_entries = broken_list
+        with pytest.raises(RuntimeError, match="restore failed"):
+            await svc.restore()
+
+        store.list_entries = original_list
+        assert svc._restore_done is False
+        assert store.try_acquire_restore_lock() is True
+        store.release_restore_lock()
+
+    @pytest.mark.asyncio
+    async def test_cancelled_restore_cannot_leak_late_lock(
+        self, store, known_agents, monkeypatch,
+    ):
+        svc = AgentMessageService(store=store, is_known_agent=known_agents)
+        acquire_started = threading.Event()
+        release_acquire = threading.Event()
+        original_acquire = store.try_acquire_restore_lock
+
+        def delayed_acquire() -> bool:
+            acquire_started.set()
+            if not release_acquire.wait(3):
+                raise TimeoutError("test did not release lock acquisition")
+            return original_acquire()
+
+        monkeypatch.setattr(store, "try_acquire_restore_lock", delayed_acquire)
+        task = asyncio.create_task(svc.restore())
+        assert await asyncio.to_thread(acquire_started.wait, 2)
+        task.cancel()
+        release_acquire.set()
+
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+        monkeypatch.setattr(store, "try_acquire_restore_lock", original_acquire)
+        assert svc._restore_done is False
+        assert store.try_acquire_restore_lock() is True
+        store.release_restore_lock()
 
 
 # ---------------------------------------------------------------------------
@@ -342,6 +529,125 @@ class TestClose:
         # Task was cancelled mid-flight
         assert got["status"] in (STATUS_CANCELLED, STATUS_FAILED)
 
+    @pytest.mark.asyncio
+    async def test_cancelled_close_still_releases_restore_lock(
+        self, store, known_agents, monkeypatch,
+    ):
+        import threading
+
+        svc = AgentMessageService(store=store, is_known_agent=known_agents)
+        await svc.restore()
+        release_started = threading.Event()
+        allow_release = threading.Event()
+        release_calls = 0
+        original_release = store.release_restore_lock
+
+        def delayed_release():
+            nonlocal release_calls
+            release_calls += 1
+            release_started.set()
+            allow_release.wait(timeout=2.0)
+            original_release()
+
+        monkeypatch.setattr(store, "release_restore_lock", delayed_release)
+        closing = asyncio.create_task(svc.close())
+        await asyncio.wait_for(
+            asyncio.to_thread(release_started.wait, 1.0),
+            timeout=1.5,
+        )
+
+        try:
+            closing.cancel()
+            await asyncio.sleep(0)
+            closing.cancel()
+            await asyncio.sleep(0)
+
+            assert not closing.done()
+            assert svc._restore_done is True
+        finally:
+            allow_release.set()
+
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(closing, timeout=0.5)
+        assert release_calls == 1
+        assert svc._restore_done is False
+
+    @pytest.mark.asyncio
+    async def test_close_can_cancel_dispatch_owned_by_another_loop(
+        self, store, known_agents,
+    ):
+        import threading
+
+        svc = AgentMessageService(
+            store=store,
+            runner_factory=_slow_runner_factory(delay=10.0),
+            is_known_agent=known_agents,
+        )
+        worker_loop = asyncio.new_event_loop()
+        started = threading.Event()
+
+        def run_worker_loop():
+            asyncio.set_event_loop(worker_loop)
+            started.set()
+            worker_loop.run_forever()
+            worker_loop.close()
+
+        worker = threading.Thread(target=run_worker_loop, daemon=True)
+        worker.start()
+        assert started.wait(timeout=2.0)
+        try:
+            submitted = asyncio.run_coroutine_threadsafe(
+                svc.send(to_agent="bob", from_agent="alice", aisop=[]),
+                worker_loop,
+            )
+            result = await asyncio.wrap_future(submitted)
+            await asyncio.sleep(0.02)
+
+            await svc.close(timeout=0.1)
+
+            persisted = store.get_entry(result["message_id"])
+            assert persisted is not None
+            assert persisted.status in (STATUS_CANCELLED, STATUS_FAILED)
+            assert svc._tasks == {}
+        finally:
+            if not worker_loop.is_closed():
+                worker_loop.call_soon_threadsafe(worker_loop.stop)
+            worker.join(timeout=2.0)
+
+    @pytest.mark.asyncio
+    async def test_repeated_cancel_cannot_interrupt_terminal_persistence(
+        self, store, known_agents, monkeypatch,
+    ):
+        svc = AgentMessageService(
+            store=store,
+            runner_factory=_slow_runner_factory(delay=10.0),
+            is_known_agent=known_agents,
+        )
+        result = await svc.send(to_agent="bob", from_agent="alice", aisop=[])
+        await asyncio.sleep(0.02)
+        dispatch = svc._tasks[result["message_id"]]
+        terminal_update_started = asyncio.Event()
+        release_terminal_update = asyncio.Event()
+        original_safe_update = svc._safe_update
+
+        async def delayed_safe_update(entry):
+            if entry.status == STATUS_CANCELLED:
+                terminal_update_started.set()
+                await release_terminal_update.wait()
+            await original_safe_update(entry)
+
+        monkeypatch.setattr(svc, "_safe_update", delayed_safe_update)
+        dispatch.cancel()
+        await asyncio.wait_for(terminal_update_started.wait(), timeout=1)
+        dispatch.cancel()
+        release_terminal_update.set()
+        await asyncio.gather(dispatch, return_exceptions=True)
+
+        persisted = store.get_entry(result["message_id"])
+        assert persisted is not None
+        assert persisted.status == STATUS_CANCELLED
+        assert result["message_id"] not in svc._tasks
+
 
 # ---------------------------------------------------------------------------
 # Bus event emission
@@ -355,12 +661,15 @@ class _CollectingBus:
     async def publish(self, event):
         self.events.append(event)
 
+    def publish_background(self, event):
+        return asyncio.create_task(self.publish(event))
+
 
 class TestAsyncInterleaving:
-    """Asyncio-interleaving (NOT thread-concurrency) scenarios for
-    cancel/close/restore. SoulBot is single-event-loop, so this is the
-    relevant model: coroutines yielding to each other at await points
-    rather than true OS-level parallelism. (G6 + N5 audit fix.)
+    """Single-loop interleaving scenarios for cancel/close/restore.
+
+    Cross-loop ownership and shutdown are covered separately because Web and
+    Telegram execution may place one service's tasks on different loops.
     """
 
     @pytest.mark.asyncio
@@ -471,19 +780,16 @@ class TestEdgeCases:
         await svc.close()
         # Force restore guard reset to truly test "after close"
         svc.reset_restore_guard()
-        # Now restore is allowed by flag, but service is closed.
-        # Currently restore() does NOT check _closed — verify behavior:
-        # spawned tasks will hit ERR_SERVICE_CLOSED inside _dispatch's
-        # callback path. The pending entry itself dispatches once though.
         count = await svc.restore()
-        # restore() doesn't check _closed; it respawns. The dispatch task
-        # will run but new sends from inside it (callbacks) get rejected.
-        # This documents current behavior.
-        assert count == 1
+        assert count == 0
+        assert svc._tasks == {}
+        assert store.get_entry("p1").status == STATUS_PENDING
 
     @pytest.mark.asyncio
-    async def test_send_accepts_extra_kwargs(self, store, known_agents):
-        """F3: send() **_kwargs absorbs unknown framework params silently."""
+    async def test_send_persists_origin_and_accepts_future_kwargs(
+        self, store, known_agents,
+    ):
+        """Trusted routing survives persistence; unknown future fields remain safe."""
         svc = AgentMessageService(
             store=store, runner_factory=_ok_runner_factory(),
             is_known_agent=known_agents,
@@ -491,10 +797,14 @@ class TestEdgeCases:
         # Pass arbitrary extras; should be silently accepted (not stored)
         result = await svc.send(
             to_agent="bob", from_agent="alice", aisop=[],
-            origin_channel="heartbeat",  # extra kwarg from executor injection
+            origin_channel="telegram",
+            origin_user="telegram:42",
             some_future_field="ignored",
         )
         assert result["status"] == STATUS_PENDING
+        entry = store.get_entry(result["message_id"])
+        assert entry.origin_channel == "telegram"
+        assert entry.origin_user == "telegram:42"
         await svc.close()
 
     @pytest.mark.asyncio
@@ -505,7 +815,7 @@ class TestEdgeCases:
             is_known_agent=known_agents,
         )
         result = await svc.send(to_agent="bob", from_agent="alice", aisop=[])
-        await asyncio.sleep(0.05)
+        await _wait_for_dispatch(svc, result["message_id"])
         got = svc.get(id=result["message_id"])
         assert got["status"] == STATUS_DELIVERED
         await svc.close()
@@ -628,13 +938,16 @@ class TestSqliteRetry:
         )
         # Speed up the test: shrink retry delay to 1ms
         svc.SAVE_RETRY_BASE_DELAY = 0.001
-        result = await svc.send(to_agent="bob", from_agent="alice", aisop=[])
-        await asyncio.sleep(0.1)
-        # Should retry transparently and end up delivered
-        got = svc.get(id=result["message_id"])
-        assert got["status"] == STATUS_DELIVERED
-        assert call_count["n"] >= 3  # 2 fails + 1 success
-        await svc.close()
+        try:
+            result = await svc.send(to_agent="bob", from_agent="alice", aisop=[])
+            await _wait_for_dispatch(svc, result["message_id"])
+            got = svc.get(id=result["message_id"])
+            assert got["status"] == STATUS_DELIVERED
+            assert got["result"] == "done"
+            assert got["delivered_at"] is not None
+            assert call_count["n"] == 3  # 2 fails + 1 success
+        finally:
+            await svc.close()
 
     @pytest.mark.asyncio
     async def test_retry_gives_up_on_non_lock_error(self, store, known_agents):
@@ -684,12 +997,45 @@ class TestRestoreBatching:
         svc.RESTORE_BATCH_DELAY = 0.001
         count = await svc.restore()
         assert count == N
+        assert svc._restore_task is not None
         # Verify batching actually ran: at this point only the first batch
         # should have been spawned synchronously inside restore().
         assert len(svc._tasks) <= svc.RESTORE_BATCH_SIZE
-        # Let the background batch task drain.
-        await asyncio.sleep(0.3)
+        # Let the tracked coordinator drain. SQLite work on Windows can make a
+        # fixed sleep flaky even though the batches are progressing normally.
+        restore_task = svc._restore_task
+        assert restore_task is not None
+        await asyncio.wait_for(asyncio.shield(restore_task), timeout=5.0)
+        assert svc._restore_task is None
         await svc.close(timeout=2.0)
+
+    @pytest.mark.asyncio
+    async def test_close_cancels_restore_coordinator_before_dispatches(self, store, known_agents):
+        """Closing mid-batch must prevent later batches from spawning."""
+        from datetime import datetime, timezone
+
+        total = 20
+        for i in range(total):
+            store.save_entry(AgentMessageEntry(
+                id=f"close_batch_{i:02d}", from_agent="alice", to_agent="bob",
+                aisop=[], status=STATUS_PENDING,
+                created_at=datetime.now(timezone.utc).isoformat(),
+            ))
+        svc = AgentMessageService(
+            store=store, runner_factory=_slow_runner_factory(delay=10.0),
+            is_known_agent=known_agents,
+        )
+        svc.RESTORE_BATCH_SIZE = 1
+        svc.RESTORE_BATCH_DELAY = 0.05
+
+        assert await svc.restore() == total
+        await asyncio.sleep(0.01)
+        await svc.close(timeout=0.01)
+
+        assert svc._restore_task is None
+        assert svc._tasks == {}
+        pending = store.list_entries(status=STATUS_PENDING, limit=total)
+        assert len(pending) >= total - 1
 
 
 class TestRateLimiterCap:
@@ -698,11 +1044,17 @@ class TestRateLimiterCap:
     def test_max_senders_evicts_lru(self):
         from soulbot.messaging.message_service import _RateLimiter
         # Force a tiny cap so we can test eviction with few senders
-        lim = _RateLimiter(max_per_second=10, max_senders=3)
+        now = [1.0]
+        lim = _RateLimiter(
+            max_per_second=10,
+            max_senders=3,
+            clock=lambda: now[0],
+        )
 
-        import time as _t
-        lim.allow("a"); _t.sleep(0.001)
-        lim.allow("b"); _t.sleep(0.001)
+        lim.allow("a")
+        now[0] += 0.001
+        lim.allow("b")
+        now[0] += 0.001
         lim.allow("c")
         assert set(lim._buckets.keys()) == {"a", "b", "c"}
 
@@ -721,12 +1073,15 @@ class TestBusEvents:
             runner_factory=_ok_runner_factory(),
             is_known_agent=known_agents,
         )
-        await svc.send(to_agent="bob", from_agent="alice", aisop=[])
-        await asyncio.sleep(0.1)
-        types = [e.type for e in bus.events]
-        assert "agent.message.sent" in types
-        assert "agent.message.delivered" in types
-        await svc.close()
+        try:
+            result = await svc.send(to_agent="bob", from_agent="alice", aisop=[])
+            await _wait_for_dispatch(svc, result["message_id"])
+            await asyncio.sleep(0)
+            types = [e.type for e in bus.events]
+            assert "agent.message.sent" in types
+            assert "agent.message.delivered" in types
+        finally:
+            await svc.close()
 
     @pytest.mark.asyncio
     async def test_emits_failed_on_runner_error(self, store, known_agents):
@@ -736,8 +1091,11 @@ class TestBusEvents:
             runner_factory=_failing_runner_factory(),
             is_known_agent=known_agents,
         )
-        await svc.send(to_agent="bob", from_agent="alice", aisop=[])
-        await asyncio.sleep(0.1)
-        types = [e.type for e in bus.events]
-        assert "agent.message.failed" in types
-        await svc.close()
+        try:
+            result = await svc.send(to_agent="bob", from_agent="alice", aisop=[])
+            await _wait_for_dispatch(svc, result["message_id"])
+            await asyncio.sleep(0)
+            types = [e.type for e in bus.events]
+            assert "agent.message.failed" in types
+        finally:
+            await svc.close()

@@ -1,7 +1,7 @@
 {
   "skill_id": "random_draw_aisp",
   "runner": "python",
-  "description": "Deterministic-shape, CSPRNG-fairness, and input-bound behavior evidence for the bundled draw.py random-draw script. These validate that the draw uses secrets (not random), stays offline, stamps rng='secrets', carries a not-serious disclaimer, and rejects illegal option lists / out-of-range draw counts. Release-gate shape: top-level scripts[] keyed by path, each case tagged kind=positive|boundary|failure; case assertions run against stdout only (draw.py writes error JSON to stderr on rejection, so stdout is empty on failure cases).",
+  "description": "Deterministic-shape, CSPRNG-fairness, input-bound, reproducible-seed (--seed) and without-replacement (--distinct) behavior evidence for the bundled draw.py random-draw script. These validate that the DEFAULT (no --seed) draw uses secrets (not random) and stamps rng='secrets'/seed=null; that a seeded (--seed) draw is deterministic/reproducible and stamps rng='seeded' + echoes the seed; that --distinct yields n non-repeating picks (counts all <=1) and rejects n>len(options); that the draw stays offline, carries a not-serious disclaimer, and rejects illegal option lists / out-of-range draw counts. Reproducibility cases hardcode the exact deterministic picks/counts a fixed seed produces ON THE TESTED CPython 3.x INTERPRETER — Python guarantees only the core random() stream is stable across versions for a compatible seeder; sample()/randrange() are derived methods whose algorithms have changed across major versions (e.g. randrange Py2->3, sample gained counts in 3.9, dropped set support in 3.11), so these hardcoded picks are asserted against the tested CPython 3.x, NOT claimed stable across all Python versions. Release-gate shape: top-level scripts[] keyed by path, each case tagged kind=positive|boundary|failure; case assertions run against stdout only (draw.py writes error JSON to stderr on rejection, so stdout is empty on failure cases).",
   "scripts": [
     {
       "path": "scripts/draw.py",
@@ -129,6 +129,107 @@
           "expect_stdout_contains": [],
           "forbid_stdout_contains": [
             "\"rng\": \"secrets\""
+          ]
+        },
+        {
+          "name": "seeded_reproducible_with_replacement",
+          "kind": "positive",
+          "description": "A seeded (--seed 123) with-replacement draw is DETERMINISTIC: the exact picks/counts are reproducible run-to-run and the source is stamped rng='seeded' with the seed echoed (seed=123). Same seed + same inputs -> same picks. Default 'secrets' path is NOT taken (rng must not be 'secrets').",
+          "argv": ["python", "scripts/draw.py", "--n", "4", "--seed", "123", "--options", "A,B,C"],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"rng\": \"seeded\"",
+            "\"seed\": 123",
+            "\"mode\": \"with_replacement\"",
+            "\"picks\": [\"A\", \"B\", \"A\", \"B\"]"
+          ],
+          "forbid_stdout_contains": [
+            "\"rng\": \"random\"",
+            "\"rng\": \"secrets\"",
+            "\"error\""
+          ]
+        },
+        {
+          "name": "seeded_zero_falsy_boundary",
+          "kind": "boundary",
+          "description": "QF-1 FALSY-BUT-NOT-None SEED BOUNDARY: --seed 0 is falsy yet not None, so it MUST route to the seeded deterministic path (rng='seeded', seed echoed as 0, mode='with_replacement'), NOT the default secrets path. This guards draw.py's `if seed is None` routing against a future `if not seed` regression that would silently send seed=0 to the secrets path. Picks are the exact deterministic output for seed=0 / n=4 / A,B,C on the tested CPython 3.x.",
+          "argv": ["python", "scripts/draw.py", "--n", "4", "--seed", "0", "--options", "A,B,C"],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"rng\": \"seeded\"",
+            "\"seed\": 0",
+            "\"mode\": \"with_replacement\"",
+            "\"picks\": [\"B\", \"B\", \"A\", \"B\"]"
+          ],
+          "forbid_stdout_contains": [
+            "\"rng\": \"random\"",
+            "\"rng\": \"secrets\"",
+            "\"error\""
+          ]
+        },
+        {
+          "name": "seeded_reproducible_distinct",
+          "kind": "positive",
+          "description": "A seeded (--seed 123) WITHOUT-replacement draw (--distinct) is both reproducible AND non-repeating: exact deterministic picks, mode='without_replacement', rng='seeded', seed echoed. n distinct picks (counts all <=1). Proves seeded+distinct composition is unbiased and reproducible.",
+          "argv": ["python", "scripts/draw.py", "--n", "3", "--seed", "123", "--distinct", "--options", "A,B,C,D"],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"rng\": \"seeded\"",
+            "\"seed\": 123",
+            "\"mode\": \"without_replacement\"",
+            "\"picks\": [\"A\", \"B\", \"D\"]"
+          ],
+          "forbid_stdout_contains": [
+            "\"rng\": \"random\"",
+            "\"rng\": \"secrets\"",
+            "\"error\""
+          ]
+        },
+        {
+          "name": "default_still_secrets_no_seed",
+          "kind": "positive",
+          "description": "The DEFAULT path (no --seed, no --distinct) is UNCHANGED from v1.0.0: cryptographically-secure secrets, stamped rng='secrets', seed=null, mode='with_replacement'. Zero regression — the reproducible/without-replacement features are strictly opt-in.",
+          "argv": ["python", "scripts/draw.py", "--n", "3", "--options", "苹果,香蕉,橙子"],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"rng\": \"secrets\"",
+            "\"seed\": null",
+            "\"mode\": \"with_replacement\""
+          ],
+          "forbid_stdout_contains": [
+            "\"rng\": \"seeded\"",
+            "\"rng\": \"random\"",
+            "\"error\""
+          ]
+        },
+        {
+          "name": "distinct_no_repeats_default",
+          "kind": "positive",
+          "description": "FB-USER-003: --distinct draws n DISTINCT (non-repeating) options without replacement. n=3 of 3 options is a permutation, so counts are deterministically all 1 regardless of order — proving no option is drawn twice. Default distinct path stays CSPRNG (rng='secrets', seed=null), mode='without_replacement'.",
+          "argv": ["python", "scripts/draw.py", "--n", "3", "--distinct", "--options", "A,B,C"],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"rng\": \"secrets\"",
+            "\"mode\": \"without_replacement\"",
+            "\"seed\": null",
+            "\"counts\": {\"A\": 1, \"B\": 1, \"C\": 1}"
+          ],
+          "forbid_stdout_contains": [
+            "\"rng\": \"random\"",
+            "\"error\""
+          ]
+        },
+        {
+          "name": "failure_distinct_over_options",
+          "kind": "failure",
+          "description": "FB-USER-003 NN4 additive guard: with --distinct, n must be <= number of options (cannot draw 4 distinct picks from 3 options). Must be rejected with a nonzero exit code. Error JSON goes to stderr; stdout is empty.",
+          "argv": ["python", "scripts/draw.py", "--n", "4", "--distinct", "--options", "A,B,C"],
+          "expected_exit": 2,
+          "expect_stdout_contains": [],
+          "forbid_stdout_contains": [
+            "\"rng\": \"secrets\"",
+            "\"rng\": \"seeded\"",
+            "\"picks\":"
           ]
         }
       ]

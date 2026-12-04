@@ -1,6 +1,5 @@
 """Tests for command security — nested scheduling prevention."""
 
-import pytest
 
 from soulbot.commands.parser import ParsedCommand
 from soulbot.commands.executor import CommandExecutor
@@ -86,7 +85,7 @@ class TestNestedSchedulingBlock:
 
 
 class TestHeartbeatChainPreservation:
-    """Heartbeat origin_channel + to_agent auto-injection (Doc 13 §3.2)."""
+    """Heartbeat origin_channel + to_agent auto-injection."""
 
     async def test_heartbeat_auto_injects_origin_channel(self):
         """schedule.add from heartbeat context auto-injects origin_channel."""
@@ -162,3 +161,37 @@ class TestHeartbeatChainPreservation:
 
         assert results[0]["success"] is True
         assert "origin_channel" not in captured
+
+
+class TestMessageIdentityPreservation:
+    async def test_chained_message_overwrites_spoofed_routing(self):
+        captured = {}
+
+        class CaptureMessageService:
+            def send(self, **kwargs):
+                captured.update(kwargs)
+                return {"message_id": "m1", "status": "pending", "depth": 0}
+
+        executor = CommandExecutor()
+        executor.register_service("message", CaptureMessageService())
+        command = _cmd(
+            "message",
+            "send",
+            from_agent="spoofed",
+            to_agent="next_agent",
+            aisop=[],
+            origin_channel="internal",
+            origin_user="victim",
+        )
+
+        result = await executor.execute_all([command], {
+            "type": "message",
+            "to_agent": "current_agent",
+            "origin_channel": "telegram",
+            "origin_user": "telegram:42",
+        })
+
+        assert result[0]["success"] is True
+        assert captured["from_agent"] == "current_agent"
+        assert captured["origin_channel"] == "telegram"
+        assert captured["origin_user"] == "telegram:42"

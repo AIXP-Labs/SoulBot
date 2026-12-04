@@ -52,6 +52,11 @@ Pure stdlib: argparse, hashlib, json, os, re, sys. No network, no LLM.
 Usage:
     python attestation_advance.py --program_dir <path>
     python attestation_advance.py --program_dir <path> --verify-only
+    python attestation_advance.py --program_dir <path> --maintenance-evidence maintenance_evidence/current.json
+
+Maintenance mode appends only a typed metadata-alignment record backed by current
+package files and passing reports. It NEVER claims a fresh Creator quality run.
+Maintenance verification reports its limited scope and full_evaluation=NOT_PERFORMED.
 
 Exit codes:
     0 = SUCCESS (chain advanced + read-back verified | verify-only all-pass)
@@ -66,9 +71,16 @@ import json
 import os
 import re
 import sys
+import tempfile
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
 
 
 VERSION_KEY_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
+MAINTENANCE_SCOPE = "governance_metadata_alignment"
+MAINTENANCE_CHECKS = {"governance_hash", "code_trust", "targeted_regression"}
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 def parse_semver(key: str):
@@ -148,16 +160,416 @@ def atomic_write_json(filepath: str, data: dict) -> None:
     os.replace(tmp_path, filepath)
 
 
+def _unique_pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
+def _strict_json(raw: bytes):
+    def nonfinite(value):
+        raise ValueError(f"non-finite JSON value: {value}")
+    return json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_unique_pairs,
+                      parse_constant=nonfinite)
+
+
+def _package_path(root: Path, relative: str, *, directory: bool = False) -> Path:
+    """Resolve only canonical package-relative paths without following links."""
+    if root.is_symlink() or getattr(root, "is_junction", lambda: False)():
+        raise ValueError("linked package root is not allowed")
+    if not isinstance(relative, str) or not relative or "\\" in relative or ":" in relative:
+        raise ValueError("expected a package-relative POSIX path")
+    parts = relative.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        raise ValueError(f"non-canonical package path: {relative}")
+    path = root
+    for part in parts:
+        path = path / part
+        if path.is_symlink() or getattr(path, "is_junction", lambda: False)():
+            raise ValueError(f"linked package path is not allowed: {relative}")
+    path.resolve(strict=True).relative_to(root.resolve(strict=True))
+    if not (path.is_dir() if directory else path.is_file()):
+        raise ValueError(f"expected {'directory' if directory else 'file'}: {relative}")
+    return path
+
+
+def _utc_timestamp(value):
+    if not isinstance(value, str) or not re.fullmatch(
+            r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|\+00:00)", value):
+        raise ValueError("timestamp must be an ISO-8601 UTC string")
+    parsed = datetime.fromisoformat(value[:-1] + "+00:00" if value.endswith("Z") else value)
+    if parsed.tzinfo is None or parsed.utcoffset().total_seconds() != 0:
+        raise ValueError("timestamp must include UTC timezone")
+    if parsed.timestamp() > datetime.now(timezone.utc).timestamp() + 300:
+        raise ValueError("timestamp is in the future")
+    return parsed
+
+
+def _is_maintenance_entry(entry):
+    # A damaged discriminator must not drop a maintenance record into legacy
+    # structural verification, or allow default advance to upgrade its claim.
+    return isinstance(entry, dict) and (
+        entry.get("kind") == "maintenance" or "maintenance_run_id" in entry
+        or entry.get("verification_scope") == MAINTENANCE_SCOPE
+        or entry.get("full_evaluation") == "NOT_PERFORMED")
+
+
+def _maintenance_claims(value):
+    if value.get("all_pass", False) is not False or value.get("pipeline_run_id") is not None:
+        raise ValueError("maintenance cannot claim all_pass or a Creator pipeline run")
+    if value.get("full_evaluation") != "NOT_PERFORMED" \
+            or value.get("full_pipeline_completed") is not False \
+            or value.get("quality_claim") != "NOT_REASSESSED":
+        raise ValueError("maintenance cannot claim a fresh full quality evaluation")
+
+
+def _required_maintenance_files(root: Path) -> set[str]:
+    required = {"mcp_tools/mcp_server.json"}
+    for relative in ("AIAP.md", "AIAP_cn.md", "agent_card.json", "CHANGELOG.md"):
+        if (root / relative).exists():
+            _package_path(root, relative)
+            required.add(relative)
+    tool_dirs = set()
+    if (root / "tool_dirs").exists():
+        tool_dirs.add("tool_dirs")
+    modules = sorted(p.name for p in root.iterdir() if p.name.endswith(".aisop.json"))
+    if not modules:
+        raise ValueError("maintenance requires current root AISOP modules")
+    for relative in modules:
+        required.add(relative)
+        document = _strict_json(_package_path(root, relative).read_bytes())
+        for item in document if isinstance(document, list) else [document]:
+            if not isinstance(item, dict):
+                continue
+            content = item.get("content", item)
+            declarations = content.get("tool_dirs", []) if isinstance(content, dict) else []
+            if not isinstance(declarations, list):
+                raise ValueError("tool_dirs declaration must be a list")
+            for declaration in declarations:
+                relative_dir = declaration.get("path") if isinstance(declaration, dict) else declaration
+                if not isinstance(relative_dir, str):
+                    raise ValueError("tool_dirs declaration is missing its path")
+                tool_dirs.add(relative_dir.rstrip("/"))
+    for relative in tool_dirs:
+        directory = _package_path(root, relative, directory=True)
+        for current, directories, files in os.walk(directory, followlinks=False):
+            for name in directories:
+                nested = (Path(current) / name).relative_to(root).as_posix()
+                _package_path(root, nested, directory=True)
+            for name in files:
+                nested = (Path(current) / name).relative_to(root).as_posix()
+                _package_path(root, nested)
+                required.add(nested)
+    return required
+
+
+def _read_maintenance_evidence(root: Path, relative: str, data: dict):
+    evidence_path = _package_path(root, relative)
+    baseline_path = _package_path(root, "quality_baseline.json")
+    if evidence_path.samefile(baseline_path):
+        raise ValueError("baseline cannot be its own maintenance evidence")
+    raw = evidence_path.read_bytes()
+    evidence = _strict_json(raw)
+    if not isinstance(evidence, dict):
+        raise ValueError("maintenance evidence must be an object")
+    if evidence.get("schema_version") != "1.0" or evidence.get("scope") != MAINTENANCE_SCOPE:
+        raise ValueError("unsupported maintenance evidence schema or scope")
+    if evidence.get("version") != data.get("version") \
+            or evidence.get("governance_hash") != data.get("governance_hash"):
+        raise ValueError("maintenance evidence version/hash does not match current baseline")
+    if not isinstance(data.get("governance_hash"), str) or not SHA256_RE.fullmatch(data["governance_hash"]):
+        raise ValueError("maintenance requires a canonical SHA256 governance hash")
+    _utc_timestamp(evidence.get("created_at"))
+    run_id = evidence.get("maintenance_run_id")
+    if not isinstance(run_id, str) or not re.fullmatch(r"maintenance-[0-9a-f]{32}", run_id) \
+            or uuid.UUID(run_id[12:]).version != 4:
+        raise ValueError("maintenance_run_id must be maintenance- followed by fresh UUIDv4 hex")
+    _maintenance_claims(evidence)
+    files = evidence.get("files")
+    if not isinstance(files, list) or not files:
+        raise ValueError("maintenance evidence requires file receipts")
+    captured, identities, captured_paths = {}, set(), []
+    protected_paths = (baseline_path, evidence_path)
+    protected_identities = {os.path.normcase(str(path.resolve())) for path in protected_paths}
+    for receipt in files:
+        if not isinstance(receipt, dict):
+            raise ValueError("invalid maintenance file receipt")
+        path_string = receipt.get("path")
+        path = _package_path(root, path_string)
+        identity = os.path.normcase(str(path.resolve()))
+        if path_string in captured or identity in identities \
+                or any(path.samefile(previous) for previous in captured_paths):
+            raise ValueError("duplicate maintenance file receipt")
+        if identity in protected_identities or any(path.samefile(protected) for protected in protected_paths):
+            raise ValueError("evidence/baseline self-receipts would create a circular digest")
+        contents = path.read_bytes()
+        digest = receipt.get("sha256")
+        if not isinstance(digest, str) or not SHA256_RE.fullmatch(digest) \
+                or hashlib.sha256(contents).hexdigest() != digest \
+                or type(receipt.get("bytes")) is not int or receipt["bytes"] != len(contents):
+            raise ValueError(f"maintenance file receipt mismatch: {path_string}")
+        captured[path_string] = contents
+        identities.add(identity)
+        captured_paths.append(path)
+    missing = _required_maintenance_files(root) - set(captured)
+    if missing:
+        raise ValueError(f"maintenance receipts omit required files: {sorted(missing)}")
+    checks = evidence.get("checks")
+    if not isinstance(checks, list) or not checks:
+        raise ValueError("maintenance evidence requires passing checks")
+    names = set()
+    for check in checks:
+        if not isinstance(check, dict) or not isinstance(check.get("name"), str) \
+                or not check["name"] or check["name"] in names or check.get("status") != "PASS":
+            raise ValueError("maintenance checks must be unique and all PASS")
+        names.add(check["name"])
+        report_path = check.get("report_path")
+        _package_path(root, report_path)
+        if report_path not in captured:
+            raise ValueError("check report is missing its bound file receipt")
+        result = _strict_json(captured[report_path])
+        if not isinstance(result, dict) or result.get("check") != check["name"] \
+                or result.get("status") != "PASS" or result.get("version") != data["version"] \
+                or result.get("governance_hash") != data["governance_hash"] \
+                or result.get("maintenance_run_id") != run_id \
+                or not isinstance(result.get("details"), dict) or not result["details"]:
+            raise ValueError(f"check report does not substantiate this PASS: {check['name']}")
+    if not MAINTENANCE_CHECKS <= names:
+        raise ValueError("maintenance evidence is missing a required check")
+    return evidence, hashlib.sha256(raw).hexdigest()
+
+
+def _preserved_baseline_digest(data: dict, current_key: str) -> str:
+    preserved = {key: value for key, value in data.items()
+                 if key not in ("attestation_chain", "attestation_chain_length")}
+    preserved["attestation_chain"] = {key: value for key, value in data["attestation_chain"].items()
+                                      if key != current_key}
+    raw = json.dumps(preserved, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                     allow_nan=False).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _verify_maintenance_data(root: Path, data: dict, report: dict) -> int:
+    report["verification_scope"] = MAINTENANCE_SCOPE
+    report["full_evaluation"] = "NOT_PERFORMED"
+    try:
+        chain = data["attestation_chain"]
+        current_key = normalize_version(data["version"])
+        entry = chain[current_key]
+        if not isinstance(entry, dict) or semver_max_key(chain)[0] != current_key \
+                or entry.get("version") != current_key \
+                or entry.get("kind") != "maintenance" \
+                or entry.get("verification_scope") != MAINTENANCE_SCOPE \
+                or entry.get("governance_hash") != data.get("governance_hash"):
+            raise ValueError("maintenance record identity/version/hash is inconsistent")
+        _maintenance_claims(entry)
+        if "all_pass" not in entry or "pipeline_run_id" not in entry:
+            raise ValueError("maintenance record must explicitly disclaim full certification")
+        _utc_timestamp(entry.get("recorded_at"))
+        others = {key: value for key, value in chain.items() if key != current_key}
+        if entry.get("from") != semver_max_key(others)[0] \
+                or type(data.get("attestation_chain_length")) is not int \
+                or data["attestation_chain_length"] != len(chain):
+            raise ValueError("maintenance chain link or count is inconsistent")
+        binding = entry.get("evidence")
+        if not isinstance(binding, dict):
+            raise ValueError("maintenance record is missing its evidence binding")
+        evidence, digest = _read_maintenance_evidence(root, binding.get("path"), data)
+        if binding.get("sha256") != digest or entry.get("maintenance_run_id") != evidence["maintenance_run_id"]:
+            raise ValueError("maintenance evidence changed since the record was sealed")
+        if entry.get("preserved_baseline_sha256") != _preserved_baseline_digest(data, current_key):
+            raise ValueError("historical baseline, scores or pipeline identity drifted")
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        report["status"] = "MAINTENANCE_EVIDENCE_INVALID"
+        report["verify_failures"] = [str(exc)]
+        return 1
+    report["status"] = "SUCCESS"
+    report["verify_failures"] = []
+    report["maintenance_run_id"] = evidence["maintenance_run_id"]
+    report["attestation_chain_length"] = len(chain)
+    return 0
+
+
+def _object_spans(text: str, start: int):
+    """Locate raw JSON value spans; never reserialize pre-existing ledger entries."""
+    decoder = json.JSONDecoder(object_pairs_hook=_unique_pairs)
+    cursor = start
+    while text[cursor].isspace():
+        cursor += 1
+    if text[cursor] != "{":
+        raise ValueError("maintenance requires an object-shaped ledger")
+    cursor += 1
+    result = {}
+    while True:
+        while text[cursor].isspace():
+            cursor += 1
+        if text[cursor] == "}":
+            return result
+        key, cursor = decoder.raw_decode(text, cursor)
+        while text[cursor].isspace():
+            cursor += 1
+        if text[cursor] != ":":
+            raise ValueError("invalid object separator")
+        cursor += 1
+        while text[cursor].isspace():
+            cursor += 1
+        value_start = cursor
+        _, cursor = decoder.raw_decode(text, cursor)
+        result[key] = (value_start, cursor)
+        while text[cursor].isspace():
+            cursor += 1
+        if text[cursor] == ",":
+            cursor += 1
+        elif text[cursor] != "}":
+            raise ValueError("invalid object terminator")
+
+
+def _maintenance_bytes(raw: bytes, current_key: str, entry: dict, new_length: int) -> bytes:
+    text = raw.decode("utf-8-sig")
+    newline = "\r\n" if "\r\n" in text else "\n"
+    if "\r" in text.replace("\r\n", "") or (newline == "\r\n" and "\n" in text.replace("\r\n", "")):
+        raise ValueError("mixed baseline newlines cannot be preserved safely")
+    top = _object_spans(text, 0)
+    start, end = top["attestation_chain"]
+    spans = _object_spans(text, start)
+    header = text[:start].rsplit(newline, 1)[-1]
+    indent = header[:len(header) - len(header.lstrip(" "))]
+    if not spans:
+        raise ValueError("maintenance requires an existing historical ledger")
+    insertion_at = max(value[1] for value in spans.values())
+    if text[insertion_at:end - 1] != newline + indent:
+        raise ValueError("unsupported ledger formatting; refusing to rewrite history")
+    rendered = json.dumps({current_key: entry}, indent=2, ensure_ascii=False).splitlines()[1:-1]
+    insertion = "," + newline + newline.join(indent + line for line in rendered)
+    count_start, count_end = top["attestation_chain_length"]
+    edits = [(insertion_at, insertion_at, insertion), (count_start, count_end, str(new_length))]
+    for left, right, replacement in sorted(edits, reverse=True):
+        text = text[:left] + replacement + text[right:]
+    prefix = b"\xef\xbb\xbf" if raw.startswith(b"\xef\xbb\xbf") else b""
+    return prefix + text.encode("utf-8")
+
+
+def advance_maintenance(quality_baseline_path: str, evidence_relative_path: str, report: dict) -> int:
+    """Append a scoped maintenance record; preserve all existing ledger bytes."""
+    report["verification_scope"] = MAINTENANCE_SCOPE
+    report["full_evaluation"] = "NOT_PERFORMED"
+    temporary = None
+    try:
+        path = Path(os.path.abspath(quality_baseline_path))
+        root = path.parent
+        _package_path(root, path.name)
+        original = path.read_bytes()
+        data = _strict_json(original)
+        if not isinstance(data, dict) or not isinstance(data.get("version"), str):
+            raise ValueError("maintenance baseline must declare its version")
+        current_key = normalize_version(data["version"])
+        if parse_semver(current_key) is None:
+            raise ValueError("maintenance requires a semantic version")
+        chain = data.get("attestation_chain")
+        if not isinstance(chain, dict) or not chain or any(
+                parse_semver(key) is None or not isinstance(value, dict) for key, value in chain.items()):
+            raise ValueError("maintenance requires an existing version-keyed historical chain")
+        if type(data.get("attestation_chain_length")) is not int or data["attestation_chain_length"] != len(chain):
+            raise ValueError("historical chain length is inconsistent")
+        evidence, digest = _read_maintenance_evidence(root, evidence_relative_path, data)
+        if current_key in chain:
+            entry = chain[current_key]
+            if not _is_maintenance_entry(entry) or entry.get("evidence") != {
+                    "path": evidence_relative_path, "sha256": digest}:
+                raise ValueError("existing current attestation cannot be overwritten")
+            result = _verify_maintenance_data(root, data, report)
+            if result == 0:
+                report["maintenance_already_current"] = True
+            return result
+        prior_key, prior_version = semver_max_key(chain)
+        if prior_version >= parse_semver(current_key):
+            raise ValueError("maintenance cannot be inserted behind an existing release")
+        run_id = evidence["maintenance_run_id"]
+        if data.get("pipeline_run_id") == run_id or any(
+                entry.get("maintenance_run_id") == run_id or entry.get("pipeline_run_id") == run_id
+                for entry in chain.values()):
+            raise ValueError("maintenance_run_id was already used by historical evidence")
+        entry = {
+            "version": current_key, "from": prior_key, "kind": "maintenance",
+            "verification_scope": MAINTENANCE_SCOPE,
+            "governance_hash": data["governance_hash"], "governance_hash_canonical_version": "1.0",
+            "all_pass": False, "pipeline_run_id": None, "full_evaluation": "NOT_PERFORMED",
+            "full_pipeline_completed": False, "quality_claim": "NOT_REASSESSED",
+            "maintenance_run_id": run_id, "recorded_at": datetime.now(timezone.utc).isoformat(),
+            "evidence": {"path": evidence_relative_path, "sha256": digest},
+            "preserved_baseline_sha256": _preserved_baseline_digest(data, current_key),
+            "attested_by": "attestation_advance.py (MAINTENANCE AUTHORITY)",
+        }
+        updated = _maintenance_bytes(original, current_key, entry, len(chain) + 1)
+        if _verify_maintenance_data(root, _strict_json(updated), report) != 0:
+            return 1
+        if path.read_bytes() != original:
+            raise ValueError("baseline changed concurrently; refusing maintenance write")
+        descriptor, temporary = tempfile.mkstemp(prefix=".quality_baseline.", suffix=".tmp", dir=root)
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(updated)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+        temporary = None
+        report["maintenance_inserted"] = current_key
+        return _verify_maintenance_data(root, _strict_json(path.read_bytes()), report)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        report["status"] = "MAINTENANCE_EVIDENCE_INVALID"
+        report["error"] = str(exc)
+        return 1
+    finally:
+        if temporary is not None:
+            Path(temporary).unlink(missing_ok=True)
+
+
+def _refresh_flat_integrity(chain: dict, report: dict) -> None:
+    """Recompute declared flat-chain hashes when all material is present."""
+    material_fields = (
+        "version",
+        "governance_hash",
+        "weighted",
+        "grade",
+        "pipeline_run_id",
+        "finalized_at",
+    )
+    if any(field not in chain for field in material_fields):
+        report["flat_integrity_refreshed"] = False
+        report["flat_integrity_reason"] = "material_incomplete"
+        return
+
+    material = "|".join(str(chain[field]) for field in material_fields)
+    integrity_hash = hashlib.sha256(material.encode()).hexdigest()
+    chain["integrity_hash"] = integrity_hash
+    previous = chain.get("previous_chain")
+    previous_hash = previous.get("integrity_hash") if isinstance(previous, dict) else None
+    if previous_hash:
+        chained = f"{integrity_hash}|{previous_hash}"
+        chain["chain_integrity_hash"] = hashlib.sha256(chained.encode()).hexdigest()
+    chain["integrity_hash_method"] = (
+        "sha256(version|governance_hash|weighted|grade|pipeline_run_id|finalized_at); "
+        "chain_integrity_hash=sha256(integrity_hash|previous_chain.integrity_hash)"
+    )
+    report["flat_integrity_refreshed"] = True
+
+
 def _advance_flat(quality_baseline_path: str, data: dict, chain: dict,
                   top_version: str, top_hash: str, report: dict) -> int:
     """Advance a FLAT (engine-shape) attestation_chain: a single current attestation +
     previous_chain link + length counter (NOT a version-keyed dict). Push the prior
-    current into previous_chain, set current governance_hash/version from top-level, bump
-    attestation_chain_length, snapshot top-level quality metrics. Secondary hashes
-    (integrity_hash / chain_integrity_hash) are NOT fabricated — left as-is. Self-contained
-    (write + read-back) so the version-keyed path below is never touched for flat chains."""
+    current into previous_chain only when the version changes, then set the current
+    governance_hash/version from top-level and bump attestation_chain_length. A hash-only
+    refresh of the same unfinalized version updates in place without inventing a chain
+    hop. Declared secondary hashes are deterministically recomputed when their complete
+    material is present. Self-contained (write + read-back) so the version-keyed path
+    below is never touched for flat chains."""
     report["chain_shape"] = "flat"
-    if chain.get("governance_hash") != top_hash or str(chain.get("version")) != str(top_version):
+    version_changed = str(chain.get("version")) != str(top_version)
+    hash_changed = chain.get("governance_hash") != top_hash
+    if version_changed:
         chain["previous_chain"] = {
             "version": chain.get("version"),
             "governance_hash": chain.get("governance_hash"),
@@ -167,20 +579,34 @@ def _advance_flat(quality_baseline_path: str, data: dict, chain: dict,
         chain["version"] = top_version
         chain["governance_hash"] = top_hash
         chain["attestation_chain_length"] = int(chain.get("attestation_chain_length") or 0) + 1
+        # RF-1 (Engine doc 326): the creator spec nests scores under
+        # three_dim_test while this read only checked the top level - the
+        # integrity material stayed incomplete and the token silently never
+        # refreshed. Top level stays authoritative; the nested block is the
+        # documented fallback.
+        nested = data.get("three_dim_test")
+        nested = nested if isinstance(nested, dict) else {}
         for fld in ("grade", "weighted", "weighted_score", "final_adjusted_score"):
             if fld in data:
                 chain[fld] = data[fld]
+            elif fld in nested:
+                chain[fld] = nested[fld]
         report["flat_advanced"] = True
+    elif hash_changed:
+        chain["governance_hash"] = top_hash
+        report["flat_hash_refreshed"] = True
     else:
         report["flat_already_current"] = True
+    _refresh_flat_integrity(chain, report)
+    data["attestation_chain_length"] = chain.get("attestation_chain_length")
     report["current_version"] = top_version
     report["current_governance_hash"] = top_hash
     report["attestation_chain_length"] = chain.get("attestation_chain_length")
     report["previous_chain"] = (chain.get("previous_chain") or {}).get("version")
     far = data.get("final_adjusted_reconciliation")
     if isinstance(far, dict):
-        if str(far.get("version")) != str(top_version):
-            far["version"] = top_version
+        far["version"] = top_version
+        far["governance_hash_current"] = top_hash
         report["reconciliation_synced"] = True
     atomic_write_json(quality_baseline_path, data)
     vr = verify(quality_baseline_path, report, readback=True)
@@ -214,6 +640,11 @@ def advance(quality_baseline_path: str, report: dict) -> int:
             "attestation_chain is not a dict (this tool is dict-aware; "
             f"found {type(chain).__name__})"
         )
+        return 1
+
+    if _is_maintenance_entry(chain.get(current_key)) or _is_maintenance_entry(chain):
+        report["status"] = "MAINTENANCE_EVIDENCE_INVALID"
+        report["error"] = "default advance cannot rewrite a maintenance record; use its evidence-aware mode"
         return 1
 
     # SHAPE-AWARE dispatch: FLAT shape (engine: governance_hash/previous_chain as DIRECT
@@ -291,7 +722,7 @@ def advance(quality_baseline_path: str, report: dict) -> int:
 
 def verify(quality_baseline_path: str, report: dict, readback: bool = False) -> int:
     """Verify attestation_chain currency. Returns 0 (all-pass) or 1 (ATTESTATION_CHAIN_STALE)."""
-    with open(quality_baseline_path, "r", encoding="utf-8") as f:
+    with open(quality_baseline_path, "r", encoding="utf-8-sig") as f:
         data = json.load(f)
 
     top_version = data.get("version")
@@ -308,6 +739,20 @@ def verify(quality_baseline_path: str, report: dict, readback: bool = False) -> 
         report["status"] = "ATTESTATION_CHAIN_STALE"
         return 1
 
+    latest = chain.get(semver_max_key(chain)[0])
+    current = chain.get(normalize_version(top_version)) if isinstance(top_version, str) else None
+    if _is_maintenance_entry(latest) or _is_maintenance_entry(current) or _is_maintenance_entry(chain):
+        try:
+            strict_data = _strict_json(Path(quality_baseline_path).read_bytes())
+        except (OSError, ValueError, TypeError) as exc:
+            report["status"] = "MAINTENANCE_EVIDENCE_INVALID"
+            report["verification_scope"] = MAINTENANCE_SCOPE
+            report["full_evaluation"] = "NOT_PERFORMED"
+            report["verify_failures"] = [str(exc)]
+            return 1
+        return _verify_maintenance_data(Path(os.path.abspath(quality_baseline_path)).parent,
+                                        strict_data, report)
+
     # SHAPE-AWARE: FLAT (engine) attestation_chain = single current attestation object.
     if ("governance_hash" in chain) or ("previous_chain" in chain):
         report["chain_shape"] = "flat"
@@ -321,6 +766,24 @@ def verify(quality_baseline_path: str, report: dict, readback: bool = False) -> 
                 f"ATTESTATION_CHAIN_STALE: [flat] attestation_chain.version "
                 f"{chain.get('version')} != top-level version {top_version}"
             )
+        if data.get("attestation_chain_length") != chain.get("attestation_chain_length"):
+            failures.append(
+                "ATTESTATION_CHAIN_STALE: [flat] top-level attestation_chain_length "
+                f"{data.get('attestation_chain_length')} != chain value "
+                f"{chain.get('attestation_chain_length')}"
+            )
+        far = data.get("final_adjusted_reconciliation")
+        if isinstance(far, dict):
+            if str(far.get("version")) != str(top_version):
+                failures.append(
+                    "ATTESTATION_CHAIN_STALE: [flat] final reconciliation version "
+                    f"{far.get('version')} != top-level version {top_version}"
+                )
+            if far.get("governance_hash_current") != top_hash:
+                failures.append(
+                    "ATTESTATION_CHAIN_STALE: [flat] final reconciliation hash "
+                    f"{far.get('governance_hash_current')} != top-level hash {top_hash}"
+                )
         report["top_level_version"] = top_version
         report["top_level_governance_hash"] = top_hash
         if failures:
@@ -409,11 +872,16 @@ def main():
         required=True,
         help="Absolute path to the AIAP program directory containing quality_baseline.json",
     )
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
         "--verify-only",
         action="store_true",
         default=False,
         help="READ-ONLY ATTESTATION_CHAIN_STALE detector for ValidateStep QUAD-SYNC reuse.",
+    )
+    modes.add_argument(
+        "--maintenance-evidence", default=None, metavar="PACKAGE_RELATIVE_JSON",
+        help="Append a scoped maintenance record from current package-relative evidence; no full quality claim.",
     )
 
     args = parser.parse_args()
@@ -424,7 +892,7 @@ def main():
         "status": "SUCCESS",
         "tool": "attestation_advance.py",
         "program_dir": program_dir,
-        "mode": "verify_only" if verify_only else "advance",
+        "mode": "maintenance" if args.maintenance_evidence is not None else "verify_only" if verify_only else "advance",
     }
 
     quality_baseline = os.path.join(program_dir, "quality_baseline.json")
@@ -435,7 +903,11 @@ def main():
         sys.exit(1)
 
     try:
-        if verify_only:
+        if args.maintenance_evidence is not None:
+            rc = advance_maintenance(quality_baseline, args.maintenance_evidence, report)
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+            sys.exit(0 if rc == 0 else 1)
+        elif verify_only:
             rc = verify(quality_baseline, report, readback=False)
             if rc == 0:
                 report["status"] = "SUCCESS"

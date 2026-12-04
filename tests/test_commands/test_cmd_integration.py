@@ -1,6 +1,5 @@
 """Tests for command protocol integration — parse + execute end-to-end."""
 
-import pytest
 
 from soulbot.commands.parser import parse_commands
 from soulbot.commands.executor import CommandExecutor

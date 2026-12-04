@@ -1,4 +1,4 @@
-"""SQLite-backed storage for ScheduleEntry (Doc 23)."""
+"""SQLite-backed storage for ScheduleEntry."""
 
 from __future__ import annotations
 
@@ -7,11 +7,28 @@ import logging
 import os
 import sqlite3
 from pathlib import Path
-from typing import Any
 
-from .schedule_service import ScheduleEntry
+from .._json import loads_strict
+from ..observability.trace_carrier import (
+    decode_trace_carrier,
+    encode_trace_carrier,
+)
+from ..privacy import public_exception_summary
+from .schedule_service import ScheduleEntry, _SCHEDULE_ID_RE
 
 logger = logging.getLogger(__name__)
+
+_MAX_MIGRATION_BYTES = 10 * 1024 * 1024
+
+
+def _dump_json(value: object) -> str:
+    """Serialize durable payloads as standards-compliant JSON."""
+    return json.dumps(value, ensure_ascii=False, allow_nan=False)
+
+
+def _load_json(payload: str) -> object:
+    """Decode durable JSON without accepting ambiguous extensions."""
+    return loads_strict(payload)
 
 _CREATE_TABLE = """
 CREATE TABLE IF NOT EXISTS schedules (
@@ -24,6 +41,7 @@ CREATE TABLE IF NOT EXISTS schedules (
     origin_user TEXT NOT NULL DEFAULT '',
     from_agent TEXT NOT NULL DEFAULT '',
     to_agent TEXT NOT NULL DEFAULT '',
+    otel_headers TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL,
     last_run TEXT,
     run_count INTEGER NOT NULL DEFAULT 0,
@@ -59,9 +77,9 @@ class SqliteScheduleStore:
             conn.execute(
                 """INSERT OR REPLACE INTO schedules
                    (id, trigger_config, aisop, task, status,
-                    origin_channel, origin_user, from_agent, to_agent,
+                    origin_channel, origin_user, from_agent, to_agent, otel_headers,
                     created_at, last_run, run_count, last_result, last_error)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 self._entry_to_row(entry),
             )
             conn.commit()
@@ -72,21 +90,23 @@ class SqliteScheduleStore:
         """UPDATE a single entry by id."""
         conn = self._connect()
         try:
-            conn.execute(
+            cursor = conn.execute(
                 """UPDATE schedules SET
                    trigger_config=?, aisop=?, task=?, status=?,
                    origin_channel=?, origin_user=?, from_agent=?, to_agent=?,
+                   otel_headers=?,
                    created_at=?, last_run=?, run_count=?, last_result=?, last_error=?
                    WHERE id=?""",
                 (
-                    json.dumps(entry.trigger_config, ensure_ascii=False),
-                    json.dumps(entry.aisop, ensure_ascii=False),
-                    json.dumps(entry.task, ensure_ascii=False),
+                    _dump_json(entry.trigger_config),
+                    _dump_json(entry.aisop),
+                    _dump_json(entry.task),
                     entry.status,
                     entry.origin_channel,
                     entry.origin_user,
                     entry.from_agent,
                     entry.to_agent,
+                    encode_trace_carrier(entry.otel_headers),
                     entry.created_at,
                     entry.last_run,
                     entry.run_count,
@@ -95,9 +115,50 @@ class SqliteScheduleStore:
                     entry.id,
                 ),
             )
+            if cursor.rowcount != 1:
+                conn.rollback()
+                raise KeyError(f"Schedule entry not found: {entry.id}")
             conn.commit()
         finally:
             conn.close()
+
+    def save_entry_if_unchanged(self, entry: ScheduleEntry, expected: ScheduleEntry) -> bool:
+        """Update an exact existing row, normalizing only framework-owned maps.
+
+        Recovery reads are deliberately outside the Service state lock. This
+        short write transaction prevents their later terminal write from
+        overwriting a newer acknowledged row or resurrecting a deleted ID.
+        """
+        if entry.id != expected.id:
+            raise ValueError('Conditional schedule update requires the same id')
+        expected_row = self._semantic_entry_row(expected)
+        updated_row = self._entry_to_row(entry)
+        conn = self._connect()
+        try:
+            conn.execute('BEGIN IMMEDIATE')
+            row = conn.execute('SELECT * FROM schedules WHERE id=?', (entry.id,)).fetchone()
+            if row is None or self._semantic_entry_row(self._row_to_entry(row)) != expected_row:
+                conn.rollback()
+                return False
+            conn.execute(
+                '''UPDATE schedules SET trigger_config=?, aisop=?, task=?, status=?,
+                   origin_channel=?, origin_user=?, from_agent=?, to_agent=?, otel_headers=?,
+                   created_at=?, last_run=?, run_count=?, last_result=?, last_error=? WHERE id=?''',
+                (*updated_row[1:], updated_row[0]),
+            )
+            conn.commit()
+            return True
+        finally:
+            conn.close()
+
+    @classmethod
+    def _semantic_entry_row(cls, entry: ScheduleEntry) -> tuple:
+        """Host trigger/carrier maps are unordered; program/task payload is opaque."""
+        row = list(cls._entry_to_row(entry))
+        for index in (1, 9):
+            row[index] = json.dumps(_load_json(row[index]), ensure_ascii=False,
+                                    allow_nan=False, sort_keys=True)
+        return tuple(row)
 
     def get_entry(self, entry_id: str) -> ScheduleEntry | None:
         """Get a single entry by id."""
@@ -125,7 +186,16 @@ class SqliteScheduleStore:
                 rows = conn.execute(
                     "SELECT * FROM schedules ORDER BY created_at"
                 ).fetchall()
-            return [self._row_to_entry(r) for r in rows]
+            entries: list[ScheduleEntry] = []
+            for row in rows:
+                try:
+                    entries.append(self._row_to_entry(row))
+                except (json.JSONDecodeError, KeyError, TypeError, ValueError, RecursionError) as exc:
+                    logger.warning(
+                        "Skipping corrupt persisted schedule row: %s",
+                        public_exception_summary(exc),
+                    )
+            return entries
         finally:
             conn.close()
 
@@ -144,18 +214,33 @@ class SqliteScheduleStore:
     # ------------------------------------------------------------------
 
     def _migrate_from_json(self, json_path: str) -> int:
-        """One-time migration: read old JSON -> write to SQLite -> rename .bak."""
-        if not os.path.exists(json_path):
+        """Atomically migrate a legacy JSON list, then rename it to ``.bak``."""
+        source = Path(json_path)
+        if not source.exists():
             return 0
         try:
-            with open(json_path, encoding="utf-8") as f:
-                data = json.load(f)
-        except (json.JSONDecodeError, OSError) as exc:
-            logger.warning("Failed to read JSON for migration: %s", exc)
+            if source.stat().st_size > _MAX_MIGRATION_BYTES:
+                logger.warning("Legacy schedule JSON exceeds the migration size limit")
+                return 0
+            with source.open(encoding="utf-8") as f:
+                data = loads_strict(f.read())
+        except (json.JSONDecodeError, OSError, RecursionError, ValueError) as exc:
+            logger.warning(
+                "Failed to read JSON for migration: %s",
+                public_exception_summary(exc),
+            )
             return 0
 
-        count = 0
-        for item in data:
+        if not isinstance(data, list):
+            logger.warning("Legacy schedule JSON must contain a list")
+            return 0
+
+        entries: list[ScheduleEntry] = []
+        for raw_item in data:
+            if not isinstance(raw_item, dict):
+                logger.warning("Legacy schedule JSON contains a non-object entry")
+                return 0
+            item = dict(raw_item)
             # Backward compat: migrate agent_name -> from_agent/to_agent
             if "agent_name" in item:
                 old = item.pop("agent_name")
@@ -163,28 +248,60 @@ class SqliteScheduleStore:
                 item.setdefault("to_agent", old)
             try:
                 entry = ScheduleEntry(**item)
-                self.save_entry(entry)
-                count += 1
-            except Exception as exc:
-                logger.warning("Failed to migrate schedule entry: %s", exc)
+                if (
+                    not isinstance(entry.id, str)
+                    or _SCHEDULE_ID_RE.fullmatch(entry.id) is None
+                    or not isinstance(entry.trigger_config, dict)
+                    or not isinstance(entry.aisop, list)
+                    or not all(isinstance(value, dict) for value in entry.aisop)
+                    or not isinstance(entry.task, dict)
+                ):
+                    raise ValueError("invalid schedule identity or payload shape")
+                entries.append(entry)
+            except (TypeError, ValueError) as exc:
+                logger.warning(
+                    "Failed to migrate schedule entry: %s",
+                    public_exception_summary(exc),
+                )
+                return 0
+
+        migrated = 0
+        conn = self._connect()
+        try:
+            cursor = conn.executemany(
+                """INSERT OR IGNORE INTO schedules
+                   (id, trigger_config, aisop, task, status,
+                    origin_channel, origin_user, from_agent, to_agent, otel_headers,
+                    created_at, last_run, run_count, last_result, last_error)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                [self._entry_to_row(entry) for entry in entries],
+            )
+            migrated = max(cursor.rowcount, 0)
+            conn.commit()
+        finally:
+            conn.close()
 
         # Rename old file to .bak
         try:
-            os.rename(json_path, json_path + ".bak")
+            os.replace(source, Path(f"{source}.bak"))
         except OSError as exc:
-            logger.warning("Failed to rename JSON to .bak: %s", exc)
+            logger.warning(
+                "Failed to rename JSON to .bak: %s",
+                public_exception_summary(exc),
+            )
 
-        if count:
-            logger.info("Migrated %d schedule entries from JSON to SQLite", count)
-        return count
+        if migrated:
+            logger.info("Migrated %d schedule entries from JSON to SQLite", migrated)
+        return migrated
 
     # ------------------------------------------------------------------
     # Internal
     # ------------------------------------------------------------------
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self._db_path)
+        conn = sqlite3.connect(self._db_path, timeout=30.0)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout=30000")
         conn.execute("PRAGMA journal_mode=WAL")
         return conn
 
@@ -192,6 +309,18 @@ class SqliteScheduleStore:
         conn = self._connect()
         try:
             conn.execute(_CREATE_TABLE)
+            columns = {
+                row[1] for row in conn.execute("PRAGMA table_info(schedules)")
+            }
+            if "otel_headers" not in columns:
+                try:
+                    conn.execute(
+                        "ALTER TABLE schedules ADD COLUMN "
+                        "otel_headers TEXT NOT NULL DEFAULT '{}'"
+                    )
+                except sqlite3.OperationalError as exc:
+                    if "duplicate column name" not in str(exc).casefold():
+                        raise
             for idx_sql in _CREATE_INDEXES:
                 conn.execute(idx_sql)
             conn.commit()
@@ -202,14 +331,15 @@ class SqliteScheduleStore:
     def _entry_to_row(entry: ScheduleEntry) -> tuple:
         return (
             entry.id,
-            json.dumps(entry.trigger_config, ensure_ascii=False),
-            json.dumps(entry.aisop, ensure_ascii=False),
-            json.dumps(entry.task, ensure_ascii=False),
+            _dump_json(entry.trigger_config),
+            _dump_json(entry.aisop),
+            _dump_json(entry.task),
             entry.status,
             entry.origin_channel,
             entry.origin_user,
             entry.from_agent,
             entry.to_agent,
+            encode_trace_carrier(entry.otel_headers),
             entry.created_at,
             entry.last_run,
             entry.run_count,
@@ -219,16 +349,26 @@ class SqliteScheduleStore:
 
     @staticmethod
     def _row_to_entry(row: sqlite3.Row) -> ScheduleEntry:
+        trigger_config = _load_json(row["trigger_config"])
+        aisop = _load_json(row["aisop"])
+        task = _load_json(row["task"])
+        if not isinstance(trigger_config, dict):
+            raise ValueError("schedule trigger_config is not an object")
+        if not isinstance(aisop, list):
+            raise ValueError("schedule aisop is not a list")
+        if not isinstance(task, dict):
+            raise ValueError("schedule task is not an object")
         return ScheduleEntry(
             id=row["id"],
-            trigger_config=json.loads(row["trigger_config"]),
-            aisop=json.loads(row["aisop"]),
-            task=json.loads(row["task"]),
+            trigger_config=trigger_config,
+            aisop=aisop,
+            task=task,
             status=row["status"],
             origin_channel=row["origin_channel"],
             origin_user=row["origin_user"],
             from_agent=row["from_agent"],
             to_agent=row["to_agent"],
+            otel_headers=decode_trace_carrier(row["otel_headers"]),
             created_at=row["created_at"],
             last_run=row["last_run"],
             run_count=row["run_count"],

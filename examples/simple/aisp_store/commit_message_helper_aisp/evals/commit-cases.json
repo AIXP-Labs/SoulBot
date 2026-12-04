@@ -1,0 +1,299 @@
+{
+  "skill_id": "commit_message_helper_aisp",
+  "runner": "python",
+  "description": "Regression evals for the bundled deterministic Conventional Commits linter scripts/lint_commit.py. Each case exercises the rule/regex-derived verdict of the `check` sub-command over compliant and non-compliant commit-message samples with expected verdicts. The `check` command ALWAYS exits 0 and puts the verdict inside stdout JSON (\"compliant\": true|false plus per-violation rule ids), so cases assert on stdout content, not on exit code. `generate` and `explain` cases confirm assembly and the type->SemVer mapping. Release-gate shape mirrors random_draw_aisp/evals: top-level scripts[] keyed by path, each case tagged kind=positive|boundary|failure.",
+  "scripts": [
+    {
+      "path": "scripts/lint_commit.py",
+      "runner": "python",
+      "cases": [
+        {
+          "name": "compliant_feat_with_scope",
+          "kind": "positive",
+          "description": "A canonical feat commit with a scope is compliant.",
+          "argv": ["python", "scripts/lint_commit.py", "check", "--message", "feat(parser): add ability to parse arrays"],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"compliant\": true",
+            "\"type\": \"feat\"",
+            "\"scope\": \"parser\""
+          ],
+          "forbid_stdout_contains": [
+            "\"compliant\": false",
+            "type-enum"
+          ]
+        },
+        {
+          "name": "compliant_fix_no_scope",
+          "kind": "positive",
+          "description": "A fix commit with no scope and a lower-case subject, no trailing period, is compliant.",
+          "argv": ["python", "scripts/lint_commit.py", "check", "--message", "fix: handle empty option list"],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"compliant\": true",
+            "\"type\": \"fix\""
+          ],
+          "forbid_stdout_contains": [
+            "\"compliant\": false"
+          ]
+        },
+        {
+          "name": "compliant_breaking_bang",
+          "kind": "boundary",
+          "description": "A breaking change signalled by '!' before the colon parses as breaking and is compliant.",
+          "argv": ["python", "scripts/lint_commit.py", "check", "--message", "feat(api)!: drop v1 endpoints"],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"compliant\": true",
+            "\"breaking\": true"
+          ],
+          "forbid_stdout_contains": [
+            "\"compliant\": false"
+          ]
+        },
+        {
+          "name": "compliant_header_at_max_length",
+          "kind": "boundary",
+          "description": "A header exactly 72 chars long (header-max-length boundary) is compliant.",
+          "argv": ["python", "scripts/lint_commit.py", "check", "--message", "feat: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"compliant\": true"
+          ],
+          "forbid_stdout_contains": [
+            "header-max-length",
+            "\"compliant\": false"
+          ]
+        },
+        {
+          "name": "noncompliant_bad_type_capital_period",
+          "kind": "failure",
+          "description": "Unknown type + non-lower-case type + capitalised subject + trailing period yields four concrete violations (type-enum, type-case, subject-case, subject-full-stop).",
+          "argv": ["python", "scripts/lint_commit.py", "check", "--message", "Feature: Added new thing."],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"compliant\": false",
+            "type-enum",
+            "type-case",
+            "subject-case",
+            "subject-full-stop"
+          ],
+          "forbid_stdout_contains": [
+            "\"compliant\": true"
+          ]
+        },
+        {
+          "name": "noncompliant_type_wrong_case",
+          "kind": "failure",
+          "description": "A KNOWN type written non-lower-case ('Feat') passes type-enum (case-insensitive) but fails the type-case rule (RF-2), isolating type-case from type-enum.",
+          "argv": ["python", "scripts/lint_commit.py", "check", "--message", "Feat: add a thing"],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"compliant\": false",
+            "type-case"
+          ],
+          "forbid_stdout_contains": [
+            "\"compliant\": true",
+            "type-enum"
+          ]
+        },
+        {
+          "name": "noncompliant_no_colon_separator",
+          "kind": "failure",
+          "description": "A header with no ': ' separator fails the header-format rule.",
+          "argv": ["python", "scripts/lint_commit.py", "check", "--message", "add a new feature without a type"],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"compliant\": false",
+            "header-format"
+          ],
+          "forbid_stdout_contains": [
+            "\"compliant\": true"
+          ]
+        },
+        {
+          "name": "noncompliant_over_max_length",
+          "kind": "failure",
+          "description": "A header of 73 chars breaches header-max-length (72).",
+          "argv": ["python", "scripts/lint_commit.py", "check", "--message", "feat: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"compliant\": false",
+            "header-max-length"
+          ],
+          "forbid_stdout_contains": [
+            "\"compliant\": true"
+          ]
+        },
+        {
+          "name": "noncompliant_missing_body_blank_line",
+          "kind": "failure",
+          "description": "A body that does not begin one blank line after the description fails body-leading-blank.",
+          "argv": ["python", "scripts/lint_commit.py", "check", "--message", "feat: add thing\nbody text with no blank line"],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"compliant\": false",
+            "body-leading-blank"
+          ],
+          "forbid_stdout_contains": [
+            "\"compliant\": true"
+          ]
+        },
+        {
+          "name": "noncompliant_empty_header",
+          "kind": "failure",
+          "description": "An empty header is rejected by header-empty.",
+          "argv": ["python", "scripts/lint_commit.py", "check", "--message", ""],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"compliant\": false",
+            "header-empty"
+          ],
+          "forbid_stdout_contains": [
+            "\"compliant\": true"
+          ]
+        },
+        {
+          "name": "generate_breaking_message",
+          "kind": "positive",
+          "description": "generate assembles a compliant breaking-change message that self-checks compliant.",
+          "argv": ["python", "scripts/lint_commit.py", "generate", "--type", "feat", "--scope", "api", "--description", "drop v1 endpoints", "--breaking"],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "feat(api)!: drop v1 endpoints",
+            "BREAKING CHANGE: drop v1 endpoints",
+            "\"compliant\": true"
+          ],
+          "forbid_stdout_contains": [
+            "\"compliant\": false"
+          ]
+        },
+        {
+          "name": "explain_type_semver_mapping",
+          "kind": "positive",
+          "description": "explain prints the type->SemVer mapping (feat->MINOR, fix->PATCH, BREAKING->MAJOR) plus the build-metadata/pre-release precedence note (RF-7).",
+          "argv": ["python", "scripts/lint_commit.py", "explain"],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "MINOR",
+            "PATCH",
+            "MAJOR",
+            "Conventional Commits 1.0.0",
+            "Semantic Versioning 2.0.0",
+            "Build metadata"
+          ],
+          "forbid_stdout_contains": [
+            "\"error\""
+          ]
+        },
+        {
+          "name": "compliant_footer_breaking_and_issue_ref",
+          "kind": "positive",
+          "description": "A message with a blank-separated footer block of valid footer tokens (a 'BREAKING CHANGE:' footer plus a 'Closes #123' issue reference) passes footer-format and is compliant.",
+          "argv": ["python", "scripts/lint_commit.py", "check", "--message", "feat: x\n\nbody\n\nBREAKING CHANGE: drops v1\nCloses #123"],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"compliant\": true",
+            "\"verdict\": \"compliant\"",
+            "\"breaking\": true"
+          ],
+          "forbid_stdout_contains": [
+            "\"compliant\": false",
+            "footer-format",
+            "footer-leading-blank"
+          ]
+        },
+        {
+          "name": "noncompliant_footer_format_unhyphenated",
+          "kind": "failure",
+          "description": "A blank-separated footer line that looks like a footnote but breaks the token grammar ('Reviewed by: A' with an un-hyphenated space instead of 'Reviewed-by: A') fails footer-format.",
+          "argv": ["python", "scripts/lint_commit.py", "check", "--message", "feat: x\n\nbody\n\nReviewed by: A"],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"compliant\": false",
+            "\"verdict\": \"noncompliant\"",
+            "footer-format"
+          ],
+          "forbid_stdout_contains": [
+            "\"compliant\": true"
+          ]
+        },
+        {
+          "name": "noncompliant_footer_leading_blank",
+          "kind": "failure",
+          "description": "A valid footer token ('Reviewed-by: A') glued directly under the body with no separating blank line fails footer-leading-blank.",
+          "argv": ["python", "scripts/lint_commit.py", "check", "--message", "feat: x\n\nbody text\nReviewed-by: A"],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"compliant\": false",
+            "\"verdict\": \"noncompliant\"",
+            "footer-leading-blank"
+          ],
+          "forbid_stdout_contains": [
+            "\"compliant\": true"
+          ]
+        },
+        {
+          "name": "skipped_merge_commit",
+          "kind": "boundary",
+          "description": "A conventional git merge commit ('Merge branch ...') is exempt by convention: verdict=skipped with a skip_reason, neither compliant nor noncompliant.",
+          "argv": ["python", "scripts/lint_commit.py", "check", "--message", "Merge branch 'x'"],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"verdict\": \"skipped\"",
+            "\"skip_reason\": \"merge-commit-convention\""
+          ],
+          "forbid_stdout_contains": [
+            "\"compliant\": false"
+          ]
+        },
+        {
+          "name": "skipped_revert_default",
+          "kind": "boundary",
+          "description": "A git-default revert commit ('Revert \"...\"', quoted form) is exempt by convention: verdict=skipped.",
+          "argv": ["python", "scripts/lint_commit.py", "check", "--message", "Revert \"feat: x\""],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"verdict\": \"skipped\"",
+            "\"skip_reason\": \"revert-default-convention\""
+          ],
+          "forbid_stdout_contains": [
+            "\"compliant\": false"
+          ]
+        },
+        {
+          "name": "compliant_intentional_revert_type",
+          "kind": "boundary",
+          "description": "A DELIBERATE conventional 'revert: undo x' (colon form; revert is a DEFAULT_TYPE) is NOT the git-default quoted revert and is linted normally as compliant, not skipped.",
+          "argv": ["python", "scripts/lint_commit.py", "check", "--message", "revert: undo x"],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"compliant\": true",
+            "\"verdict\": \"compliant\"",
+            "\"type\": \"revert\""
+          ],
+          "forbid_stdout_contains": [
+            "\"verdict\": \"skipped\"",
+            "skip_reason"
+          ]
+        },
+        {
+          "name": "compliant_folded_footer_continuation",
+          "kind": "boundary",
+          "description": "A multi-line (folded) footer value is not split: a valid footer token ('Reviewed-by: Alice') whose value continues onto an RFC822-folded line (' continued line', leading whitespace) followed by another valid footer token ('Closes #1') is compliant — the continuation line is part of the value and must NOT trigger footer-leading-blank or footer-format (R2-1). Conventional Commits 1.0.0: a footer value MAY contain newlines; parsing terminates only at the next valid footer token.",
+          "argv": ["python", "scripts/lint_commit.py", "check", "--message", "feat: x\n\nbody\n\nReviewed-by: Alice\n continued line\nCloses #1"],
+          "expected_exit": 0,
+          "expect_stdout_contains": [
+            "\"compliant\": true",
+            "\"verdict\": \"compliant\""
+          ],
+          "forbid_stdout_contains": [
+            "\"compliant\": false",
+            "footer-leading-blank",
+            "footer-format"
+          ]
+        }
+      ]
+    }
+  ]
+}

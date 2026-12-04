@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { api } from '@/composables/useApi'
+import { createLatestRequestOwner, type RequestLease } from '@/composables/requestOwner'
 
 interface TraceSummary {
   trace_id: string
@@ -39,43 +40,108 @@ const selectedTraceId = ref<string | null>(null)
 const selectedSpans = ref<SpanRecord[]>([])
 const health = ref<HealthInfo | null>(null)
 const loading = ref(false)
-const error = ref<string | null>(null)
+const listError = ref<string | null>(null)
+const detailError = ref<string | null>(null)
+const error = computed(() => detailError.value ?? listError.value)
 const filterSearch = ref('')
 const filterStatus = ref<'' | 'OK' | 'ERROR'>('')
 const filterLimit = ref<number>(20)
 const autoRefresh = ref(false)
 let refreshTimer: number | null = null
+let viewActive = true
+const loadOwner = createLatestRequestOwner()
+const selectionOwner = createLatestRequestOwner()
 
-async function loadTraces() {
-  loading.value = true
-  error.value = null
+function ownsLoad(lease: RequestLease): boolean {
+  return viewActive && loadOwner.owns(lease)
+}
+
+function ownsSelection(traceId: string, lease: RequestLease): boolean {
+  return viewActive
+    && selectedTraceId.value === traceId
+    && selectionOwner.owns(lease)
+}
+
+function normalizedLimit(): number {
+  const value = Number.isFinite(filterLimit.value) ? Math.trunc(filterLimit.value) : 20
+  return Math.min(1000, Math.max(1, value))
+}
+
+function errorMessage(reason: unknown): string {
+  return reason instanceof Error ? reason.message : String(reason)
+}
+
+function clearSelection() {
+  selectionOwner.cancel()
+  selectedTraceId.value = null
+  selectedSpans.value = []
+  detailError.value = null
+}
+
+async function loadTraces(): Promise<boolean> {
+  if (!viewActive) return false
+  const lease = loadOwner.begin()
+  const status = filterStatus.value
+  const limit = normalizedLimit()
+  if (ownsLoad(lease)) {
+    loading.value = true
+    listError.value = null
+  }
   try {
     const params = new URLSearchParams()
-    params.set('limit', String(filterLimit.value))
-    if (filterStatus.value) params.set('status', filterStatus.value)
-    traces.value = await api<TraceSummary[]>(`/observability/traces?${params}`)
-    health.value = await api<HealthInfo>('/observability/health')
-    // Auto-select first trace if none selected
-    const firstTrace = traces.value[0]
-    if (!selectedTraceId.value && firstTrace) {
-      await selectTrace(firstTrace.trace_id)
+    params.set('limit', String(limit))
+    if (status) params.set('status', status)
+    const [tracesResult, healthResult] = await Promise.allSettled([
+      api<TraceSummary[]>(`/observability/traces?${params}`, {
+        signal: lease.signal,
+      }),
+      api<HealthInfo>('/observability/health', { signal: lease.signal }),
+    ])
+    if (!ownsLoad(lease)) return false
+
+    const failures: string[] = []
+    if (healthResult.status === 'fulfilled') {
+      health.value = healthResult.value
+    } else {
+      failures.push(`Health: ${errorMessage(healthResult.reason)}`)
     }
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    if (tracesResult.status === 'rejected') {
+      failures.unshift(`Traces: ${errorMessage(tracesResult.reason)}`)
+      listError.value = failures.join(' | ')
+      return false
+    }
+
+    const nextTraces = tracesResult.value
+    traces.value = nextTraces
+    listError.value = failures.length > 0 ? failures.join(' | ') : null
+    const selectedStillExists = selectedTraceId.value != null
+      && nextTraces.some(trace => trace.trace_id === selectedTraceId.value)
+    const firstTrace = nextTraces[0]
+    if (!selectedStillExists && firstTrace) {
+      await selectTrace(firstTrace.trace_id)
+    } else if (!firstTrace) {
+      clearSelection()
+    }
+    return true
   } finally {
-    loading.value = false
+    if (ownsLoad(lease)) loading.value = false
   }
 }
 
 async function selectTrace(traceId: string) {
+  if (!viewActive) return
+  const lease = selectionOwner.begin()
   selectedTraceId.value = traceId
   selectedSpans.value = []
+  detailError.value = null
   try {
-    selectedSpans.value = await api<SpanRecord[]>(
-      `/observability/spans/${encodeURIComponent(traceId)}`
+    const spans = await api<SpanRecord[]>(
+      `/observability/spans/${encodeURIComponent(traceId)}`,
+      { signal: lease.signal },
     )
+    if (ownsSelection(traceId, lease)) selectedSpans.value = spans
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    if (ownsSelection(traceId, lease)) detailError.value = errorMessage(e)
   }
 }
 
@@ -129,11 +195,11 @@ function formatStartTime(t: number | string | null | undefined): string {
 }
 
 watch(filterStatus, () => {
-  loadTraces()
+  if (viewActive) void loadTraces()
 })
 
 watch(filterLimit, () => {
-  loadTraces()
+  if (viewActive) void loadTraces()
 })
 
 watch(autoRefresh, (on) => {
@@ -141,18 +207,37 @@ watch(autoRefresh, (on) => {
     window.clearInterval(refreshTimer)
     refreshTimer = null
   }
-  if (on) {
-    refreshTimer = window.setInterval(loadTraces, 5000)
+  if (on && viewActive) {
+    refreshTimer = window.setInterval(() => {
+      if (!loading.value) void loadTraces()
+    }, 5000)
   }
 })
 
 onMounted(() => {
-  loadTraces()
+  void loadTraces()
 })
 
-onUnmounted(() => {
+function deactivateView() {
+  viewActive = false
+  loadOwner.cancel()
+  selectionOwner.cancel()
   if (refreshTimer != null) {
     window.clearInterval(refreshTimer)
+    refreshTimer = null
+  }
+}
+
+onDeactivated(deactivateView)
+onBeforeUnmount(deactivateView)
+onActivated(() => {
+  if (viewActive) return
+  viewActive = true
+  void loadTraces()
+  if (autoRefresh.value && refreshTimer == null) {
+    refreshTimer = window.setInterval(() => {
+      if (!loading.value) void loadTraces()
+    }, 5000)
   }
 })
 </script>

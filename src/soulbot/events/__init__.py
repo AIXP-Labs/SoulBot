@@ -1,4 +1,13 @@
-from .event import Content, Event, FunctionCall, FunctionResponse, Part
+from .event import (
+    Content,
+    Event,
+    FunctionCall,
+    FunctionResponse,
+    Part,
+    ProviderReasoningDelta,
+    RecoveryProgress,
+    is_final_response_payload,
+)
 from .event_actions import EventActions
 
 __all__ = [
@@ -8,4 +17,7 @@ __all__ = [
     "FunctionCall",
     "FunctionResponse",
     "Part",
+    "ProviderReasoningDelta",
+    "RecoveryProgress",
+    "is_final_response_payload",
 ]

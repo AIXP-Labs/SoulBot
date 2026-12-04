@@ -1,15 +1,17 @@
-"""Tests for SOULBOT_CMD bidirectional feedback (Doc 26).
+"""Tests for SOULBOT_CMD bidirectional feedback.
 
 Verifies that CMD execution results are fed back to the LLM as
 ``Part(function_response=...)`` events, triggering a second LLM call
 where the model can see and reason about CMD results.
 """
 
+import json
+
 import pytest
 
-from soulbot.agents import LlmAgent, InvocationContext, RunConfig
+from soulbot.agents import LlmAgent, RunConfig
 from soulbot.commands.executor import CommandExecutor
-from soulbot.events.event import Content, Event, FunctionResponse, Part
+from soulbot.events.event import Content, Part
 from soulbot.models.base_llm import BaseLlm
 from soulbot.models.llm_request import LlmResponse
 from soulbot.models.registry import ModelRegistry
@@ -90,6 +92,10 @@ class RecordingService:
         self.calls.append({"action": "cancel", **kwargs})
         return {"cancelled": True}
 
+    def large(self, **kwargs):
+        self.calls.append({"action": "large", **kwargs})
+        return {"output": "HEAD" + ("x" * 2_000) + "TAIL"}
+
 
 def _make_agent(name="test_agent"):
     return LlmAgent(
@@ -124,7 +130,7 @@ async def _collect_events(runner, message="hello", run_config=None):
 
 
 class TestCmdFeedback:
-    """Doc 26: CMD results fed back as function_response."""
+    """CMD results fed back as function_response."""
 
     async def test_cmd_yields_function_response(self):
         """CMD execution produces a function_response event."""
@@ -188,6 +194,31 @@ class TestCmdFeedback:
         assert len(resp["entries"]) == 2
         assert resp["entries"][0]["id"] == "s_001"
 
+    async def test_cmd_result_is_bounded_before_model_feedback(self):
+        FeedbackMockLlm.set_responses([
+            LlmResponse(content=Content(role="model", parts=[
+                Part(text=(
+                    'OK<!--SOULBOT_CMD:{"service":"schedule",'
+                    '"action":"large"}-->'
+                ))
+            ])),
+            LlmResponse(content=Content(role="model", parts=[Part(text="Done.")])),
+        ])
+        recording = RecordingService()
+        executor = CommandExecutor()
+        executor.register_service("schedule", recording)
+
+        events = await _collect_events(
+            _make_runner(cmd_executor=executor),
+            run_config=RunConfig(max_tool_result_chars=512),
+        )
+
+        event = next(item for item in events if item.get_function_responses())
+        response = event.get_function_responses()[0].response
+        rendered = json.dumps(response, ensure_ascii=False, separators=(",", ":"))
+        assert len(rendered) <= 512
+        assert response["soulbot_result"]["truncated"] is True
+
     async def test_cmd_error_data(self):
         """Failed CMD result contains error message."""
 
@@ -215,8 +246,8 @@ class TestCmdFeedback:
 
         fr = [e for e in events if e.get_function_responses()][0]
         resp = fr.get_function_responses()[0].response
-        assert "error" in resp
-        assert "Duplicate ID" in resp["error"]
+        assert resp["error"] == "RuntimeError"
+        assert "Duplicate ID" not in str(resp)
 
     async def test_cmd_triggers_second_llm_call(self):
         """CMD presence triggers exactly 2 LLM calls (Round 1 + Round 2)."""

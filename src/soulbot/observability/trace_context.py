@@ -1,6 +1,6 @@
 """W3C traceparent / tracestate helpers for SOULBOT_CMD envelope propagation.
 
-Doc 12 v2.3 §7.1 Fix 8: SoulBot dispatches commands via an in-process envelope
+SoulBot dispatches commands via an in-process envelope
 (`ParsedCommand`), but some services persist commands for later execution
 (e.g. `schedule`, `message.send` → another agent turn). Those persisted
 envelopes need a W3C traceparent so replay / consumer paths can link back

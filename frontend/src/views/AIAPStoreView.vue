@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref, computed } from 'vue'
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, type Ref } from 'vue'
 import { api, apiPost } from '@/composables/useApi'
-import type { StoreProgram, StoreSkill } from '@/types'
+import { createLatestRequestOwner, type RequestLease } from '@/composables/requestOwner'
+import type { AgentInfo, StoreProgram, StoreSkill } from '@/types'
 
 const activeProtocol = ref<'aiap' | 'aisp'>('aiap')
 const repos = ref<string[]>([])
@@ -14,12 +15,55 @@ const loading = ref(true)
 const error = ref('')
 const searchQuery = ref('')
 const agents = ref<string[]>([])
+const agentCapabilities = ref<Record<string, { allowed: boolean; note: string }>>({})
+function canInstallTo(name: string): boolean { return agentCapabilities.value[name]?.allowed === true }
+function installNote(name: string): string { return agentCapabilities.value[name]?.note ?? '正在核对资源管理能力…' }
 
 const downloadingMap = ref<Record<string, boolean>>({})
 const downloadedMap = ref<Record<string, boolean>>({})
 const installingMap = ref<Record<string, boolean>>({})
 const installedMap = ref<Record<string, boolean>>({})
 const showDropdown = ref<string | null>(null)
+let viewActive = true
+let reposEpoch = 0
+let catalogEpoch = 0
+let agentsEpoch = 0
+const reposOwner = createLatestRequestOwner()
+const catalogOwner = createLatestRequestOwner()
+const agentsOwner = createLatestRequestOwner()
+const flashTimers = new Set<number>()
+
+type StoreProtocol = 'aiap' | 'aisp'
+
+function ownsCatalog(
+  protocol: StoreProtocol,
+  repo: string,
+  epoch: number,
+  lease: RequestLease,
+): boolean {
+  return viewActive
+    && catalogEpoch === epoch
+    && catalogOwner.owns(lease)
+    && activeProtocol.value === protocol
+    && selectedRepo.value === repo
+}
+
+function operationKey(protocol: StoreProtocol, repo: string, id: string): string {
+  return `${protocol}\u001f${repo}\u001f${id}`
+}
+
+function currentOperationKey(id: string): string {
+  return operationKey(activeProtocol.value, selectedRepo.value, id)
+}
+
+function showTemporary(map: Ref<Record<string, boolean>>, key: string) {
+  map.value[key] = true
+  const timer = window.setTimeout(() => {
+    flashTimers.delete(timer)
+    map.value[key] = false
+  }, 3000)
+  flashTimers.add(timer)
+}
 
 const filteredPrograms = computed(() => {
   if (!searchQuery.value) return programs.value
@@ -54,51 +98,82 @@ function riskClass(risk: string): string {
 }
 
 function switchProtocol(p: 'aiap' | 'aisp') {
+  if (activeProtocol.value === p) return
   activeProtocol.value = p
   searchQuery.value = ''
-  if (p === 'aisp' && skills.value.length === 0) loadSkills()
+  error.value = ''
+  showDropdown.value = null
+  catalogEpoch += 1
+  catalogOwner.cancel()
+  if (p === 'aisp') void loadSkills()
+  else void loadPrograms()
 }
 
-async function loadSkills() {
-  loading.value = true
-  error.value = ''
-  try {
-    const repo = selectedRepo.value || ''
-    skills.value = await api<StoreSkill[]>(`/aisp-store/skills?repo=${encodeURIComponent(repo)}`)
-  } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : 'Failed to load'
-  } finally {
-    loading.value = false
+async function loadSkillsFor(repo: string): Promise<boolean> {
+  if (!viewActive) return false
+  const lease = catalogOwner.begin()
+  const epoch = ++catalogEpoch
+  if (ownsCatalog('aisp', repo, epoch, lease)) {
+    loading.value = true
+    error.value = ''
   }
+  try {
+    const loaded = await api<StoreSkill[]>(
+      `/aisp-store/skills?repo=${encodeURIComponent(repo)}`,
+      { signal: lease.signal },
+    )
+    if (!ownsCatalog('aisp', repo, epoch, lease)) return false
+    skills.value = loaded
+    return true
+  } catch (e: unknown) {
+    if (!ownsCatalog('aisp', repo, epoch, lease)) return false
+    error.value = e instanceof Error ? e.message : 'Failed to load'
+    return false
+  } finally {
+    if (ownsCatalog('aisp', repo, epoch, lease)) loading.value = false
+  }
+}
+
+function loadSkills(): Promise<boolean> {
+  return loadSkillsFor(selectedRepo.value)
 }
 
 async function downloadSkill(skill: string, remoteV: string, localV: string) {
   const overwrite = !!localV
   if (overwrite && !confirmOverwrite(skill, localV, remoteV)) return
-  downloadingMap.value[skill] = true
+  const repo = selectedRepo.value
+  const key = operationKey('aisp', repo, skill)
+  if (downloadingMap.value[key]) return
+  downloadingMap.value[key] = true
   try {
-    await apiPost('/aisp-store/download', { skill, repo: selectedRepo.value, overwrite })
-    downloadedMap.value[skill] = true
-    await loadSkills()  // refresh local_version
-    setTimeout(() => { downloadedMap.value[skill] = false }, 3000)
+    await apiPost('/aisp-store/download', { skill, repo, overwrite })
+    if (!viewActive) return
+    showTemporary(downloadedMap, key)
+    if (activeProtocol.value === 'aisp' && selectedRepo.value === repo) {
+      await loadSkillsFor(repo)
+    }
   } catch (e: unknown) {
-    alert(e instanceof Error ? e.message : 'Download failed')
+    if (viewActive) alert(e instanceof Error ? e.message : 'Download failed')
   } finally {
-    downloadingMap.value[skill] = false
+    downloadingMap.value[key] = false
   }
 }
 
 async function installSkill(skill: string, agentName: string) {
+  if (!viewActive || !canInstallTo(agentName)) return
   showDropdown.value = null
-  installingMap.value[skill] = true
+  const repo = selectedRepo.value
+  const key = operationKey('aisp', repo, skill)
+  if (installingMap.value[key]) return
+  installingMap.value[key] = true
   try {
-    await apiPost('/aisp-store/install', { skill, agent_name: agentName, repo: selectedRepo.value })
-    installedMap.value[skill] = true
-    setTimeout(() => { installedMap.value[skill] = false }, 3000)
+    await apiPost('/aisp-store/install', { skill, agent_name: agentName, repo })
+    if (!viewActive) return
+    showTemporary(installedMap, key)
   } catch (e: unknown) {
-    alert(e instanceof Error ? e.message : 'Install failed')
+    if (viewActive) alert(e instanceof Error ? e.message : 'Install failed')
   } finally {
-    installingMap.value[skill] = false
+    installingMap.value[key] = false
   }
 }
 
@@ -106,69 +181,127 @@ function repoDisplayName(repo: string) {
   return repo.split('/').pop() || repo
 }
 
-async function loadRepos() {
+async function loadRepos(): Promise<boolean> {
+  if (!viewActive) return false
+  const lease = reposOwner.begin()
+  const epoch = ++reposEpoch
   try {
-    repos.value = await api<string[]>('/aiap-store/repos')
-    if (repos.value.length > 0 && !selectedRepo.value) {
-      selectedRepo.value = repos.value[0]!
+    const loaded = await api<string[]>('/aiap-store/repos', {
+      signal: lease.signal,
+    })
+    if (!viewActive || reposEpoch !== epoch || !reposOwner.owns(lease)) return false
+    repos.value = loaded
+    if (!loaded.includes(selectedRepo.value)) {
+      selectedRepo.value = loaded[0] ?? ''
+      catalogEpoch += 1
+      catalogOwner.cancel()
     }
+    return true
   } catch {
-    repos.value = []
+    return false
   }
 }
 
 function selectRepo(repo: string) {
+  const changed = selectedRepo.value !== repo
   selectedRepo.value = repo
   searchQuery.value = ''
-  if (activeProtocol.value === 'aisp') loadSkills()
-  else loadPrograms()
+  error.value = ''
+  showDropdown.value = null
+  catalogEpoch += 1
+  catalogOwner.cancel()
+  if (changed) {
+    programs.value = []
+    skills.value = []
+  }
+  if (activeProtocol.value === 'aisp') void loadSkills()
+  else void loadPrograms()
 }
 
 async function addRepo() {
   const repo = newRepoInput.value.trim()
-  if (!repo) return
+  if (!repo || addingRepo.value) return
   addingRepo.value = true
   try {
     await apiPost('/aiap-store/repos/add', { repo })
+    if (!viewActive) return
     newRepoInput.value = ''
     await loadRepos()
-    selectRepo(repo)
+    if (viewActive) selectRepo(repo)
   } catch (e: unknown) {
-    alert(e instanceof Error ? e.message : 'Failed to add repository')
+    if (viewActive) alert(e instanceof Error ? e.message : 'Failed to add repository')
   } finally {
+    // Visibility gates notices and refreshes, not a settled operation's lock.
     addingRepo.value = false
   }
 }
 
 async function removeRepo(repo: string) {
   if (!confirm(`Remove '${repo}' from the list?`)) return
+  const removedWasSelected = selectedRepo.value === repo
   try {
     await apiPost('/aiap-store/repos/remove', { repo })
+    if (!viewActive) return
     await loadRepos()
-    if (selectedRepo.value === repo && repos.value.length > 0) {
-      selectRepo(repos.value[0]!)
+    if (viewActive && removedWasSelected) {
+      if (activeProtocol.value === 'aisp') void loadSkills()
+      else void loadPrograms()
     }
   } catch (e: unknown) {
-    alert(e instanceof Error ? e.message : 'Failed to remove repository')
+    if (viewActive) alert(e instanceof Error ? e.message : 'Failed to remove repository')
   }
 }
 
-async function loadPrograms() {
-  loading.value = true
-  error.value = ''
-  try {
-    const repo = selectedRepo.value || ''
-    programs.value = await api<StoreProgram[]>(`/aiap-store/programs?repo=${encodeURIComponent(repo)}`)
-  } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : 'Failed to load'
-  } finally {
-    loading.value = false
+async function loadProgramsFor(repo: string): Promise<boolean> {
+  if (!viewActive) return false
+  const lease = catalogOwner.begin()
+  const epoch = ++catalogEpoch
+  if (ownsCatalog('aiap', repo, epoch, lease)) {
+    loading.value = true
+    error.value = ''
   }
+  try {
+    const loaded = await api<StoreProgram[]>(
+      `/aiap-store/programs?repo=${encodeURIComponent(repo)}`,
+      { signal: lease.signal },
+    )
+    if (!ownsCatalog('aiap', repo, epoch, lease)) return false
+    programs.value = loaded
+    return true
+  } catch (e: unknown) {
+    if (!ownsCatalog('aiap', repo, epoch, lease)) return false
+    error.value = e instanceof Error ? e.message : 'Failed to load'
+    return false
+  } finally {
+    if (ownsCatalog('aiap', repo, epoch, lease)) loading.value = false
+  }
+}
+
+function loadPrograms(): Promise<boolean> {
+  return loadProgramsFor(selectedRepo.value)
 }
 
 async function loadAgents() {
+  if (!viewActive) return
+  const lease = agentsOwner.begin()
+  const epoch = ++agentsEpoch
+  const owns = () => viewActive && agentsEpoch === epoch && agentsOwner.owns(lease)
+  agentCapabilities.value = {}
   try {
-    agents.value = await api<string[]>('/list-apps')
+    const loaded = await api<string[]>('/list-apps', { signal: lease.signal })
+    if (!owns()) return
+    agents.value = loaded
+    await Promise.all(loaded.map(async name => {
+      try {
+        const info = await api<AgentInfo>(`/apps/${encodeURIComponent(name)}`, { signal: lease.signal })
+        if (!owns()) return
+        const allowed = info.capabilities?.resource_mutation !== false
+        agentCapabilities.value[name] = { allowed, note: allowed ? '' : info.capabilities?.resource_mutation_note?.trim()
+          || '单文件入口 Agent 不支持安装资源包，不会创建目录或迁移入口。' }
+      } catch (failure) {
+        if (owns()) agentCapabilities.value[name] = { allowed: false, note: `资源管理能力暂不可用，可重新打开页面重试。${failure instanceof Error ? failure.message : String(failure)}` }
+      }
+    }))
   } catch {
     // non-critical
   }
@@ -216,16 +349,21 @@ function confirmOverwrite(id: string, localV: string, remoteV: string): boolean 
 async function downloadProgram(program: string, remoteV: string, localV: string) {
   const overwrite = !!localV
   if (overwrite && !confirmOverwrite(program, localV, remoteV)) return
-  downloadingMap.value[program] = true
+  const repo = selectedRepo.value
+  const key = operationKey('aiap', repo, program)
+  if (downloadingMap.value[key]) return
+  downloadingMap.value[key] = true
   try {
-    await apiPost('/aiap-store/download', { program, repo: selectedRepo.value, overwrite })
-    downloadedMap.value[program] = true
-    await loadPrograms()  // refresh local_version so the button restates
-    setTimeout(() => { downloadedMap.value[program] = false }, 3000)
+    await apiPost('/aiap-store/download', { program, repo, overwrite })
+    if (!viewActive) return
+    showTemporary(downloadedMap, key)
+    if (activeProtocol.value === 'aiap' && selectedRepo.value === repo) {
+      await loadProgramsFor(repo)
+    }
   } catch (e: unknown) {
-    alert(e instanceof Error ? e.message : 'Download failed')
+    if (viewActive) alert(e instanceof Error ? e.message : 'Download failed')
   } finally {
-    downloadingMap.value[program] = false
+    downloadingMap.value[key] = false
   }
 }
 
@@ -234,26 +372,61 @@ function toggleDropdown(programName: string) {
 }
 
 async function installProgram(program: string, agentName: string) {
+  if (!viewActive || !canInstallTo(agentName)) return
   showDropdown.value = null
-  installingMap.value[program] = true
+  const repo = selectedRepo.value
+  const key = operationKey('aiap', repo, program)
+  if (installingMap.value[key]) return
+  installingMap.value[key] = true
   try {
-    await apiPost('/aiap-store/install', { program, agent_name: agentName, repo: selectedRepo.value })
-    installedMap.value[program] = true
-    setTimeout(() => {
-      installedMap.value[program] = false
-    }, 3000)
+    await apiPost('/aiap-store/install', { program, agent_name: agentName, repo })
+    if (!viewActive) return
+    showTemporary(installedMap, key)
   } catch (e: unknown) {
-    alert(e instanceof Error ? e.message : 'Install failed')
+    if (viewActive) alert(e instanceof Error ? e.message : 'Install failed')
   } finally {
-    installingMap.value[program] = false
+    installingMap.value[key] = false
   }
 }
 
 onMounted(async () => {
   await loadRepos()
-  loadPrograms()
-  loadAgents()
+  if (!viewActive) return
+  if (activeProtocol.value === 'aisp') void loadSkills()
+  else void loadPrograms()
+  void loadAgents()
 })
+
+async function activateView() {
+  if (viewActive) return
+  viewActive = true
+  await loadRepos()
+  if (!viewActive) return
+  if (activeProtocol.value === 'aisp') void loadSkills()
+  else void loadPrograms()
+  void loadAgents()
+}
+
+function deactivateView() {
+  viewActive = false
+  reposEpoch += 1
+  catalogEpoch += 1
+  agentsEpoch += 1
+  reposOwner.cancel()
+  catalogOwner.cancel()
+  agentsOwner.cancel()
+  for (const timer of flashTimers) window.clearTimeout(timer)
+  flashTimers.clear()
+  // Completion notices belong to this visit; real in-flight locks survive it.
+  downloadedMap.value = {}
+  installedMap.value = {}
+}
+
+onActivated(() => {
+  void activateView()
+})
+onDeactivated(deactivateView)
+onBeforeUnmount(deactivateView)
 </script>
 
 <template>
@@ -364,7 +537,7 @@ onMounted(async () => {
                 <a
                   :href="prog.github_url"
                   target="_blank"
-                  rel="noopener"
+                  rel="noopener noreferrer"
                   class="program-link"
                 >{{ displayName(prog.name) }}</a>
               </td>
@@ -397,11 +570,11 @@ onMounted(async () => {
                 <div class="action-cell">
                   <!-- Download / version-aware update -->
                   <button
-                    v-if="downloadingMap[prog.id]"
+                    v-if="downloadingMap[currentOperationKey(prog.id)]"
                     class="btn-sm btn-download" disabled
                   >Downloading...</button>
                   <button
-                    v-else-if="downloadedMap[prog.id]"
+                    v-else-if="downloadedMap[currentOperationKey(prog.id)]"
                     class="btn-sm btn-downloaded" disabled
                   >Done</button>
                   <button
@@ -412,10 +585,10 @@ onMounted(async () => {
                     v-else
                     class="btn-sm"
                     :class="{
-                      'btn-download': dlState(prog.local_version, prog.version).kind === 'new',
+                      'btn-download': dlState(prog.local_version, prog.version).kind === 'new'
+                        || dlState(prog.local_version, prog.version).kind === 'redownload',
                       'btn-update': dlState(prog.local_version, prog.version).kind === 'update',
                       'btn-older': dlState(prog.local_version, prog.version).kind === 'older',
-                      'btn-download': dlState(prog.local_version, prog.version).kind === 'redownload',
                     }"
                     @click="downloadProgram(prog.id, prog.version, prog.local_version)"
                   >{{ dlState(prog.local_version, prog.version).label }}</button>
@@ -423,11 +596,11 @@ onMounted(async () => {
                   <!-- Install -->
                   <div class="install-wrapper">
                     <button
-                      v-if="installingMap[prog.id]"
+                      v-if="installingMap[currentOperationKey(prog.id)]"
                       class="btn-sm btn-install" disabled
                     >Installing...</button>
                     <button
-                      v-else-if="installedMap[prog.id]"
+                      v-else-if="installedMap[currentOperationKey(prog.id)]"
                       class="btn-sm btn-installed" disabled
                     >Installed</button>
                     <button
@@ -441,12 +614,14 @@ onMounted(async () => {
                       class="agent-dropdown"
                     >
                       <div class="dropdown-title">Select Agent:</div>
-                      <div
+                      <button
                         v-for="agent in agents"
                         :key="agent"
                         class="dropdown-item"
+                        :disabled="!canInstallTo(agent)"
+                        :aria-disabled="!canInstallTo(agent)"
                         @click="installProgram(prog.id, agent)"
-                      >{{ agent }}</div>
+                      >{{ agent }}<small v-if="!canInstallTo(agent)">{{ installNote(agent) }}</small></button>
                       <div v-if="agents.length === 0" class="dropdown-empty">
                         No agents available
                       </div>
@@ -487,7 +662,7 @@ onMounted(async () => {
           <tbody>
             <tr v-for="sk in filteredSkills" :key="sk.id">
               <td class="col-name">
-                <a :href="sk.github_url" target="_blank" rel="noopener" class="program-link">{{ sk.id }}</a>
+                <a :href="sk.github_url" target="_blank" rel="noopener noreferrer" class="program-link">{{ sk.id }}</a>
               </td>
               <td class="col-trust">
                 <span v-if="sk.risk_level" class="tag risk-badge" :class="riskClass(sk.risk_level)">{{ sk.risk_level }}</span>
@@ -502,8 +677,8 @@ onMounted(async () => {
               </td>
               <td class="col-actions" @click.stop>
                 <div class="action-cell">
-                  <button v-if="downloadingMap[sk.id]" class="btn-sm btn-download" disabled>Downloading...</button>
-                  <button v-else-if="downloadedMap[sk.id]" class="btn-sm btn-downloaded" disabled>Done</button>
+                  <button v-if="downloadingMap[currentOperationKey(sk.id)]" class="btn-sm btn-download" disabled>Downloading...</button>
+                  <button v-else-if="downloadedMap[currentOperationKey(sk.id)]" class="btn-sm btn-downloaded" disabled>Done</button>
                   <button v-else-if="dlState(sk.local_version, sk.version).kind === 'uptodate'" class="btn-sm btn-uptodate" disabled>Up to date</button>
                   <button
                     v-else
@@ -517,13 +692,13 @@ onMounted(async () => {
                   >{{ dlState(sk.local_version, sk.version).label }}</button>
 
                   <div class="install-wrapper">
-                    <button v-if="installingMap[sk.id]" class="btn-sm btn-install" disabled>Installing...</button>
-                    <button v-else-if="installedMap[sk.id]" class="btn-sm btn-installed" disabled>Installed</button>
+                    <button v-if="installingMap[currentOperationKey(sk.id)]" class="btn-sm btn-install" disabled>Installing...</button>
+                    <button v-else-if="installedMap[currentOperationKey(sk.id)]" class="btn-sm btn-installed" disabled>Installed</button>
                     <button v-else class="btn-sm btn-install" @click="toggleDropdown(sk.id)">Install</button>
 
                     <div v-if="showDropdown === sk.id" class="agent-dropdown">
                       <div class="dropdown-title">Select Agent:</div>
-                      <div v-for="agent in agents" :key="agent" class="dropdown-item" @click="installSkill(sk.id, agent)">{{ agent }}</div>
+                      <button v-for="agent in agents" :key="agent" class="dropdown-item" :disabled="!canInstallTo(agent)" :aria-disabled="!canInstallTo(agent)" @click="installSkill(sk.id, agent)">{{ agent }}<small v-if="!canInstallTo(agent)">{{ installNote(agent) }}</small></button>
                       <div v-if="agents.length === 0" class="dropdown-empty">No agents available</div>
                     </div>
                   </div>
@@ -971,11 +1146,19 @@ onMounted(async () => {
 }
 
 .dropdown-item {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: inherit;
   padding: 8px 10px;
   font-size: 13px;
   cursor: pointer;
   transition: background 0.1s;
 }
+.dropdown-item small { display: block; white-space: normal; color: var(--text-muted); }
+.dropdown-item:disabled { cursor: not-allowed; opacity: .65; }
 .dropdown-item:hover {
   background: var(--accent-bg);
   color: var(--accent);

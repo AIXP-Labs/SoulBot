@@ -1,6 +1,6 @@
 """Tests for EventBus priority ordering."""
 
-import pytest
+import asyncio
 
 from soulbot.bus.events import BusEvent
 from soulbot.bus.event_bus import EventBus
@@ -24,8 +24,7 @@ class TestPriority:
 
         # High priority (10) should be first in subscription list
         # Both execute concurrently via gather, but they're ordered in the list
-        assert "high" in order
-        assert "low" in order
+        assert order == ["high", "low"]
 
     async def test_same_priority_both_execute(self):
         bus = EventBus()
@@ -42,6 +41,44 @@ class TestPriority:
 
         await bus.publish(BusEvent(type="test"))
         assert len(received) == 2
+
+    async def test_priority_orders_exact_prefix_and_wildcard_together(self):
+        bus = EventBus()
+        order = []
+
+        async def exact(event):
+            order.append('exact-0')
+
+        async def prefix(event):
+            order.append('prefix-10')
+
+        async def wildcard(event):
+            order.append('wildcard-100')
+
+        bus.subscribe('agent.response', exact, priority=0)
+        bus.subscribe('agent.*', prefix, priority=10)
+        bus.subscribe('*', wildcard, priority=100)
+        assert await bus.publish(BusEvent(type='agent.response')) == 3
+        assert order == ['wildcard-100', 'prefix-10', 'exact-0']
+
+    async def test_priority_is_scheduling_order_and_handlers_stay_concurrent(self):
+        bus = EventBus()
+        low_started = asyncio.Event()
+        order = []
+
+        async def high(event):
+            order.append('high-start')
+            await low_started.wait()
+            order.append('high-finish')
+
+        async def low(event):
+            order.append('low-start')
+            low_started.set()
+
+        bus.subscribe('agent.response', low, priority=0)
+        bus.subscribe('agent.response', high, priority=100)
+        assert await asyncio.wait_for(bus.publish(BusEvent(type='agent.response')), timeout=1) == 2
+        assert order == ['high-start', 'low-start', 'high-finish']
 
     async def test_priority_on_prefix_subscriptions(self):
         bus = EventBus()

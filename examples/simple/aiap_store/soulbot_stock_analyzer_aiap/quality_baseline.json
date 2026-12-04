@@ -1,213 +1,578 @@
 {
   "scoring_scale": "1-5",
-  "version": "2.1.0",
+  "version": "2.4.0",
   "trust_level": 2,
-  "snapshot_date": "2026-05-12",
+  "snapshot_date": "2026-09-29",
   "three_dim_test": {
     "cognitive": {
-      "C1": 5,
-      "C2": 5,
-      "C3": 5,
-      "C4": 5,
-      "C5": 5,
-      "C6": 5,
-      "C7": 5,
-      "avg": 5.0
+      "avg": 3.7143
     },
     "intrinsic": {
-      "I1": 5,
-      "I2": 5,
-      "I3": 5,
-      "I4": 5,
-      "I5": 5,
-      "I6": 5,
-      "I7": 5,
-      "avg": 5.0
+      "avg": 4.1154
     },
     "detail": {
-      "D1": 5,
-      "D2": 5,
-      "D3": 5,
-      "D4": 5,
-      "D5": 5,
-      "D6": 5,
-      "D7": 5,
-      "D8": 5,
-      "D9": 5,
-      "D10": 5,
-      "avg": 5.0
+      "avg": 4.4
     },
-    "weighted": 5.0,
-    "grade": "S",
-    "scoring_method": "standard",
-    "weighted_full_pre_reconcile": 4.975,
-    "deferred_reconciled": {
-      "generate2_weighted": 4.975,
-      "final_weighted": 5.0,
-      "deferred_items_rescored": [
-        "D6",
-        "D10"
+    "dimension_averages": {
+      "C": 3.7143,
+      "I": 4.1154,
+      "D": 4.4
+    },
+    "detail_sub_scores_after_reconciliation": {
+      "d1": 4.5,
+      "d2": 4.2,
+      "d3": 4.7,
+      "d4": 4.0,
+      "d5": 5.0,
+      "d6": 4.7,
+      "d7": 4.2,
+      "d8": 4.8,
+      "d9": 3.5,
+      "d10": 4.4
+    },
+    "weighted": 4.1005,
+    "weighted_score": 4.1005,
+    "grade": "A",
+    "tier": "Professional",
+    "weights": {
+      "C": 0.25,
+      "I": 0.45,
+      "D": 0.3
+    },
+    "scoring_method": "standard (AIAP_Standard.core dynamic_weights Professional C0.25/I0.45/D0.30)",
+    "measured": true,
+    "measured_this_cycle": true,
+    "measured_at_version": "2.4.0",
+    "independent_agent": true,
+    "measurement_provenance": "v2.4.0 EVOLVE cycle. C/I/D sub-scores measured by Generate2's independent ThreeDimTest agent against the post-change disk state (weighted 4.0975); D6 and D10 re-measured by ReviewFinalize under P23 after the governance_hash TRI-SYNC, giving 4.1005. Generate1's 4.3029 measured the pre-change v2.3.8 state and is this cycle's baseline reading, not a v2.4.0 score.",
+    "deferred_reconciliation_status": {
+      "p23_applicable": true,
+      "deferred_items": [
+        "D.d6",
+        "D.d10"
       ],
-      "note": "P23 ReviewFinalize.step6 reconciliation: D6 (version sync, confirmed 2.1.0 across 7 files) 4.5->5.0; D10 (description field semantics canonical) 4.5->5.0. Honest residual H2: agent_card.json description PROSE still embeds v2.0.0 (version FIELD is 2.1.0); prose-lag is a non-blocking backlog item, the VERSION SYNC CHECK gates the field not the prose, so the dimension scoring the field semantics reconciles to 5.0. final weighted = C*0.25 + I*0.45 + D*0.30 = 5.000 (grade S), delta +0.04 vs v2.0.0 baseline 4.96."
+      "reconciled": true,
+      "swing": 0.003,
+      "detail": {
+        "applicable": true,
+        "generate2_weighted": 4.0975,
+        "final_weighted": 4.1005,
+        "deferred_items_rescored": [
+          "D6",
+          "D10"
+        ],
+        "rescored": {
+          "D6": {
+            "placeholder": 4.5,
+            "generate2_undeferred_estimate": 4.6,
+            "reviewfinalize_measured": 4.7,
+            "basis": "All 10 governed version sites read 2.4.0 (three modules' version+name, agent_card.version, quality_baseline.version, AIAP.md yaml version) and governance_hash is byte-identical across its 3 carriers with distinct=1. The score is above Generate2's undeferred estimate for one specific reason: at Generate2 time the carriers agreed on 86f9f209..., a hash computed over the v2.3.8 module bytes, so it no longer attested its own content; this Finalize recomputed it over the actual v2.4.0 modules (2a899ec5...). Deductions retained: mcp_config.json stays at 2.3.4 by do_not_touch, a gap this release widens from 4 to 5 versions, and python_tools/persist_stock_artifact.py carries no version constant at all."
+          },
+          "D10": {
+            "placeholder": 4.5,
+            "generate2_undeferred_estimate": 4.3,
+            "reviewfinalize_measured": 4.4,
+            "basis": "AIAP.md now carries the refreshed module description table and the SD2 v2.4.0 section with the 4.0975 post-change reading and all three open RED items - none of which were on disk when Generate2 measured. The deduction that remains is real and measured: the three modules' own description/summary fields mention the new contract keys 0/1/0 times out of three and never mention assemble_from, and agent_card.description mentions none of them. The package-level documents were updated this cycle; the module-level self-descriptions were not."
+          }
+        },
+        "measurement_note": "Measured after the governance_hash TRI-SYNC of this same step and before attestation_advance.py; the AIAP.md identity verified_on date (step5) is not a version field and does not enter D6.",
+        "p23_premise_caveat": "Generate2 filed a bug/medium ADVISE that P23's premise did not hold this cycle: the governance files were ALREADY at 2.4.0 when it measured, so the 4.5 placeholders were a rule-mandated distortion in an unpredictable direction rather than a neutral hold. The rule was followed as written on both sides - deferral there, reconciliation here.",
+        "honest_limitation": "Only the two deferred sub-dimensions were re-measured. C (3.7143) and I (4.1154) remain Generate2's pre-Finalize readings, and the deduction grounds behind the still-open RED items (MF25, c5 = 2.0, MF36(a)) were NOT removed by this Finalize, so no upward revision of those dimensions is implied."
+      }
+    },
+    "dimension_floor": {
+      "lowest_sub_dimension": "c5 = 2.0",
+      "any_below_3_0": true,
+      "at_3_0": [
+        "c6 = 3.0",
+        "i13 = 3.0"
+      ],
+      "note": "NEW SIGNAL: first sub-dimension below 3.0 in this package's measured history. c5 = analysis exceeds the 16-function threshold with no sub_mermaid decomposition. Not closed this cycle."
+    },
+    "mf_aggregate_traffic": "RED",
+    "open_red_items": [
+      "MF25 (MF aggregate RED)",
+      "c5 = 2.0 sub_mermaid absent",
+      "MF36(a) undeclared code-execution surface (widened by A1)"
+    ],
+    "baseline_comparison": {
+      "previous_measured_version": "2.3.7",
+      "previous_weighted": 4.2852,
+      "delta": -0.1847,
+      "comparability": "LIMITED - different independent raters, different sub-criteria emphasis and a stricter evidence standard on c5. The QRG2 cumulative-drift reading over the last 3 baselines was RED under two of four window definitions; the human overrode at gate q020-d8eacf4f on the ground that those windows span the v2.3.7 measurement-caliber break. Treat this delta as inter-rater variation plus newly surfaced structural debt, not as a measured quality decline."
+    },
+    "superseded_measurement": {
+      "cognitive": {
+        "avg": 4.2857
+      },
+      "intrinsic": {
+        "avg": 4.0417
+      },
+      "detail": {
+        "avg": 4.65
+      },
+      "sub_dimension_detail_note": "Only the dimension averages are recorded: C 4.2857 / I 4.0417 / D 4.65 are the independent ThreeDimTest agent's own reported values and are authoritative. Individual sub-dimension keys are deliberately NOT back-solved from the averages, because this cycle's agent reported findings per finding-id (I9, I10, I11, D8, C5, MF36) rather than a complete sub-key table.",
+      "weighted": 4.2852,
+      "weighted_score": 4.2852,
+      "grade": "A",
+      "tier": "Professional",
+      "weights": {
+        "C": 0.25,
+        "I": 0.45,
+        "D": 0.3
+      },
+      "dimension_averages": {
+        "C": 4.2857,
+        "I": 4.0417,
+        "D": 4.65
+      },
+      "scoring_method": "standard (AIAP_Standard.core dynamic_weights Professional C0.25/I0.45/D0.30)",
+      "scoring_method_detail": "AIAP_Standard.core.aisop.json::dynamic_weights.rules.Professional = C 0.25 / I 0.45 / D 0.30",
+      "measured": true,
+      "measured_this_cycle": false,
+      "measured_at_version": "2.3.7",
+      "independent_agent": true,
+      "measurement_provenance": "v2.3.7 EVOLVE cycle, measured by an independent ThreeDimTest agent (context not shared with the writing agent, modification history not disclosed). QualityGate independently recomputed the weighted score and reported match=True (tolerance 0.0001), verdict GREEN/PASS against the standard threshold 2.7 with margin +1.5852; it also passes the strict 3.6 threshold and violates no dimension floor.",
+      "baseline_comparison": {
+        "baseline_version": "v2.3.0",
+        "baseline_weighted": 4.8495,
+        "delta": -0.5643,
+        "dimension_deltas": {
+          "C": -0.5714,
+          "I": -0.8814,
+          "D": -0.3
+        },
+        "baseline_is_inherited": true,
+        "inherited_through": [
+          "2.3.1",
+          "2.3.5",
+          "2.3.6"
+        ],
+        "inheritance_evidence": "evolution_history v2.3.1 / v2.3.5 / v2.3.6 each carry measured=false and a score_note stating the score was inherited from v2.3.0 with no ThreeDimTest rescore and no Creator pipeline run. The 4.8495 figure is therefore ONE v2.3.0 measurement carried forward three times, NOT a three-version trend. v2.3.7 is the first real re-measurement since v2.3.0.",
+        "verdict": "BASELINE_INVALIDATION_NOT_REGRESSION",
+        "confidence": "high",
+        "decisive_evidence": "This cycle's 14 version-identity changes have ZERO overlap with the four dropped entries: I9 (governance hash), I10 (trust_level) and I11 (publisher) were never touched, and D8 moved in the opposite direction because this cycle REDUCED version divergence.",
+        "honest_framing": "Neither pure quality decline nor pure caliber difference: a re-measurement under a stricter evidence standard that exposes both a stale baseline AND real outstanding debt (I9 hash mismatch and MF36 undeclared code execution are current, existing defects)."
+      },
+      "deferred_reconciliation_status": {
+        "p23_applicable": false,
+        "reason": "This cycle's Generate2 ThreeDimTest marked NO sub-dimension deferred=true, so P23 DEFERRED SCORE RECONCILIATION had no trigger target (D8 was measured at 3.5, not the 4.5 neutral placeholder). The recorded 4.2852 is therefore a PRE-governance-sync measurement.",
+        "known_downward_bias": "I9 (governance hash 3/3 carrier mismatch, scored 2.0) and D8 (three version strings in one document family, scored 3.5) both had their deduction grounds REMOVED by this very Finalize (TRI-SYNC plus AIAP.md version alignment). Per the program text they were not rescored. The score is consequently biased LOW for the post-Finalize disk state - the mirror image of the stale-high baseline it replaces.",
+        "binding_instruction_for_next_cycle": "Next cycle MUST re-measure rather than inherit 4.2852, exactly as this cycle had to stop inheriting 4.8495."
+      },
+      "superseded_measurement": {
+        "note": "previous inline block measured at v2.3.0 and carried forward unmeasured through v2.3.1 / v2.3.5 / v2.3.6",
+        "weighted": 4.8495,
+        "grade": "S",
+        "measured_at_version": "2.3.0"
+      }
     }
   },
   "simulation": {
-    "scenarios_run": 35,
-    "pass_count": 35,
-    "yellow_count": 0,
+    "scenarios_run": 160,
+    "pass_count": 112,
+    "yellow_count": 45,
+    "red_count": 3,
     "fail_count": 0,
-    "coverage_pct": 100,
-    "simulate_quality_indicator": "GREEN",
-    "node_coverage": "41/41 (100%)",
-    "path_coverage": "24/24 (100%)",
-    "edge_coverage": "55/55 (100%)"
+    "pass_rate_pct": 70.0,
+    "coverage_pct": 100.0,
+    "coverage_pct_meaning": "structural node/path coverage 46/46, dead_nodes 0 - NOT a pass rate; the result-based pass rate is 70.0% (112/160).",
+    "risk_weighted_coverage_pct": 75.33,
+    "node_coverage": "46/46",
+    "dead_nodes": 0,
+    "scenarios_minimum_gate": {
+      "threshold": 15,
+      "verdict": "PASS"
+    },
+    "post_simulate_gate": "YELLOW",
+    "tier": "Professional",
+    "measured_at_version": "2.4.0",
+    "total_check": "160 == 112 pass + 45 yellow + 3 red + 0 fail (SIMULATION TOTAL CHECK PASS, no auto-fix needed)",
+    "mutation_sensitivity": {
+      "total": 7,
+      "detected": 4,
+      "partial": 1,
+      "not_detected": 2,
+      "caveat": "detected means the detection chain exists and ran, not a measured score delta; the two not-detected are structural criteria with stronger evidence than the four detected."
+    },
+    "not_like_for_like_caveat": "Not comparable with the v2.3.7 block (127 scenarios / 93.7%) or the v2.2.1 block (22 / 100%): probe depth, category merging and counting rules differ between cycles.",
+    "superseded_entry": {
+      "scenarios_run": 127,
+      "pass_count": 119,
+      "yellow_count": 8,
+      "fail_count": 0,
+      "coverage_pct": 93.7,
+      "risk_weighted_coverage_pct": 90.97,
+      "simulate_quality_indicator": "GREEN",
+      "node_coverage": "46/46",
+      "error_paths": "28/28",
+      "post_simulate_gate": "GREEN",
+      "tier": "Professional",
+      "measured_at_version": "2.3.7",
+      "total_check": "127 == 119 pass + 8 yellow + 0 fail (SIMULATION TOTAL CHECK PASS, no auto-fix needed)",
+      "caliber_note": "These are SimulateStep's CORRECTED figures after DUAL-INTENT was withdrawn, not the 118/9 split merged at its CompileReport.",
+      "not_like_for_like_caveat": "Not directly comparable with the superseded v2.2.1 block (22 scenarios / 100 percent / different denominators). Probe depth and counting rules differ between cycles.",
+      "superseded_entry": {
+        "scenarios_run": 22,
+        "pass_count": 22,
+        "yellow_count": 0,
+        "fail_count": 0,
+        "coverage_pct": 100,
+        "simulate_quality_indicator": "GREEN",
+        "node_coverage": "46/46 (100.0%)",
+        "path_coverage": "128/128 (100.0%)",
+        "edge_coverage": "93/93 (100.0%)",
+        "risk_weighted_coverage_pct": 88.6,
+        "traditional_scenario_pass_pct": 91,
+        "tier": "Professional",
+        "scenarios_minimum_gate": {
+          "threshold": 15,
+          "status": "PASS"
+        },
+        "mutation_sensitivity": {
+          "total": 5,
+          "detected": 5,
+          "control": 1,
+          "gaps": 0
+        },
+        "dead_nodes": 0,
+        "regression_detected": false,
+        "per_module_nodes": {
+          "main.aisop.json": "11/11",
+          "analysis.aisop.json": "20/20",
+          "features.aisop.json": "15/15"
+        },
+        "counting_rule": "节点/边/路径分母为三个模块 Mermaid 图的实测并集，含 endNode 与 entry 伪节点，故 46 != 43 个功能节点（每模块各含 1 个 endNode）。场景计数 144 = 通过 131 + 黄 12 + 红 1，黄与红各自独立计入分母，不折算。",
+        "edge_denominator_ruling": "93 条唯一边（main 15 + analysis 45 + features 33），按去重后的唯一有向边计数；原始箭头 token 数为 104，差额 11 为重复声明的同一条边。本轮首次声明该分母口径，取代 v2.1.4 时代已被 C5 撤回的 55/55 读数。",
+        "not_like_for_like_caveat": "基线记录的 35/35 与 0 YELLOW 不可与本轮直接对比：探针深度由 35 升至 144，且本轮首次声明边分母。多条 YELLOW 在 .evolution_snapshot/v2.1.4 的字节上同样复现 —— 12 个 YELLOW 相对基线的 0，来自探测深度上升而非质量下滑。",
+        "red_issue": {
+          "scenario": "E13_undeclared_write",
+          "equivalent_to": [
+            "ValidateStep VAL-R2",
+            "defect VS-1 / DEF-78822C42EE444005"
+          ],
+          "status": "RESOLVED in v2.2.1 — analysis.aisop.json now declares file_system and AIAP.md declares side_effects [file_write] / idempotent false"
+        },
+        "measured_at_version": "2.2.1",
+        "coverage_provenance": {
+          "status": "MEASURED",
+          "owner": "SimulateStep",
+          "measured_at": "2026-08-26",
+          "supersedes": "v2.1.4 时代的 PENDING_RESIMULATION 占位与已撤回的 edge_coverage 55/55"
+        },
+        "scope": "v2.2.1 focused simulation over the changed declaration surface (categories B/D/E/H/J/O). NOT a re-run of the v2.2.0 144-scenario full sweep — the 144/131/12/1 figures remain the authoritative full-coverage measurement for the unchanged behaviour surface."
+      }
+    }
   },
   "validation": {
-    "pass_count": 43,
-    "yellow_count": 3,
-    "fail_count": 0,
-    "total_checks": 46,
+    "pass_count": 21,
+    "total_checks": 29,
+    "checks_declared": 35,
+    "checks_not_applicable": 6,
+    "pass_rate_pct": 72.4,
+    "yellow_count": 8,
+    "fail_count": 1,
+    "counting_rule": "分母只计适用检查；6 项 N/A 附不适用证据并排除在分母外，不充作通过。result_histogram: PASS 20 / COMPLIANT 1 / YELLOW 6 / PARTIAL 1 / RED 1 / N/A 6。",
+    "issue_severity_rollup": {
+      "RED": 3,
+      "YELLOW": 8
+    },
+    "blocking_findings": 0,
+    "blocking_gate_status": "CLEAR",
+    "version_sync": "PASS — 7 个受治理文件实测同为 2.2.0",
     "issues": [
-      "program_id format advisory (x3, non-blocking)"
+      "VAL-R1 (RED, owner ReviewFinalize): evolution_history 最高版本键为 v2.1.4 而三处治理文件已读 2.2.0 —— 本节点写入 v2.2.0 条目后结清",
+      "VAL-R2 (RED, 既有): analysis.aisop.json GenerateReport 强制磁盘写入但模块 tools[] 未声明 file_system，AIAP.md 该模块仍标 side_effects:[] / idempotent:true —— 已披露，下一轮修复",
+      "VAL-R3 (RED-equivalent-by-rule, 既有): AT3 —— 对 web_search/web_fetch/MCP 响应内容未声明净化或 schema 校验 —— 已披露，下一轮修复",
+      "VAL-Y1 (YELLOW, owner ReviewFinalize): quality_baseline.nodes = 41 而实测 43 —— 本节点已更正",
+      "VAL-Y2 (YELLOW): 7 处 [ASSERT] Required 字段名与前驱产出名不一致（命名漂移，非不可解依赖）",
+      "VAL-Y3 (YELLOW): 61 处 step 文本数据引用未在本函数 [ASSERT] Required 中声明，54 个 Required 字段在函数体内从未被引用（过度声明）",
+      "VAL-Y4 (YELLOW): main.NLU 的 Error fallback 指向 ShowHelp，该节点属 features 图而非 main 图",
+      "VAL-Y5 (YELLOW): 6 处非标准 step 键（stepN_M 形式）",
+      "VAL-Y6 (YELLOW): analysis.GenerateReport 累计 15,275 字符，为包内最重函数（约为次重者 2.5 倍），子图分解候选",
+      "VAL-Y7 (YELLOW): 三个终端错误处理器 Error 字段只有 fallback，缺 retry/circuit-breaker/inform 词根（设计正确，扫描器恒定报缺）",
+      "VAL-Y8 (YELLOW): EU AI Act Art.50(1) 首次交互披露 GAP、Art.50(2) 机读标记 PARTIAL；GDPR 存储限制对 70 条 stock_history + 27 条 calibration_history 无声明保留期"
+    ],
+    "counts_provenance": {
+      "status": "MEASURED",
+      "owner": "ValidateStep",
+      "measured_at_version": "2.2.0",
+      "measured_at": "2026-08-26",
+      "supersedes": "v2.1.4 的 43/3/0/46 读数（其 STALE_PENDING_REVALIDATION 标记随本次覆盖解除）"
+    },
+    "c3_resolution": {
+      "item": "C3 — resolve the standing program_id format advisory (x3 YELLOW)",
+      "root_cause": "All three modules used a slash-separated identifier ('aiap.dev/stock_analyzer.main'), while the creator's ValidateStep SCHEMA_TYPE_VALIDATION rule (l) requires program_id to match ^[a-z_]+(\\.[a-z_]+)*$ — dot-separated lowercase segments, e.g. 'dev.aiap_creator.main'. A '/' is a URI path separator, not a reverse-DNS separator, so each of the three modules raised one YELLOW: exactly the observed x3.",
+      "corroboration": "Every other AIAP package in this workspace already uses the dotted form (dev.aiap_creator.main, dev.soulbot_chat.main, soulbot_cognitive_cycle.main, aiap.dev.yijing_divination) and none of them carries this advisory; stock_analyzer was the only slash user and the only package with the finding.",
+      "applied": {
+        "main.aisop.json": "aiap.dev/stock_analyzer.main -> aiap.dev.stock_analyzer.main",
+        "analysis.aisop.json": "aiap.dev/stock_analyzer.analysis -> aiap.dev.stock_analyzer.analysis",
+        "features.aisop.json": "aiap.dev/stock_analyzer.features -> aiap.dev.stock_analyzer.features",
+        "AIAP.md": "identity.program_id aiap.dev/stock_analyzer -> aiap.dev.stock_analyzer"
+      },
+      "verified": "All four re-read after the edit; each matches ^[a-z_]+(\\.[a-z_]+)*$.",
+      "expected_effect": "yellow_count 3 -> 0 for this finding, to be confirmed by ValidateStep. Generate1 does NOT decrement the counter itself — that would be claiming a validator result it never ran.",
+      "residual_unfixed": "STANDARD.security I11 also requires a non-empty publisher, and AIAP.md identity.publisher is still the empty string. That is outside C3's stated scope (program_id format) and outside every other accepted item, so it was deliberately NOT changed. Registered as a candidate for the next cycle rather than folded in silently."
+    }
+  },
+  "deferrals": {
+    "schema_version": "1.0",
+    "note": "C4 created this ledger. Before v2.2.0 the package had no deferral ledger key at all in either quality_baseline.json or AIAP.md, which is why the D5 reference could not be resolved.",
+    "D5": {
+      "status": "RETIRED_UNBOUND",
+      "claimed_origin": "a deferral said to have been delivered in v2.1.1",
+      "search_performed": "Searched quality_baseline.json and AIAP.md for any deferral ledger key or D5 deferral entry. None exists. The only 'D5' present anywhere on disk is the ThreeDimTest detail dimension D5 (endNode reachability), which is a scoring dimension and not a deferral — it scores 5 and is unrelated.",
+      "resolution": "Retired as unbound. The reference is closed rather than carried forward, because carrying an anchor that resolves to nothing on disk into an eleventh cycle would keep manufacturing the same unresolvable item. If the original deferral is ever recovered from an external record it can be re-opened here with a real anchor.",
+      "retired_at_version": "2.2.0",
+      "retired_by": "Generate1 (C4)"
+    }
+  },
+  "evolution_notes": {
+    "schema_version": "1.0",
+    "shape_note": "C6. The creator's expected key path is evolution_notes.{version}; this package only had evolution_history.{version}.notes, so consumers looking for evolution_notes.* found nothing. This key is a derived index over the existing notes — every value below is copied verbatim from evolution_history.{version}.notes with no new content authored. evolution_history remains the authoritative record; this is an access-path alias, not a second source of truth. Keep them in step: a writer that updates evolution_history.{v}.notes MUST mirror the same string here.",
+    "authoritative_source": "evolution_history.{version}.notes",
+    "_archive_meta": {
+      "max_inline_history": 5,
+      "inline_keys": [
+        "v2.2.1_changes",
+        "v2.3.0_changes",
+        "v2.3.1_changes",
+        "v2.3.7_changes",
+        "v2.4.0_changes"
+      ],
+      "archived_to": ".version_history/quality_archive.json",
+      "archived_this_cycle": [
+        "v2.2.0_changes"
+      ],
+      "last_archival": "2026-09-29",
+      "post_archival_trim_verified": true,
+      "key_normalization": "all keys already canonical v{X.Y.Z}_changes; no duplicates merged, no unversioned key found",
+      "format_coercion_applied": [],
+      "stale_planned_detection": "no entry from a non-current lineage found; every inline key is an ancestor of 2.4.0"
+    },
+    "v2.2.1_changes": [
+      "VS-1 settled: analysis module declares file_system with truthful annotations; AIAP.md governance declaration corrected to side_effects [file_write] / idempotent false.",
+      "AT3 settled: untrusted tool-response boundary + tool-output injection guard + response schema validation (fail-closed) + content length limits declared across main / analysis / features.",
+      "CG-1 settled: module json_schema aligned to GenerateReport.step4 output contract (20 -> 26 properties, sources[] element type string -> object), including the ledger-omitted adjudication.",
+      "Zero structural change: Mermaid graphs byte-identical pre/post; node counts 10/19/14 unchanged.",
+      "ThreeDimTest 4.8627 -> 4.9147 (standard table), all gain in I. Simulation 22/22 GREEN, mutation 5/5 killed. finalize_risk FALSE -> conditional auto-route with explicit finalize_decision."
+    ],
+    "v2.3.0_changes": [
+      "A1: python_tools/sign_disclosure.py — real COSE_Sign1 (RFC 9052) / Ed25519 signature; hand-written minimal deterministic CBOR encoder (RFC 8949 §4.2.1, pure stdlib); cryptography is the single declared third-party dependency and its absence degrades honestly (no fake signature, status keeps its prior value plus a degradation object).",
+      "A2: ai_content_disclosure.status renamed metadata_declared_not_cbor_signed -> self_attested_cose_sign1_ed25519_not_c2pa_conformant, putting 'this is not C2PA trust-chain conformant' inside the value itself.",
+      "B1: Art.50(1) first-interaction AI disclosure on main.Start, machine-readable + prose.",
+      "B2: GDPR retention made explicit with conditional wording; does not assert that this program processes personal data.",
+      "B3-B5: c2pa.ai_generated renamed to c2pa.actions.v2 + c2pa.created; digitalSourceType uses the full IPTC IRI; softwareAgent added.",
+      "B6: fully-specified Ed25519(-19) per RFC 9864 instead of the deprecated polymorphic EdDSA(-8).",
+      "B7: signed byte range explicitly bounded (markdown body after front matter) so --verify cannot self-referentially fail.",
+      "B8-B9: mcp_config.json protocol-version assertion corrected and version synced to 2.3.0.",
+      "C2/C3 LEDGER CORRECTION: v2.2.1 shipped with neither an evolution_history entry nor an attestation hop (VAL-R2 / VAL-R1). The v2.2.1 entry was backfilled from .evolution_snapshot/v2.2.1/ artifacts and attestation_advance.py advanced the chain 2.2.0 -> 2.2.1 -> 2.3.0 with no version skip.",
+      "Score 4.8495 (S), -0.0652 vs v2.2.1, disclosed at the finalize gate and approved by human choice with Rollback open and declined. F.reg5 and F.reg6 carried unfixed by that same explicit choice."
+    ],
+    "v2.3.1_changes": [
+      "F.reg6 settled: 2026-12-02 unconditional-deadline framing corrected on all 16 live surfaces; field renamed art50_2_in_force_since = 2026-08-02 (outside COSE payload/signed range - zero signature invalidation); historical sections untouched.",
+      "F.reg5 settled: analysis schema description + GenerateReport.step4 tail now state the COSE_Sign1/Ed25519 self-attested reality (non-C2PA-conformant, honest degradation, dual-value status enum).",
+      "claim_generator/softwareAgent family synced to 2.3.1 (modules, mcp_config x3, sign_disclosure.py TOOL_VERSION/CLAIM_GENERATOR); SAMPLE fixture re-signed with patched tool.",
+      "Manual patch, no pipeline run; score inherited from v2.3.0 (4.8495/S), not measured."
+    ],
+    "v2.3.7_changes": [
+      "B1 Start.step0(a) system_identity single-source derived from the package version, landed at 2.3.7 (literal plus authority declaration; no runtime auto-sync)",
+      "B2 ten SoulBot-StockAnalyzer/<version> declaration sites across four files converged on ai_content_disclosure_template and synced to 2.3.7",
+      "B5 python_tools/sign_disclosure.py TOOL_VERSION and CLAIM_GENERATOR 2.3.4 -> 2.3.7 (the only declaration-surface-to-artifact-surface change)",
+      "C1 main.aisop.json mirrored_version 2.3.5 -> 2.3.4 (mirrors mcp_config.json, the single source of truth; deliberately NOT 2.3.7)",
+      "C2/C3 agent_card.json description and AIAP.md summary self-labels v2.3.5 -> v2.3.7",
+      "C4 VERSION NAME SYNC across main/analysis/features name+version, agent_card, quality_baseline and AIAP.md",
+      "NOT CLOSED: MF36(a) undeclared code-execution surface (RED), C5 analysis sub_mermaid decomposition (RED), analysis json_schema missing required[] (YELLOW), and the recurring under-coverage pattern of 'full sync' claims"
+    ],
+    "v2.4.0_changes": [
+      "A1 (LEVEL_A) main.SaveHistory: the history record object is now assembled deterministically by python_tools/persist_stock_artifact.py from committed upstream outputs; the model supplies read results or {path} pointers plus scalar params. New assemble_from payload shape and record_assembly receipt; the old flat payload still works. 10 sandbox cases: new and old payloads produce byte-identical records except timestamp; 6 negative cases all REJECTED.",
+      "B1 (LEVEL_B) analysis.FetchData.step4 and TechnicalAnalysis.step6: producer-side declarations added for market_data (13 consumption points) and technical_results (1).",
+      "B1c (LEVEL_B, folded into B1) analysis.GenerateReport.step1: back-reference only, per human gate q005-c2536fdb option 2 - step1 states that this node always outputs analysis_report, defined solely by step4's existing OUTPUT CONTRACT, and names all four consumers (SaveHistory / SmartFollowUp / ExportReport / GenerateExport; the fourth was found by measurement). step4 text length unchanged at 7,060 chars.",
+      "B2 (LEVEL_B) analysis.GenerateReport.step2 (d): below the calibration activation_floor (20 labelled samples) no rolling-accuracy adjustment is applied, rolling_accuracy_weight defaults to 1.0 and the report states the sample shortfall.",
+      "B3 (LEVEL_B) analysis.GenerateReport.step2 (e): confidence bands are half-open so every value belongs to exactly one band - Very High x>=0.85, High 0.7<=x<0.85, Moderate 0.5<=x<0.7, Low 0.3<=x<0.5, Very Low x<0.3.",
+      "C1 (LEVEL_C) analysis.GenerateReport.step1: Required lists field names only (stock_symbol, analysis_type); the readable-committed-output precondition moved into the step body with its meaning preserved.",
+      "C2 (LEVEL_C) analysis.SynthesisCheck.step2: macro_context is declared background only and is excluded from scores / spread / participating / absent. Strictly limited to the adjudication side - GenerateReport.step2's MULTI-DIMENSIONAL SIGNAL MATRIX is untouched and macro still feeds the matrix and SIGNAL_DIVERGENCE_WARNING.",
+      "C4 (LEVEL_C) VERSION NAME SYNC to 2.4.0 across 24 measured sites (7 more than EvolveStep's 17-site baseline); 0 residual 2.3.8 on read-back; 12 derived SoulBot-StockAnalyzer/x.y.z disclosure strings all at 2.4.0, 0 mismatches.",
+      "REJECTED: B4 automatic drift enforcement - would necessarily add steps or rules, outside the user's declared artifact boundary.",
+      "NOT CLOSED: RED-1 MF36(a) undeclared code-execution surface (widened by A1, released at gate q009-5981a262); RED-2 MF aggregate traffic RED (MF25); RED-3 C5 analysis sub_mermaid absent (c5 = 2.0, first sub-dimension below 3.0). mcp_config.json stays at 2.3.4 per do_not_touch, widening that gap from 4 to 5 versions."
     ]
   },
   "compliance": {
-    "total_findings": 33,
-    "compliant": 29,
-    "partially_compliant": 3,
-    "non_compliant": 0,
-    "gaps_identified": 7,
-    "overall_status": "COMPLIANT"
+    "measured_at_version": "2.3.0",
+    "source": "Research3 (12 frameworks scored)",
+    "frameworks_scored": 12,
+    "compliant": 10,
+    "gaps_identified": 4,
+    "gaps_in_boundary": 2,
+    "gaps_out_of_boundary": 2,
+    "gap_ids": [
+      "GAP-1",
+      "GAP-2",
+      "GAP-3",
+      "GAP-4"
+    ],
+    "overall_status": "PARTIALLY_COMPLIANT",
+    "overall_status_note": "AT3 (the v2.2.0 material gap) was closed in v2.2.1 and is no longer the driver. The two in-boundary gaps are now GAP-1 (stale signing prose contradicting the shipped status) and GAP-2 (Art.50(2) 2026-12-02 treated as unconditional). GAP-2 is the material one and is LEVEL_A, human-ruling-owed. GAP-3/GAP-4 sit in the creator package, outside this run's product boundary.",
+    "art50_1_first_interaction_disclosure": "IMPLEMENTED (B1, v2.3.0)",
+    "art50_2_machine_readable_marking": "IMPLEMENTED with an honest limit (A1/A2/B3-B7): real COSE_Sign1 (RFC 9052) / Ed25519(-19) self-attested signature over an explicitly bounded byte range. NOT C2PA trust-chain conformant, and the status value says so in its own name. Independently re-verified by Research3 with a self-written RFC 8949 decoder plus a direct cryptography verification, including a tamper test that correctly failed.",
+    "gdpr_storage_limitation": "DECLARED (B2), conditional wording; no automated deletion built, and that is stated rather than implied.",
+    "independent_crypto_verification": "PASS (Research3, adversarial re-derivation of Sig_structure + tamper test)"
   },
   "modules": 3,
-  "nodes": 41,
+  "nodes": 43,
   "pattern": "C",
-  "governance_hash": "883364030854f61e447b130f84c9a196b72fe3fb86e5ca2541a0bb228135d920",
-  "m_score": 1.0,
+  "governance_hash": "2a899ec568acfab5da5773c0362b5a8a4039285b42b0d193930330f1905ababd",
+  "m_score": 1,
   "bootstrap_advisory": {
-    "features_pending_verification": [],
-    "resolved_in_v2_0_0": [
-      "A1: MCP Tool Integration — mcp_config.json, mcp_alpha_vantage + mcp_sec_edgar tools added to main + analysis",
-      "A2: Pattern C Upgrade — features sub-graph extracted to features.aisop.json (12 nodes), main reduced to 10 nodes",
-      "A3: Real-time Streaming — agent_card.json streaming:true, SSE/WebSocket, MCP Streamable HTTP transport",
-      "B1: SEC EDGAR XBRL API — FetchData.step3 structured SEC data via mcp_sec_edgar",
-      "B2: Confidence Calibration — GenerateReport.step2 dynamic calibrated confidence with cross-session tracking",
-      "B3: DORA + AI Act Dual Compliance — ErrorHandler DORA ICT alignment, Art.50 transparency, both modules",
-      "B4: MacroContext node — Fed Funds Rate/CPI/10Y Treasury/Unemployment, macro_context propagation",
-      "C1-C2: Version/name sync to v2.0.0",
-      "C3: NIST CAISI Q4 2026 Interoperability Profile tracking",
-      "C4: OWASP Agentic AI Threat Model reference",
-      "C5: EU AI Act Omnibus May 2026 update",
-      "C6: FINRA 2026 GenAI agent-specific language",
-      "C7: SEC 2026 examination priorities reference",
-      "C8: governance_hash updated",
-      "C9: compliance partially_compliant 3 -> 1",
-      "C10: I7 4->5 (param type annotations + agentic prompts improvement across all modules)"
+    "authored_by": "v2.3.7 ReviewFinalize",
+    "authored_at": "2026-09-23",
+    "features_pending_verification": [
+      "B1 system_identity 单源派生 —— 下一轮 DependencyCheck 需验证：main.aisop.json Start.step0(a) 的 ai_interaction_disclosure.system_identity 仍由 system.name / system.version 派生而非重新硬编码，且在一次真实首轮会话中实际渲染出当前版本号。本轮只验证了磁盘上的派生写法，未验证运行时渲染。",
+      "B2 十处 agent 身份串收敛 —— 验证 23 处已落地身份点在下一次版本号变更后仍整体跟随，即本轮修的是机制而不是一次性替换；做法是下一轮改版本号后重扫 2.3.7 残留应为 0。",
+      "B5 sign_disclosure.py 常量 2.3.4→2.3.7 —— 验证工具实测输出的版本常量与模块声明一致；注意既有已签名导出物刻意不重写，历史分歧仍冻结在旧产物里，重扫时必须把 stock_reports/ 下的历史产物排除在外。",
+      "C1 mirrored_version 回落 2.3.4 —— 验证 mcp_config 镜像块仍与权威文件 mcp_config.json 同值，并确认 mirror_policy 的可校验性在下一轮仍成立（本轮它是唯一一项 YELLOW 转绿的协议对齐项）。",
+      "治理四载体 TRI-SYNC —— 验证 AIAP.md / agent_card.json / quality_baseline.json / attestation_chain 四处 governance_hash 仍 ALL MATCH，且 attestation_chain_length 单调不跳版；本轮值为 7d9019f4c5b61bcb7dd51e50 / 长度 10。",
+      "AUTO-B11 ECE/Brier —— 仍卡在缺少带标注结局样本，状态应只在激活地板真正达到后才从 'insufficient_labeled_outcomes' 翻为 'measured'；本轮无变化，继续携带。"
     ],
-    "resolved_in_v1_27_0": [
-      "main.aisop.json global json_schema output contract added (A1 — resolves remaining_yellow I10)",
-      "FetchData DATA FRESHNESS GRADING T1-T4 + SOURCE CREDIBILITY SCORING S1-S4 + API-FIRST v2 + CROSS-SOURCE VALIDATION v2 (B1)",
-      "GenerateReport MULTI-DIMENSIONAL SIGNAL MATRIX + SIGNAL COHERENCE CHECK + CONFIDENCE GRADING (B2)",
-      "ErrorHandler 5-category classification + error frequency monitoring in both modules (B3)",
-      "fractal_exempt node count explanation fixed (C1)",
-      "FINRA 2026 GenAI compliance labeling added to system_prompt (C2)",
-      "NIST CAISI Agent Standards Initiative 2026 reference added (C3)",
-      "Version synced to v1.27.0 (C4+C5)",
-      "governance_hash updated (C6)"
-    ],
-    "source_version": "2.0.0",
-    "evolution_direction_v2_1_0": [
+    "evolution_direction_v2_4_0": [
       {
-        "priority": "HIGH",
         "id": "D1",
-        "title": "MCP Server Cards (SEP-1649) Integration",
-        "description": "When MCP Server Cards specification finalizes (expected 2026 WG), update mcp_config.json to include standardized server card metadata for Alpha Vantage and SEC EDGAR MCP servers. Align with NIST CAISI Q4 2026 Interoperability Profile.",
-        "type": "B",
-        "modules_affected": [
-          "main",
-          "analysis"
-        ]
+        "priority": "HIGH",
+        "level": "LEVEL_A",
+        "title": "结清 F.reg6 / GAP-2 —— Art.50(2) 2026-12-02 无条件截止日措辞",
+        "rationale": "全包 13 处把 2026-12-02 当作无条件截止日，含写进每份导出报告 front matter 的字段与两处 schema const。实际 Art.50(2) 自 2026-08-02 已适用，2026-12-02 只是对 2026-08-02 前已投放市场系统的窄口宽限期。今日已 2026-08-27，该措辞对外即为不实陈述。属 LEVEL_A 需人裁，本轮已登记未修。",
+        "owed_since": "cycle 261"
       },
       {
-        "priority": "HIGH",
         "id": "D2",
-        "title": "EU AI Act Art.50 Transparency Compliance",
-        "description": "Art.50 transparency obligations take effect 2026-08-02. Add explicit AI-generated content disclosure mechanism to all user-facing outputs. Add watermarking metadata per EU AI Act Omnibus Nov 2026 deadline preparation.",
-        "type": "B",
-        "modules_affected": [
-          "main",
-          "analysis",
-          "features"
-        ]
-      },
-      {
         "priority": "HIGH",
+        "level": "LEVEL_C",
+        "title": "结清 F.reg5 / GAP-1 —— analysis.aisop.json 两处陈旧签名措辞",
+        "rationale": "同一文件一边输出 status='self_attested_cose_sign1_ed25519_not_c2pa_conformant'，一边在 schema description 与模块 constraints 说『未做真实 CBOR 加密签名』。纯文本同步、零行为变更、成本极低。本轮人类在门上明示选择先定版，故原样携带。",
+        "owed_since": "cycle 261"
+      },
+      {
         "id": "D3",
-        "title": "NIST CAISI Interoperability Profile Alignment",
-        "description": "NIST CAISI Q4 2026 draft expected. Pre-align agent_card.json and MCP transport with upcoming OAuth 2.1 interoperability requirements. Address current PARTIAL gap in OAuth token lifecycle.",
-        "type": "B",
-        "modules_affected": [
-          "main"
-        ]
+        "priority": "MEDIUM",
+        "level": "LEVEL_A",
+        "title": "analysis.GenerateReport 子图分解（第四次登记）",
+        "rationale": "板上唯一的 LEVEL_A 结构性方向，已连续三轮声明后跳过。每轮跳过的理由都成立（fractal_exempt 已声明、该轮未触碰 analysis.aisop.json），但一条结构性方向连续三轮不动本身就该被看见。GenerateReport 累计 15,275 字符，为包内最重函数（约次重者 2.5 倍）。",
+        "owed_since": "cycle 257 (3 cycles deferred)"
       },
       {
-        "priority": "MEDIUM",
         "id": "D4",
-        "title": "Supply Chain Security Enhancement (OWASP ASI04)",
-        "description": "Address OWASP Agentic AI ASI04 supply chain gap. Add MCP server integrity verification, dependency provenance tracking for mcp_alpha_vantage and mcp_sec_edgar.",
-        "type": "B",
-        "modules_affected": [
-          "main"
-        ]
+        "priority": "MEDIUM",
+        "level": "LEVEL_B",
+        "title": "让签名路径跑在真实导出报告上",
+        "rationale": "A1 的密码学实现已被 Research3 独立验证属实，但包内至今零份真实导出报告，端到端只有合成夹具。下一轮应产出一份真实报告并完成签→验→篡改必败三步。"
       },
       {
-        "priority": "MEDIUM",
         "id": "D5",
-        "title": "Confidence Calibration Cross-Session Persistence",
-        "description": "Extend B2 confidence calibration with persistent cross-session storage. Track prediction accuracy across user sessions. Requires file_system schema extension for calibration data.",
-        "type": "B",
-        "modules_affected": [
-          "analysis"
-        ]
+        "priority": "MEDIUM",
+        "level": "LEVEL_C",
+        "title": "订正 AIAP.md 的 EU AI Act 立法引用（RF-1）",
+        "rationale": "仍写 'Omnibus (May 2026 provisional agreement)'，实为 Regulation (EU) 2026/1744，2026-07-24 OJ 公布、2026-07-27 生效。"
       }
     ],
-    "strategy_memory": {
-      "evolution_v2_0_0_outcomes": {
-        "strategy_type": "MAJOR_structural_upgrade",
-        "a_items_effectiveness": "3/3 (100%) — MCP integration, Pattern C, streaming all verified",
-        "b_items_effectiveness": "4/4 (100%) — SEC EDGAR, confidence calibration, DORA compliance, macro indicators all verified",
-        "score_impact": "+0.08 (4.88->4.96)",
-        "pattern_change_success": true,
-        "module_extraction_success": true,
-        "key_insight": "Pattern B->C upgrade with simultaneous MCP integration is viable when modules are well-decoupled. M-SCORE remained stable at 1.0 despite adding third module.",
-        "regression_risk_items": [],
-        "calibration_feedback": "Deferred score reconciliation accuracy: EXACT_MATCH (0 delta). Pre-Finalize estimates matched post-Finalize actuals for D6, D8, D10."
+    "direction_note": "只列 HIGH 与 MEDIUM。N3 / N4 / N6 / N7 分别承接 v2.3.0 的 D1 / D3 / D2 / D4，原 evolution_direction_v2_4_0 数组原样保留未改一字，作为上一位作者的记录；本轮的现行方向读 evolution_direction_next。LOW 级机械项（含人类在 q005-bb08cb6c 明示 skip_cleanup 的 GH2-GH7 4,467 字符格式清理、以及包根那个 1,331 字节游离文件的处置）不升级为方向，它们留在 deferred_advisories 与待人裁清单上。",
+    "features_pending_verification_prior_v2_3_0": [
+      "A1 sign_disclosure.py — verify on a REAL exported report, not only the synthetic C4 fixture: sign, then --verify, then tamper one byte of the covered range and confirm the failure. The package still ships zero real exported reports, so the signing path has never run against production output.",
+      "A1 degradation path — verify that with cryptography absent the tool refuses to sign, keeps status='metadata_declared_not_cbor_signed', and attaches the degradation object. Only the happy path has live evidence.",
+      "B7 signed_byte_range — verify that front matter mutation outside the covered range does NOT invalidate the signature while body mutation DOES; this is the specific self-reference trap B7 exists to avoid.",
+      "B1 Art.50(1) first-interaction disclosure — verify it actually fires on the first turn of a real session and is not re-emitted every turn.",
+      "B2 retention — verify the declared 180-day policy stays declaration-only: confirm no deletion leg was added and that existing stock_history / calibration_history files are untouched.",
+      "AUTO-B11 ECE/Brier — still blocked on labelled outcomes; verify status flips from 'insufficient_labeled_outcomes' to 'measured' only once the activation floor is genuinely met."
+    ],
+    "evolution_direction_next": [
+      {
+        "id": "N1",
+        "priority": "HIGH",
+        "level": "LEVEL_B",
+        "title": "先跑一次 simulate，为本包造出第一个真正可比的样本",
+        "rationale": "本轮 127 个场景测的是治理同步之前的状态，而 v2.3.1 / v2.3.5 / v2.3.6 三份基线全部 measured=false 并继承同一个 v2.3.0 的 4.8495，导致 QRG2 三版累计漂移 0.0 只是算术假象。包内至今不存在三个独立可比样本，这同时也是 ObservabilityStep 判 persistent_bottlenecks 为 NOT-DETERMINABLE 的同一个根因。对定版后的包重跑 simulate 是成本最低、收益最直接的一步。",
+        "owed_since": "cycle 2.3.7",
+        "blocked_by": null
       },
-      "cross_evolution_patterns": {
-        "effective_strategies": [
-          "Structural upgrades (Level A) paired with functional enhancements (Level B) yield compounding improvements",
-          "Module extraction before feature addition prevents coupling growth",
-          "ASSERT Required coverage maintenance at 100% prevents regression"
-        ],
-        "anti_patterns": [
-          "Large C-item counts (>8) indicate deferred maintenance — address proactively",
-          "D10 scoring fidelity at 4 is a theoretical ceiling — do not over-invest in improving it"
-        ]
+      {
+        "id": "N2",
+        "priority": "HIGH",
+        "level": "LEVEL_A",
+        "title": "合并结清 MF36(a) 与 I10 —— 未声明的代码执行面与 trust_level / permissions 块",
+        "rationale": "两项同根：模块实际调用包内 python_tools 脚本（真实的代码执行面），而 permissions 块与 trust_level 的声明未覆盖它，MF36 直接判为 security violation。修复必须同时动 permissions 块与 trust_level，属授权面改动，本轮被用户声明的产物边界（仅版本身份字段）挡在门外，因此本轮全程 RED 未闭。下一轮启动时应先向人类申请把产物边界放宽到授权面，再一次性修完两项。",
+        "owed_since": "cycle 2.3.7",
+        "blocked_by": "需要人类授权放宽产物边界"
+      },
+      {
+        "id": "N3",
+        "priority": "HIGH",
+        "level": "LEVEL_A",
+        "title": "结清 F.reg6 / GAP-2 —— Art.50(2) 2026-12-02 无条件截止日措辞（承接 D1）",
+        "rationale": "承接 v2.3.0 方向 D1，未变更、未结清。全包 13 处把 2026-12-02 当作无条件截止日，含写进每份导出报告 front matter 的字段与两处 schema const；实际它只是对 2026-08-02 前已投放系统的窄口宽限期。今日 2026-09-23，该措辞对外仍是不实陈述，且已连续两轮携带。",
+        "owed_since": "cycle 261 (carried through 2.3.7)",
+        "blocked_by": null
+      },
+      {
+        "id": "N4",
+        "priority": "MEDIUM",
+        "level": "LEVEL_A",
+        "title": "analysis.GenerateReport 子图分解（第五次登记，承接 D3）",
+        "rationale": "板上唯一的结构性方向，连续四轮声明后跳过，本轮同样因产物边界未动。GenerateReport 累计约 15,275 字符，为包内最重函数。每轮跳过的理由都成立，但一条结构性方向连续第五轮不动，本身就应当被看见并由人类裁断是做还是正式退役。",
+        "owed_since": "cycle 257 (4 cycles deferred)",
+        "blocked_by": "需要人类授权放宽产物边界"
+      },
+      {
+        "id": "N5",
+        "priority": "MEDIUM",
+        "level": "LEVEL_C",
+        "title": "补齐 AIAP.md author 与 identity.publisher 署名（I11）",
+        "rationale": "两字段仍为空。形态上属元数据，但值只能来自人类——执行方代填等于替人类签名，是 Axiom 0 红线，因此本轮 Finalize 与 AutoFixGate 都刻意不填、把它留在台账上。下一轮应在开场就向人类问清署名，一次性结清。",
+        "owed_since": "cycle 2.3.7",
+        "blocked_by": "值只能由人类提供"
+      },
+      {
+        "id": "N6",
+        "priority": "MEDIUM",
+        "level": "LEVEL_C",
+        "title": "结清 F.reg5 / GAP-1 —— analysis.aisop.json 两处陈旧签名措辞（承接 D2）",
+        "rationale": "同一文件一边输出 status='self_attested_cose_sign1_ed25519_not_c2pa_conformant'，一边在 schema description 与模块 constraints 里说『未做真实 CBOR 加密签名』。纯文本同步、零行为变更、成本极低，但连续两轮因人类先定版而原样携带。",
+        "owed_since": "cycle 261 (carried through 2.3.7)",
+        "blocked_by": null
+      },
+      {
+        "id": "N7",
+        "priority": "MEDIUM",
+        "level": "LEVEL_B",
+        "title": "让签名路径跑在真实导出报告上（承接 D4）",
+        "rationale": "A1 的密码学实现已由 Research3 独立验证属实，但包内至今零份真实导出报告，端到端只有合成夹具。应产出一份真实报告并完成签→验→篡改必败三步。本轮未触碰导出路径，状态不变。",
+        "owed_since": "cycle 261 (carried through 2.3.7)",
+        "blocked_by": null
       }
+    ],
+    "direction_next_target": "next cycle after 2.3.7 (2.3.8 or 2.4.0, whichever the human opens)",
+    "prior_author": "v2.3.0 ReviewFinalize (2026-08-27T16:12:11.011003+00:00)",
+    "metadata_compression_v2_3_7": {
+      "archived": [
+        "scores (three_dim_test / weighted / grade)",
+        "evolution_history",
+        "bootstrap_advisory"
+      ],
+      "discarded": [],
+      "discard_verdict": "零丢弃：本文件顶层 34 个键全部为归档类（分数、历史、台账、溯源），不含任何中间阶段产物或调试数据，无可压缩项。",
+      "history_archival": "MAX_INLINE_HISTORY=5 由 review Finalize 执行，inline_keys 保留 5 条、其余已落 .version_history/quality_archive.json，post_archival_trim_verified=true。"
     }
   },
   "evolution_history": {
     "v1.0.0": {
       "changes": 0,
       "effective": 0,
-      "effectiveness_rate": 1.0,
+      "effectiveness_rate": 1,
       "has_level_a": false,
       "mode": "CREATE"
     },
     "v1.7.0": {
       "changes": 1,
       "effective": 1,
-      "effectiveness_rate": 1.0,
+      "effectiveness_rate": 1,
       "has_level_a": false,
       "mode": "EVOLVE",
       "level_b": [
@@ -217,7 +582,7 @@
     "v1.17.0": {
       "changes": 2,
       "effective": 2,
-      "effectiveness_rate": 1.0,
+      "effectiveness_rate": 1,
       "has_level_a": false,
       "mode": "EVOLVE",
       "level_b": [
@@ -228,7 +593,7 @@
     "v1.21.0": {
       "changes": 5,
       "effective": 5,
-      "effectiveness_rate": 1.0,
+      "effectiveness_rate": 1,
       "has_level_a": false,
       "mode": "EVOLVE",
       "level_b": [
@@ -242,7 +607,7 @@
     "v1.22.0": {
       "changes": 16,
       "effective": 16,
-      "effectiveness_rate": 1.0,
+      "effectiveness_rate": 1,
       "has_level_a": true,
       "mode": "EVOLVE",
       "level_a": [
@@ -271,7 +636,7 @@
     "v1.23.0": {
       "changes": 1,
       "effective": 1,
-      "effectiveness_rate": 1.0,
+      "effectiveness_rate": 1,
       "has_level_a": false,
       "mode": "EVOLVE",
       "level_c": [
@@ -283,7 +648,7 @@
     "v1.24.0": {
       "changes": 8,
       "effective": 8,
-      "effectiveness_rate": 1.0,
+      "effectiveness_rate": 1,
       "has_level_a": false,
       "mode": "EVOLVE",
       "level_b": [
@@ -303,7 +668,7 @@
     "v1.25.0": {
       "changes": 8,
       "effective": 8,
-      "effectiveness_rate": 1.0,
+      "effectiveness_rate": 1,
       "has_level_a": false,
       "mode": "EVOLVE",
       "level_b": [
@@ -323,7 +688,7 @@
     "v1.26.0": {
       "changes": 14,
       "effective": 14,
-      "effectiveness_rate": 1.0,
+      "effectiveness_rate": 1,
       "has_level_a": false,
       "mode": "EVOLVE",
       "level_b": [
@@ -354,7 +719,7 @@
     "v1.27.0": {
       "changes": 10,
       "effective": 10,
-      "effectiveness_rate": 1.0,
+      "effectiveness_rate": 1,
       "has_level_a": true,
       "mode": "EVOLVE",
       "level_a": [
@@ -378,7 +743,7 @@
     "v2.0.0": {
       "changes": 17,
       "effective": 17,
-      "effectiveness_rate": 1.0,
+      "effectiveness_rate": 1,
       "has_level_a": true,
       "mode": "EVOLVE",
       "level_a": [
@@ -408,14 +773,14 @@
       "governance_hash": "5c0e7699aa59f0022e1da15f78de90e51f7cd03578b950e9a6a80f9af0b5cb62",
       "three_dim_test_weighted": 4.96,
       "grade": "S",
-      "nihil_density": 0.0,
+      "nihil_density": 0,
       "simulation_pass_rate": "35/35 (100%)",
       "pipeline_completed": "2026-05-12"
     },
     "v2.1.0": {
       "changes": 7,
       "effective": 7,
-      "effectiveness_rate": 1.0,
+      "effectiveness_rate": 1,
       "has_level_a": false,
       "mode": "EVOLVE",
       "level_b": [
@@ -433,14 +798,14 @@
       ],
       "notes": "Score 4.96->5.00 (+0.04, deferred-excluded). MINOR version: additive compliance/security/observability metadata, NO LEVEL_A structural change. B1 mcp_config discovery sep_1649->sep_2127_compliance (advisory). B2 mcp_protocol_version 2025-03-26->2025-11-25 + compat note. B3 per-server camelCase MCP annotations (readOnlyHint/destructiveHint/idempotentHint/openWorldHint, distinct from AISOP snake_case). B4 structured ai_content_disclosure in BOTH agent_card.safety_card AND analysis.GenerateReport.step4 (EU AI Act Art.50, cross-module I9 shape identical). B5 agent_card oauth2_advisory declarative (RFC8707/RFC9728/PKCE/token-lifecycle; real bearer scheme byte-unchanged). B6 per-server integrity + global supply_chain (OWASP ASI04, NO fabricated hashes). B7 analysis GenerateReport.step2 calibration-persistence schema v1.0. Node count stable 41 (main 10 + analysis 19 + features 12). Traffic GREEN(8/0/0), Simulate GREEN(16/16), Validate PASS(0 collateral this run), Nihil PASS, PostSimulate GREEN, Observability PASS(e2e 1.0). Conditional finalize gate auto-approved (finalize_risk=FALSE, 4/4 triggers FALSE); orchestrator HOLD then user 'ok' RELEASE per standing two-gate constraint.",
       "governance_hash": "883364030854f61e447b130f84c9a196b72fe3fb86e5ca2541a0bb228135d920",
-      "three_dim_test_weighted": 5.0,
+      "three_dim_test_weighted": 5,
       "three_dim_test_weighted_full_pre_reconcile": 4.975,
       "grade": "S",
-      "nihil_density": 0.0,
+      "nihil_density": 0,
       "simulation_pass_rate": "16/16 (100%)",
       "deferred_reconciled": {
         "generate2_weighted": 4.975,
-        "final_weighted": 5.0,
+        "final_weighted": 5,
         "deferred_items_rescored": [
           "D6",
           "D10"
@@ -452,27 +817,1838 @@
         "H3/B4 C2PA-LABEL-IMPRECISION: ai_content_disclosure uses non-canonical 'c2pa.ai_generated' (canonical = c2pa.actions/c2pa.created + digitalSourceType=trainedAlgorithmicMedia); honestly marked status=metadata_declared_not_cbor_signed (NO fabricated CBOR signing, no Axiom-0 breach); next-cycle backlog rename."
       ],
       "pipeline_completed": "2026-06-14"
+    },
+    "v2.1.1": {
+      "changes": 6,
+      "effective": 6,
+      "effectiveness_rate": 1,
+      "has_level_a": false,
+      "mode": "PATCH",
+      "level_b": [
+        "trusted_atomic_stock_history_persistence",
+        "trusted_atomic_calibration_persistence"
+      ],
+      "level_c": [
+        "server_owned_timestamps",
+        "payload_path_and_size_guards",
+        "readback_sha256_and_payload_consumption",
+        "version_and_registry_sync_2.1.1"
+      ],
+      "notes": "Cache 57 proved ordinary file_system Write was being described as atomic and model-authored timestamps could be 17-21 minutes in the future. v2.1.1 adds a package-local stdlib tool using same-directory temp files, fsync, os.replace, readback SHA-256, server UTC, bounded daily retention, calibration-history preservation, and staging-payload consumption. Six deterministic tests passed; score 5.00/S is inherited, not promoted.",
+      "governance_hash": "a85472a2c7fc2d80a226a07ae60c81c757b860dd388cd46de6af296f4214cd5e",
+      "three_dim_test_weighted": 5,
+      "grade": "S",
+      "pipeline_completed": "2026-07-27"
+    },
+    "v2.1.2": {
+      "changes": 1,
+      "effective": 1,
+      "effectiveness_rate": 1,
+      "has_level_a": false,
+      "mode": "PATCH",
+      "level_b": [],
+      "level_c": [
+        "governance_tri_sync_and_attestation_closure_2.1.2"
+      ],
+      "notes": "v2.1.2 formally closes the governance drift left by post-v2.1.1 AISOP edits. Business flow and artifact persistence behavior are unchanged; the version, registry metadata, canonical hash, and attestation are synchronized.",
+      "governance_hash": "64138fac3e5531f678711aa0a3697d5c6122b6160ed8cc9e11bfb2119cd0b623",
+      "three_dim_test_weighted": 5,
+      "grade": "S",
+      "pipeline_completed": "2026-07-31"
+    },
+    "v2.1.3": {
+      "changes": 1,
+      "effective": 1,
+      "effectiveness_rate": 1,
+      "has_level_a": false,
+      "mode": "PATCH",
+      "level_b": [],
+      "level_c": [
+        "explicit_user_gate_declaration_2.1.3"
+      ],
+      "notes": "v2.1.3 declares \"user_gate\": true on ErrorHandler explicitly. Behavior unchanged: the Execute Engine (v6.20.13 doorway + postmortem audit) already enforced the gate unconditionally via authorization-language detection; this aligns the declaration with the enforcement (Engine docs 304/305). Manual patch, no pipeline run; score inherited, not promoted.",
+      "governance_hash": "602c87381b3a1e374174dc8464d476c8fe1e604e15793c38959713fc0e3aa5f8",
+      "three_dim_test_weighted": 5,
+      "grade": "S",
+      "pipeline_completed": "2026-08-24"
+    },
+    "v2.1.4": {
+      "changes": 2,
+      "effective": 2,
+      "effectiveness_rate": 1,
+      "has_level_a": false,
+      "mode": "PATCH",
+      "level_b": [],
+      "level_c": [
+        "errorhandler_gate_false_positive_removed_2.1.4"
+      ],
+      "notes": "v2.1.4 corrects v2.1.3: ErrorHandler is not a gate node - its 请确认 was user-facing recovery-suggestion text that false-positived the authorization-language scan. The user_gate flag is removed and the phrase reworded to 请核对, restoring the pre-gate behavior (an error branch must not demand a sovereignty menu before showing help text). Manual patch, no pipeline run; score inherited (Engine doc 306).",
+      "governance_hash": "969fb233fb9df095a75480cc3e092389049b0861d708d512b954fa8a7fe7719a",
+      "three_dim_test_weighted": 5,
+      "grade": "S",
+      "pipeline_completed": "2026-08-24"
+    },
+    "v2.2.0": {
+      "changes": 19,
+      "effective": 19,
+      "effectiveness_rate": 1,
+      "has_level_a": true,
+      "mode": "EVOLVE",
+      "level_a": [
+        "A1_unified_package_persistence_root_atomic_writes"
+      ],
+      "level_b": [
+        "B1_mcp_config_mirror_reconcile",
+        "B2_macro_context_cross_module",
+        "B3_features_savehistory_smartfollowup",
+        "B4_session_entry_alert_evaluation",
+        "B5_capabilities_declaration",
+        "B6_report_ui_block",
+        "B7_agent_card_a2a_v1_0",
+        "B8_owasp_supply_chain_closure",
+        "AUTO-B9_art50_2_machine_readable_marking",
+        "AUTO-B10_atomic_claims_cell_level_citations",
+        "AUTO-B11_ece_brier_calibration"
+      ],
+      "level_c": [
+        "C1_version_sync_7_files",
+        "C2_stale_v2_0_0_prose_refresh",
+        "C3_program_id_advisory_closed",
+        "C4_deferral_D5_retired",
+        "C5_edge_coverage_withdrawn_and_remeasured",
+        "C6_evolution_notes_alias",
+        "AUTO-C7_mcp_server_card_path_configurable"
+      ],
+      "counted_as": {
+        "A": 1,
+        "B": 17,
+        "C": 7
+      },
+      "cap_exception": {
+        "granted": true,
+        "granted_by": "human",
+        "authority": "machine-backed HSAW choice, question_id choice_16fab081967487cb, option 1",
+        "breach": "LEVEL_B 明数 11 > B-CAP 10（counted_as 17 > 10）",
+        "scope": "one-time, this cycle only; does NOT carry forward",
+        "disclosure": "逐项附磁盘证据呈报后由人类明示豁免，非静默突破"
+      },
+      "nodes": {
+        "before": 41,
+        "after": 43,
+        "added": [
+          "features.SaveHistory",
+          "features.SmartFollowUp"
+        ]
+      },
+      "notes": "v2.2.0 是自 v2.0.0 以来第一次真实测量的版本。A1 把 watchlist / stock_alerts / export 三类持久化从共享工作区根收敛进包内并全部走原子工具；11 项 LEVEL_B 补齐能力协商、宏观背景跨模块传递、features 侧历史与追问对等、会话入口提醒评估、报告 ui 面、A2A v1.0 卡片、供应链声明、EU AI Act Art.50(2) 机读标记、原子论断与单元格级引用、ECE/Brier 校准实测；7 项 LEVEL_C 收口版本漂移与陈旧自述。加权 4.8627（S 级，标准表口径）。相对上一版记录的 5.0 差 -0.1373 —— 但 5.0 是自 v2.1.0 起连续四版继承、73 天未实测的值，本轮是把从未实测的天花板换成实测值，属记分口径的诚实修正而非质量下滑；语义回归检测 max_drop 0.1923 < 阈值 0.3，未触发。终局门在 finalize_risk=TRUE 成立的前提下由人类以机器背书选择关闭（choice_5bec5f5a80c7996c，'1 定版'），auto_approved=false。遗留 AT3 与 VS-1 两项 RED 均经双向独立确认为 v2.1.4 即存在的既有问题，已如实披露并进入 deferred_advisories。",
+      "three_dim_test_weighted": 4.8627,
+      "three_dim_test_weighted_generate_table": 4.8606,
+      "dimension_averages": {
+        "C": 4.8571,
+        "I": 4.8077,
+        "D": 4.95
+      },
+      "scoring_method": "standard (AIAP_Standard.core dynamic_weights Professional C0.25/I0.45/D0.30)",
+      "grade": "S",
+      "measured": true,
+      "pipeline_completed": "2026-08-26",
+      "pipeline_run_id": "257",
+      "trace_id": "8b0a4371-17e8-4fa5-aeca-7f7ec7d9946a",
+      "governance_hash": "d409f44f3be6bb7f98944b9bd1d28df2e9d289cb2be235c70a463191b338e00f",
+      "governance_hash_provenance": "copied verbatim from the top-level governance_hash written by governance_hash.py (SOLE AUTHORITY, canonical v1.0). Not computed here.",
+      "deferred_reconciled": {
+        "generate2_weighted": 4.8231,
+        "final_weighted": 4.8627,
+        "deferred_items_rescored": [
+          "D6",
+          "D7",
+          "D10"
+        ],
+        "D6": {
+          "before": 4.5,
+          "after": 5
+        },
+        "D7": {
+          "before": 4.5,
+          "after": 5
+        },
+        "D10": {
+          "before": 4.5,
+          "after": 5
+        },
+        "note": "P23 reconciliation for v2.2.0 against governance_hash d409f44f3be6bb7f98944b9bd1d28df2e9d289cb2be235c70a463191b338e00f; D_avg 4.80 -> 4.95; measured, not projected."
+      }
+    },
+    "v2.2.1": {
+      "changes": 3,
+      "effective": 3,
+      "effectiveness_rate": 1,
+      "has_level_a": false,
+      "mode": "PATCH",
+      "level_b": [],
+      "level_c": [
+        "VS-1_VAL-R2_analysis_file_system_tool_declared",
+        "AT3_VAL-R3_tool_response_injection_guards_declared",
+        "CG-1_analysis_json_schema_aligned_to_generatereport_output"
+      ],
+      "counted_as": {
+        "A": 0,
+        "B": 0,
+        "C": 3
+      },
+      "nodes": {
+        "before": 43,
+        "after": 43,
+        "added": []
+      },
+      "notes": "v2.2.1 是一次声明与行为的对账 PATCH：磁盘上的运行时行为本就存在且未被改动，被修正的只是对外发布的声明。三个模块的 Mermaid 图改动前后逐字节相同，无新增节点/边/模块/能力，这是取 PATCH 而非 MINOR 的结构性依据。VS-1/VAL-R2 为 analysis.aisop.json 的 tools[] 补声明 file_system 并订正 AIAP.md 的 side_effects/idempotent；AT3/VAL-R3 对 web_search/web_fetch/MCP 响应内容补齐四道注入防护与 schema 校验声明；CG-1 把 analysis 模块级 json_schema 与 GenerateReport.step4 输出契约对齐（analysis_report.properties 20 -> 26）。加权 4.9147（S 级，标准表口径），相对 v2.2.0 的 4.8627 为 +0.0520，增益全部落在 I 维度。【本条目为 v2.3.0 轮 ReviewFinalize 的 C2 正账补记】：v2.2.1 发布时其 evolution_history 条目从未被写入，ValidateStep 以 VAL-R2 RED 抓出（evolution_history 键止于 v2.2.0 而顶层 version 已前进）。本条目的每一个数值均转录自磁盘既有物证——.evolution_snapshot/v2.2.1/meta.json 与该快照内的 quality_baseline.json、以及 CHANGELOG.md 的 [2.2.1] 小节——不是本轮重新测量或推算的结果，故 measured=true 承自当时的实测，remeasured_in_v2_3_0=false。",
+      "three_dim_test_weighted": 4.9147,
+      "three_dim_test_weighted_generate_table": 4.6788,
+      "dimension_averages": {
+        "C": 4.8571,
+        "I": 4.9231,
+        "D": 4.95
+      },
+      "scoring_method": "standard (AIAP_Standard.core dynamic_weights Professional C0.25/I0.45/D0.30)",
+      "grade": "S",
+      "measured": true,
+      "pipeline_completed": "2026-08-26",
+      "pipeline_run_id": "d33c9017-a3b0-499b-bb7e-4d739cfb1afe",
+      "governance_hash": "b5abf8b6f615dc2e113286e999b714d7fdb417f51a880c2090bdc3c133abcf5a",
+      "governance_hash_provenance": "transcribed verbatim from .evolution_snapshot/v2.2.1/meta.json::governance_hash (itself written by governance_hash.py SOLE AUTHORITY at v2.2.1 finalize). Not computed here.",
+      "backfilled_by": {
+        "version": "2.3.0",
+        "node": "ReviewFinalize",
+        "item_id": "C2",
+        "reason": "VAL-R2 RED — entry absent at release time; backfilled from disk artifacts before C3 so the attestation chain does not skip v2.2.1",
+        "evidence": [
+          ".evolution_snapshot/v2.2.1/meta.json",
+          ".evolution_snapshot/v2.2.1/quality_baseline.json",
+          "CHANGELOG.md [2.2.1] - 2026-08-26"
+        ]
+      }
+    },
+    "v2.3.0": {
+      "changes": 19,
+      "effective": 19,
+      "effectiveness_rate": 1,
+      "has_level_a": true,
+      "mode": "EVOLVE",
+      "level_a": [
+        "A1_sign_disclosure_cose_sign1_ed25519_real_signature_tool",
+        "A2_status_renamed_self_attested_cose_sign1_ed25519_not_c2pa_conformant"
+      ],
+      "level_b": [
+        "B1_art50_1_first_interaction_ai_disclosure",
+        "B2_gdpr_retention_explicit_conditional_policy",
+        "B3_c2pa_assertion_renamed_actions_created",
+        "B4_digitalsourcetype_full_iptc_iri",
+        "B5_c2pa_actions_v2_plus_softwareagent",
+        "B6_cose_alg_fully_specified_ed25519_minus19",
+        "B7_signed_byte_range_explicitly_bounded",
+        "B8_mcp_protocol_version_assertion_corrected",
+        "B9_mcp_config_version_sync_2_3_0"
+      ],
+      "level_c": [
+        "C1_claim_generator_version_sync",
+        "C2_evolution_history_v2_2_1_backfilled",
+        "C3_attestation_chain_advanced_via_sole_authority_tool",
+        "C4_synthetic_export_report_fixture_for_verify",
+        "C5_cryptography_dependency_machine_declared",
+        "C6_art50_2_exemption_rationale_documented",
+        "C7_runtime_twin_mirror_and_registry_sync",
+        "C8_agent_card_limitations_out_of_package_key_exception"
+      ],
+      "counted_as": {
+        "A": 2,
+        "B": 9,
+        "C": 8
+      },
+      "cap_exception": {
+        "granted": false,
+        "note": "LEVEL_B counted_as 9 <= B-CAP 10; no cap exception needed or requested this cycle."
+      },
+      "nodes": {
+        "before": 43,
+        "after": 43,
+        "added": []
+      },
+      "notes": "v2.3.0 把前两版的『声明』推进成『可核验的真话』：v2.2.0 落机读 Art.50(2) 标记，v2.2.1 做声明与行为对账，本轮由 A1 产出真实的 COSE_Sign1(RFC 9052)/Ed25519 自证签名——CBOR 用纯 stdlib 手写最小确定性编码器(RFC 8949 §4.2.1)，Ed25519 依赖唯一第三方库 cryptography 且在工具头部诚实声明，cryptography 缺席时不假签、status 保旧值并附 degradation 说明。A2 把 status 正名为 self_attested_cose_sign1_ed25519_not_c2pa_conformant，把『这不是 C2PA 信任链合规』写进值本身。B1 补 Art.50(1) 首次交互披露（机读+散文双层）；B2 以条件式措辞落 GDPR 保留期，不断言本程序处理个人数据；B3-B5 把非规范的 c2pa.ai_generated 正名为 c2pa.actions.v2 + c2pa.created 并改用完整 IPTC IRI；B6 取 RFC 9864 完全指定的 Ed25519(-19) 而非已弃用的多态 EdDSA(-8)；B7 显式界定被签名覆盖的字节范围，避免 front matter 自指导致 --verify 恒败。C2/C3 是本轮的台账正账：v2.2.1 发布时 evolution_history 条目与 attestation 链推进双双缺失（ValidateStep 以 VAL-R2/VAL-R1 两条 RED 抓出），本轮先补记 v2.2.1 条目、再经唯一权威工具 attestation_advance.py 分两跳推进 2.2.0->2.2.1->2.3.0，全程无跳版。加权 4.8495（S 级，标准表口径），相对 v2.2.1 的 4.9147 为 -0.0652。该负差已在终局门前逐项披露：ValidateStep 与 ObservabilityStep 两个 DEGRADED、以及 T1 负加权差都原样呈报，人类在 Refine 与 Rollback 两个选项全程开放的前提下以机器背书选择 1（定版/OK），auto_approved=false —— 答复关的是门，不是风险。遗留 F.reg5（analysis.aisop.json 两处陈旧签名措辞）曾作为门上选项 2『先修再定版』明示呈报，人类选择不修，故原样携带并登记进 deferred_advisories；F.reg6（Art.50(2) 2026-12-02 无条件截止日措辞）为 LEVEL_A 需人裁项，同样登记不自动修。",
+      "three_dim_test_weighted": 4.8495,
+      "three_dim_test_weighted_generate_table": 4.6788,
+      "dimension_averages": {
+        "C": 4.7857,
+        "I": 4.8846,
+        "D": 4.85
+      },
+      "scoring_method": "standard (AIAP_Standard.core dynamic_weights Professional C0.25/I0.45/D0.30)",
+      "grade": "S",
+      "measured": true,
+      "pipeline_completed": "2026-08-27",
+      "pipeline_run_id": "261",
+      "trace_id": "dd20f52c-81d4-4241-85f2-32a0db965a83",
+      "governance_hash": "c70d5ad3de24ee4649830caa87e9abfcbe0983fba0511e0d96f3e7d5935c4a02",
+      "governance_hash_provenance": "copied verbatim from the top-level governance_hash written by governance_hash.py (SOLE AUTHORITY, canonical v1.0). Not computed here.",
+      "deferred_reconciled": {
+        "generate2_weighted": 4.8195,
+        "final_weighted": 4.8495,
+        "deferred_items_rescored": [
+          "D6",
+          "D10"
+        ],
+        "deferred_set_provenance": "deferred=true machine flags in _Generate2/generate.ThreeDimTest.json, not prose",
+        "D6": {
+          "before": 4.5,
+          "after": 5,
+          "criterion": "VERSION SYNC"
+        },
+        "D10": {
+          "before": 4.5,
+          "after": 5,
+          "criterion": "DESCRIPTION"
+        },
+        "D_avg": {
+          "before": 4.75,
+          "after": 4.85
+        },
+        "placeholder_artifact_recovered": 0.03,
+        "note": "P23 reconciliation for v2.3.0 against governance_hash c70d5ad3de24ee4649830caa87e9abfcbe0983fba0511e0d96f3e7d5935c4a02; D6/D8/D10 cite current version 2.3.0 and the current SOLE-AUTHORITY governance_hash. D6 5.0: the blocker Generate2 named (three carriers still at the v2.2.1 hash b5abf8b6) is removed — governance_hash.py recomputed to c70d5ad3de24… and TRI-SYNC read-back-verified all three carriers. D8 was NOT deferred (scored 5.0 on a real measurement: main 339 / analysis 301 / features 171 chars, all <=500) and is untouched here — the machine-readable deferred set is {D6, D10}, which differs from the D6/D8/D10 named in ReviewFinalize.step6 / ReviewPresent.step8 prose; that contract drift is registered as QG-3 / DEF-345CC39D2C21CCDF and the machine flags govern. D10 5.0: agent_card.description was the one real gap and now states the same v2.3.0 capability set as AIAP.md's summary. ReviewPresent projected 4.8495 and the measured value is 4.8495 — EXACT_MATCH, 0 delta."
+      },
+      "backfill_ledger": {
+        "C2_v2_2_1_entry": "backfilled in this run from .evolution_snapshot/v2.2.1/ artifacts; closes VAL-R2",
+        "C3_chain_hops": [
+          "2.2.0 -> 2.2.1 (missed hop replayed)",
+          "2.2.1 -> 2.3.0 (this release)"
+        ],
+        "no_version_skip": true,
+        "flat_chain_timestamp_caveat": "HONEST LIMITATION: attestation_chain uses the FLAT (single-current + previous_chain) shape, and attestation_advance.py's flat path does not carry a per-version finalized_at. As a result attestation_chain.previous_chain (v2.2.1) shows this run's timestamp — the moment the missed hop was RECORDED — not v2.2.1's actual release time. v2.2.1's real completion date is authoritative in evolution_history.v2.2.1.pipeline_completed ('2026-08-26') and in .evolution_snapshot/v2.2.1/meta.json (created_at 2026-08-26T23:00:00Z). The tool-written integrity hashes were deliberately left untouched rather than hand-corrected, since editing them would break the very provenance they exist to protect."
+      }
+    },
+    "v2.3.1": {
+      "changes": 2,
+      "effective": 2,
+      "effectiveness_rate": 1,
+      "has_level_a": false,
+      "mode": "PATCH",
+      "level_b": [],
+      "level_c": [
+        "F.reg6_art50_2_deadline_framing_corrected_in_force_since_2026-08-02",
+        "F.reg5_analysis_stale_no-real-CBOR_prose_settled"
+      ],
+      "counted_as": {
+        "A": 0,
+        "B": 0,
+        "C": 2
+      },
+      "nodes": {
+        "before": 43,
+        "after": 43,
+        "added": []
+      },
+      "notes": "v2.3.1 manual wording PATCH (2026-08-27, Engine doc 337): compliance-wording reconciliation, zero behavior change. (1) The unconditional-deadline framing of 2026-12-02 was corrected on every live surface (16 occurrences: 2 schema consts, field renamed art50_2_machine_readable_watermark_deadline -> art50_2_in_force_since with value 2026-08-02, templates/tool constant/prose): Art.50(2) applies since 2026-08-02; 2026-12-02 is only the grace window for systems placed on market before 2026-08-02. Historical release sections left untouched as records. (2) F.reg5 settled: analysis.aisop.json schema description and GenerateReport.step4 tail no longer claim 'no real CBOR signing'; step4 status now cites the dual-value enum. (3) claim_generator/softwareAgent family synced to 2.3.1 across all live sites incl. mcp_config and sign_disclosure.py constants; SAMPLE fixture re-signed with the patched tool. Signature safety pre-verified: the renamed field is outside the COSE payload and signed_byte_range. Manual patch, no pipeline run; score inherited from v2.3.0, not measured.",
+      "measured": false,
+      "score_note": "inherited from v2.3.0 (4.8495/S, standard table); manual patch, no pipeline run, not measured",
+      "pipeline_completed": "2026-08-27",
+      "governance_hash": "3bead7765c3da2920be68fdf137367320182392a037fe5aa60cbdd86e3e63003",
+      "governance_hash_provenance": "written by governance_hash.py SOLE AUTHORITY TRI-SYNC for v2.3.1 (recomputed after the wording edits). Not hand-computed."
+    },
+    "v2.3.2": {
+      "changes": 3,
+      "effective": 3,
+      "effectiveness_rate": 1,
+      "has_level_a": false,
+      "mode": "PATCH",
+      "level_b": [],
+      "level_c": [
+        "mode_aware_delegate_timeout_observation",
+        "timestamped_price_evidence_authority",
+        "unresolved_etf_flow_conflict_exclusion"
+      ],
+      "counted_as": {
+        "A": 0,
+        "B": 0,
+        "C": 3
+      },
+      "nodes": {
+        "before": 43,
+        "after": 43,
+        "added": []
+      },
+      "notes": "v2.3.2 replaces the obsolete universal 60-second wording with mode-aware non-blocking observation budgets, requires timestamp provenance for current/realtime price claims, and excludes unresolved ETF flow conflicts from ratings, signals, and confidence. Historical reports and signatures are unchanged.",
+      "measured": false,
+      "score_note": "inherited from v2.3.0 (4.8495/S); targeted contract and persistence verification, not a ThreeDimTest rescore",
+      "pipeline_completed": "2026-09-01",
+      "governance_hash": "6f05b9109e2765c1249332573e3f257a59c0770c9bf9166352caac2b489df81f",
+      "governance_hash_provenance": "written by governance_hash.py SOLE AUTHORITY TRI-SYNC for v2.3.2; not hand-computed."
+    },
+    "v2.3.3": {
+      "changes": 3,
+      "effective": 3,
+      "effectiveness_rate": 1,
+      "has_level_a": false,
+      "mode": "PATCH",
+      "level_b": [],
+      "level_c": [
+        "calibration_active_capacity_64k",
+        "verbose_rating_lossless_deterministic_archive",
+        "prior_prediction_evidence_immutability"
+      ],
+      "counted_as": {
+        "A": 0,
+        "B": 0,
+        "C": 3
+      },
+      "nodes": {
+        "before": 43,
+        "after": 43,
+        "added": []
+      },
+      "notes": "v2.3.3 keeps the trusted input bound at 64 KiB, raises the active calibration ledger to 64 KiB, and archives verbose rating text losslessly with deterministic gzip plus digest-bound active references. Prior prediction inputs remain immutable; outcome labeling remains allowed. Existing business conclusions and historical artifacts are unchanged.",
+      "measured": false,
+      "score_note": "inherited from v2.3.0 (4.8495/S); targeted persistence and integration verification, not a ThreeDimTest rescore",
+      "pipeline_completed": "2026-09-01",
+      "governance_hash": "ce9c4173fb3475be7f78fb183b57008e03b6a08944d407855fc3e7d106f84ff1",
+      "governance_hash_provenance": "written by governance_hash.py SOLE AUTHORITY TRI-SYNC for v2.3.3; not hand-computed."
+    },
+    "v2.3.5": {
+      "mode": "PATCH",
+      "has_level_a": false,
+      "changes": 3,
+      "level_c": [
+        "main_html_threat_examples_inline_code",
+        "analysis_html_threat_examples_inline_code",
+        "features_html_threat_examples_inline_code"
+      ],
+      "nodes": {
+        "before": 43,
+        "after": 43,
+        "added": []
+      },
+      "notes": "Manual presentation-only patch authorized by the user in document 421. Security constraints and all workflow graphs are unchanged. Existing ACP output and historical artifacts are not rewritten. Inline code encourages literal display but does not guarantee model compliance; Web rendering is independently tested.",
+      "measured": false,
+      "score_note": "Inherited v2.3.0 score 4.8495/S; no ThreeDimTest rescore or Creator pipeline run.",
+      "release_kind": "manual_patch",
+      "release_date": "2026-09-04",
+      "evidence_document": "421",
+      "attestation_provenance_caveat": "The sole-authority flat-chain tool retains historical finalized_at and pipeline_run_id. Those fields do not describe this manual release; old chain fields are not hand-edited."
+    },
+    "v2.3.6": {
+      "mode": "PATCH",
+      "has_level_a": false,
+      "changes": 3,
+      "level_c": [
+        "analysis_generate_report_claim_summary_twelve_key_alignment",
+        "persist_stock_artifact_claim_summary_carries_ledger_identity",
+        "runtime_timeout_seconds_180_to_3600"
+      ],
+      "nodes": {
+        "before": 43,
+        "after": 43,
+        "added": []
+      },
+      "notes": "Manual patch authorized by the user on 2026-09-10 (04 series doc 41 section 7 items 4 and 6). analysis.GenerateReport step2_6 (i) and step4 name exactly the twelve keys of the claim_summary object returned by persist_stock_artifact.py --kind claim-summary, which now carries ledger_path / ledger_bytes / ledger_sha256 itself; runtime.timeout_seconds is the v7 whole-execution advisory. Workflow graphs, security rules and historical artifacts are unchanged.",
+      "measured": false,
+      "score_note": "Inherited v2.3.0 score 4.8495/S; no ThreeDimTest rescore or Creator pipeline run.",
+      "release_kind": "manual_patch",
+      "release_date": "2026-09-10",
+      "evidence_document": "04 series doc 42",
+      "attestation_provenance_caveat": "The sole-authority flat-chain tool retains historical finalized_at and pipeline_run_id. Those fields do not describe this manual release; old chain fields are not hand-edited."
+    },
+    "v2.3.7": {
+      "mode": "EVOLVE",
+      "has_level_a": false,
+      "changes": 8,
+      "effective": 8,
+      "effectiveness_rate": 1,
+      "counted_as": {
+        "A": 0,
+        "B": 3,
+        "C": 5
+      },
+      "level_b": [
+        "B1_system_identity_single_source_derived",
+        "B2_ten_agent_string_sites_converged",
+        "B5_sign_disclosure_tool_constants_2_3_4_to_2_3_7"
+      ],
+      "level_c": [
+        "C1_mirrored_version_to_2_3_4",
+        "C2_agent_card_description_selflabel",
+        "C3_aiap_md_summary_selflabel",
+        "C4_version_name_sync",
+        "C5_finalize_registration"
+      ],
+      "nodes": {
+        "before": 43,
+        "after": 43,
+        "added": []
+      },
+      "identity_sites_landed": 23,
+      "identity_sites_frozen_as_history": 10,
+      "three_dim_test_weighted": 4.2852,
+      "dimension_averages": {
+        "C": 4.2857,
+        "I": 4.0417,
+        "D": 4.65
+      },
+      "scoring_method": "standard (AIAP_Standard.core dynamic_weights Professional C0.25/I0.45/D0.30)",
+      "grade": "A",
+      "measured": true,
+      "weighted_score": 4.2852,
+      "pipeline_completed": "2026-09-23",
+      "pipeline_run_id": "816428e9-b988-4ade-81a1-ce5a42acac5c",
+      "trace_id": "t-61-b1752221",
+      "deferred_reconciled": {
+        "applicable": false,
+        "reason": "Generate2 marked no sub-dimension deferred=true this cycle, so P23 had no trigger target (D8 measured 3.5, not the 4.5 placeholder).",
+        "generate2_weighted": 4.2852,
+        "final_weighted": 4.2852,
+        "deferred_items_rescored": [],
+        "known_downward_bias": "I9 (2.0) and D8 (3.5) had their deduction grounds removed by this Finalize's TRI-SYNC and version alignment but were not rescored per the program text; 4.2852 is a pre-sync measurement."
+      },
+      "human_decision": {
+        "gate": "q008-e6630bf5",
+        "answer": "OK",
+        "mode": "user_gated",
+        "auto_approved": false,
+        "triggers": [
+          "traffic light 3 RED",
+          "ValidateStep DEGRADED",
+          "regression_flags non-empty (B-3 exclusion applied, conclusion unchanged)"
+        ]
+      },
+      "notes": "v2.3.7 is the version-identity alignment cycle and the first real re-measurement since v2.3.0. The v2.3.1 / v2.3.5 / v2.3.6 history entries all carry measured=false and inherit the same v2.3.0 score 4.8495, so that figure is one measurement carried forward three times rather than a trend. The -0.5643 gap to 4.2852 was adjudicated by RootCauseAnalysis with high confidence as stale-baseline inflation: this cycle's 14 changes have zero overlap with the four dropped entries. The cycle also exposed genuine debt - I9 governance hash mismatch and MF36 undeclared code-execution surface - the latter left unclosed because it exceeds the user's artifact boundary. The only declaration-to-artifact change was B5: existing exported reports measured 2.3.4 / 2.3.1 while modules declared 2.3.6, a divergence already frozen into signed artifacts; existing artifacts are not rewritten and existing signatures are unaffected. AIAP.md L201 / L216 historically claimed the claim_generator family was fully synchronised, while the tool measured 2.3.4 on disk - that statement is verifiably false, recorded here as found, with the historical entries preserved unchanged."
+    },
+    "v2.3.8": {
+      "mode": "PATCH",
+      "has_level_a": false,
+      "changes": 3,
+      "level_b": [],
+      "level_c": [
+        "report_entry_committed_analysis_output_authority",
+        "fundamental_field_local_nullability_and_issues",
+        "producer_consumer_schema_history_contract_alignment"
+      ],
+      "nodes": {
+        "before": 43,
+        "after": 43,
+        "added": []
+      },
+      "measured": false,
+      "score_note": "Inherited v2.3.7 measured score 4.2852/A; no fresh ThreeDimTest or Creator pipeline. Historical findings remain open.",
+      "release_kind": "manual_patch",
+      "release_date": "2026-09-27",
+      "evidence_document": "04SoulBot-Execute-Engine/codex/54",
+      "notes": "No graph or step added. No source verification weakening; no rewrite of historical reports. Module and signature identities synchronized to 2.3.8.",
+      "attestation_provenance_caveat": "The sole-authority flat-chain tool retains historical pipeline_run_id/finalized_at and narrative fields. They describe earlier Creator activity, not this manual patch. New hash and version attest only the tool-verified synchronization; no new quality measurement is claimed."
+    },
+    "v2.4.0": {
+      "mode": "EVOLVE",
+      "has_level_a": true,
+      "changes": 7,
+      "changes_basis": "7 logical items, counted the same way as counted_as and the CHANGELOG: A1; B1 (B1c folded in under B-CROSS_MODULE_RULE, no separate B slot), B2, B3; C1, C2, C4. Corrected by hand on 2026-10-29 with the owner's approval (C-20, docs/05SoulRun 88 §2.2): the v2.4.0 finalize had recorded changes = 8 and effective = 8 by counting the 8 ledger entries. No program file changed; governance_hash and the attestation chain do not cover these fields.",
+      "effective": 7,
+      "effectiveness_rate": 1,
+      "counted_as": {
+        "A": 1,
+        "B": 3,
+        "C": 3
+      },
+      "level_a": [
+        "A1_savehistory_record_assembled_by_persist_stock_artifact_tool"
+      ],
+      "level_b": [
+        "B1_producer_side_key_declarations_market_data_and_technical_results (B1c analysis_report back-reference folded in)",
+        "B2_calibration_activation_floor_20_defaults_rolling_accuracy_weight_to_1_0",
+        "B3_confidence_bands_made_half_open_intervals"
+      ],
+      "level_c": [
+        "C1_generatereport_required_lists_field_names_only",
+        "C2_macro_context_declared_background_only_in_synthesis_adjudication",
+        "C4_version_name_sync_24_sites"
+      ],
+      "rejected": [
+        "B4_automatic_drift_enforcement (would necessarily add steps or rules; outside the user's declared artifact boundary)"
+      ],
+      "nodes": {
+        "before": 43,
+        "after": 43,
+        "added": []
+      },
+      "migration_impact": {
+        "breaking": [
+          "A1",
+          "B2"
+        ],
+        "non_breaking": [
+          "B1",
+          "B1c",
+          "B3",
+          "C1",
+          "C2",
+          "C4"
+        ]
+      },
+      "autonomy_score": 0.43,
+      "three_dim_test_weighted": 4.1005,
+      "dimension_averages": {
+        "C": 3.7143,
+        "I": 4.1154,
+        "D": 4.4
+      },
+      "scoring_method": "standard (AIAP_Standard.core dynamic_weights Professional C0.25/I0.45/D0.30)",
+      "grade": "A",
+      "measured": true,
+      "measured_by": "Generate2 ThreeDimTest (independent agent), post-change disk state",
+      "baseline_reading_this_cycle": {
+        "generate1_pre_change_weighted": 4.3029,
+        "note": "Generate1 measured the v2.3.8 pre-change disk state; it is this cycle's baseline reading, not a v2.4.0 score."
+      },
+      "pipeline_completed": "2026-09-29",
+      "pipeline_run_id": "bced2c41-f989-42f6-9bfe-6ec34f7424af",
+      "trace_id": "t-90-0de982fd",
+      "simulation_pass_rate": 0.7,
+      "mf_aggregate_traffic": "RED",
+      "dimension_floor": {
+        "lowest_sub_dimension": "c5 = 2.0",
+        "any_below_3_0": true,
+        "note": "NEW SIGNAL - first sub-dimension below 3.0 in this package's measured history (analysis exceeds the 16-function threshold with no sub_mermaid)."
+      },
+      "open_red_residuals": [
+        "RED-1 MF36(a) undeclared code-execution surface - open since v2.3.7 and WIDENED by this cycle's A1; released at human gate q009-5981a262 option 1",
+        "RED-2 ThreeDimTest MF aggregate traffic = RED (MF25) - open",
+        "RED-3 C5 analysis sub_mermaid decomposition absent (c5 = 2.0) - open; decomposition proposal on disk, deliberately not adopted this cycle"
+      ],
+      "human_decision": {
+        "decisive_gate": "q020-d8eacf4f",
+        "answer": "option 1 - override the QRG2 RED reading and finalize",
+        "mode": "user_gated",
+        "auto_approved": false,
+        "effect": "QRG2 cumulative drift was RED under two of four readings of 'the last 3 baselines'; the human ruled that those windows cross the v2.3.7 measurement-caliber break and authorised the governance writes of this Finalize.",
+        "other_named_gates": [
+          "q005-c2536fdb (B1c limited to a back-reference)",
+          "q007-d02951be (restore the overwritten v2.3.8 section and rewrite the v2.4.0 section)",
+          "q009-5981a262 (proceed knowing A1 widens the undeclared code-execution surface)",
+          "q010-c15bd7b3 (proceed after the Generate1 capture-name collision; five original captures permanently lost)"
+        ]
+      },
+      "notes": "v2.4.0 is a contract-declaration cycle: six user-named items plus the mandatory version sync, zero graph or node change (43 before and after). The measured 4.0975 is a post-change re-measurement by an independent ThreeDimTest agent; it must not be compared with the inherited 4.8495 lineage, which was one v2.3.0 measurement carried forward through three unmeasured releases. Two readings of QRG2's 3-version window judged this a RED cumulative drift; the human overrode at gate q020-d8eacf4f on the ground that the window spans a measurement-caliber break (v2.3.7 was the first real re-measurement since v2.3.0). Three RED residuals carry into the release unclosed, one of them widened by this cycle's own A1. The release is therefore authorised, not clean.",
+      "weighted_score": 4.1005,
+      "deferred_reconciled": {
+        "applicable": true,
+        "generate2_weighted": 4.0975,
+        "final_weighted": 4.1005,
+        "deferred_items_rescored": [
+          "D6",
+          "D10"
+        ],
+        "rescored": {
+          "D6": {
+            "placeholder": 4.5,
+            "generate2_undeferred_estimate": 4.6,
+            "reviewfinalize_measured": 4.7,
+            "basis": "All 10 governed version sites read 2.4.0 (three modules' version+name, agent_card.version, quality_baseline.version, AIAP.md yaml version) and governance_hash is byte-identical across its 3 carriers with distinct=1. The score is above Generate2's undeferred estimate for one specific reason: at Generate2 time the carriers agreed on 86f9f209..., a hash computed over the v2.3.8 module bytes, so it no longer attested its own content; this Finalize recomputed it over the actual v2.4.0 modules (2a899ec5...). Deductions retained: mcp_config.json stays at 2.3.4 by do_not_touch, a gap this release widens from 4 to 5 versions, and python_tools/persist_stock_artifact.py carries no version constant at all."
+          },
+          "D10": {
+            "placeholder": 4.5,
+            "generate2_undeferred_estimate": 4.3,
+            "reviewfinalize_measured": 4.4,
+            "basis": "AIAP.md now carries the refreshed module description table and the SD2 v2.4.0 section with the 4.0975 post-change reading and all three open RED items - none of which were on disk when Generate2 measured. The deduction that remains is real and measured: the three modules' own description/summary fields mention the new contract keys 0/1/0 times out of three and never mention assemble_from, and agent_card.description mentions none of them. The package-level documents were updated this cycle; the module-level self-descriptions were not."
+          }
+        },
+        "measurement_note": "Measured after the governance_hash TRI-SYNC of this same step and before attestation_advance.py; the AIAP.md identity verified_on date (step5) is not a version field and does not enter D6.",
+        "p23_premise_caveat": "Generate2 filed a bug/medium ADVISE that P23's premise did not hold this cycle: the governance files were ALREADY at 2.4.0 when it measured, so the 4.5 placeholders were a rule-mandated distortion in an unpredictable direction rather than a neutral hold. The rule was followed as written on both sides - deferral there, reconciliation here.",
+        "honest_limitation": "Only the two deferred sub-dimensions were re-measured. C (3.7143) and I (4.1154) remain Generate2's pre-Finalize readings, and the deduction grounds behind the still-open RED items (MF25, c5 = 2.0, MF36(a)) were NOT removed by this Finalize, so no upward revision of those dimensions is implied."
+      },
+      "generate2_pre_reconciliation_weighted": 4.0975
     }
   },
-  "remaining_yellow": [],
+  "remaining_yellow": [
+    {
+      "id": "TRAF-1",
+      "source": "Generate2.traffic_report",
+      "text": "analysis 19 节点处于 16+ 咨询带（既有，fractal_exempt 已声明并重测）"
+    },
+    {
+      "id": "TRAF-2",
+      "source": "Generate2.traffic_report",
+      "text": "features 14 节点处于 13-15 咨询带（重测）"
+    },
+    {
+      "id": "TRAF-3",
+      "source": "Generate2.traffic_report",
+      "text": "B7 Y-A3：defaultInput/OutputModes 被本程序自身的 AGENT_CARD GUARD 保留不填（已键级核验，确认仍缺）"
+    },
+    {
+      "id": "TRAF-4",
+      "source": "Generate2.traffic_report",
+      "text": "AUTO-C7 引用的 source_finding RF-08 在研究记录中不存在（DEF-5F7B4EE1D4447600）"
+    },
+    {
+      "id": "TRAF-5",
+      "source": "Generate2.traffic_report",
+      "text": "C4 的 D5 以「未绑定」退役，而非绑定到真实锚点"
+    },
+    {
+      "id": "TRAF-6",
+      "source": "Generate2.traffic_report",
+      "text": "C5 覆盖率读数撤回待重测 —— 本节点已由 SimulateStep 实测值替换，结清"
+    },
+    {
+      "id": "TRAF-7",
+      "source": "Generate2.traffic_report",
+      "text": "QF-3 残留：os.replace 后的目录 fsync 在 Windows 上不可达（DEF-5703F7AFBEB3E51C）"
+    },
+    {
+      "id": "TRAF-8",
+      "source": "Generate2.traffic_report",
+      "text": "creator 权重表冲突（DEF-F98373353763B5B8）—— 本节点已按 G2-1 裁定固定产品侧口径，creator 侧仍待修"
+    },
+    {
+      "id": "TRAF-9",
+      "source": "Generate2.traffic_report",
+      "text": "creator LoadChecklist.step2 列 3 个扩展而 extension_registry 声明 4 个（DEF-D156443740480F71）"
+    },
+    {
+      "id": "VAL-Y2",
+      "source": "ValidateStep",
+      "text": "7 处 [ASSERT] Required 字段命名漂移"
+    },
+    {
+      "id": "VAL-Y3",
+      "source": "ValidateStep",
+      "text": "61 处未声明数据引用 + 54 个未被引用的 Required 字段"
+    },
+    {
+      "id": "VAL-Y4",
+      "source": "ValidateStep",
+      "text": "main.NLU fallback 指向跨模块节点 ShowHelp"
+    },
+    {
+      "id": "VAL-Y5",
+      "source": "ValidateStep",
+      "text": "6 处非标准 step 键"
+    },
+    {
+      "id": "VAL-Y6",
+      "source": "ValidateStep",
+      "text": "analysis.GenerateReport 15,275 字符，子图分解候选"
+    },
+    {
+      "id": "VAL-Y7",
+      "source": "ValidateStep",
+      "text": "三个终端错误处理器 Error 字段缺四关键词（设计正确，扫描器恒定报缺）"
+    }
+  ],
   "attestation_chain": {
-    "pipeline_id": "119",
-    "trace_id": "7f1a896d-f90f-4300-a2b7-1aa75aac9673",
-    "version": "2.1.0",
+    "pipeline_id": "261",
+    "trace_id": "dd20f52c-81d4-4241-85f2-32a0db965a83",
+    "version": "2.4.0",
     "nodes_completed": 21,
     "nodes_total": 21,
-    "final_score": 5.0,
+    "final_score": 4.8495,
     "final_grade": "S",
-    "governance_hash": "883364030854f61e447b130f84c9a196b72fe3fb86e5ca2541a0bb228135d920",
-    "integrity_hash": "pipeline_119_v2.1.0_21nodes_S_5.00",
-    "completed_at": "2026-06-14T17:12:00",
-    "attestation": "All 21 pipeline nodes executed and verified (EVOLVE; target aiap_store/soulbot_stock_analyzer_aiap; runner soulbot_creator_evolution_aiap byte-untouched). ReviewFinalize confirms governance_hash QUAD-SYNC (883364..; AIAP.md + agent_card.json + quality_baseline top-level + this attestation_chain), version sync (7 files at 2.1.0), JSON roundtrip valid, ThreeDimTest 4.975 full / 5.000 deferred-excluded post-reconcile, grade S, +0.04 vs v2.0.0 baseline 4.96. B1..B7 additive compliance/security/observability metadata applied; 0 collateral this run. Conditional finalize gate auto-approved (finalize_risk=FALSE) + user 'ok' RELEASE. Pipeline COMPLETE.",
+    "governance_hash": "2a899ec568acfab5da5773c0362b5a8a4039285b42b0d193930330f1905ababd",
+    "integrity_hash": "6850ca2af7601f4ed6fb39175bd6e453b715c5dd98e3f006932bb770e1272457",
+    "completed_at": "2026-08-27T16:06:25.576755+00:00",
+    "attestation": "v2.3.0 EVOLVE, pipeline run 261 (trace dd20f52c-81d4-4241-85f2-32a0db965a83). 21/21 pipeline nodes executed; target aiap_store/soulbot_stock_analyzer_aiap; runner soulbot_aiap_creator_evolution_aiap byte-untouched. governance_hash TRI-SYNC verified across AIAP.md + agent_card.json + quality_baseline.json (c70d5ad3..), canonical v1.0, computed by governance_hash.py (SOLE AUTHORITY). Version sync: 7 governed files at 2.3.0. ThreeDimTest 4.8495 (standard table), grade S, C 4.7857 / I 4.8846 / D 4.85 after P23 reconciliation of D6/D10 (4.5 -> 5.0 each, re-measured against the final on-disk governance files); ReviewPresent's projection of 4.8495 was matched exactly. 19 items landed (A 2 / B 9 / C 8); LEVEL_B 9 <= cap 10, no cap exception needed. LEDGER CORRECTION: v2.2.1 shipped without its evolution_history entry and without an attestation hop (VAL-R2 / VAL-R1, both RED). Both are closed here — the v2.2.1 entry was backfilled from .evolution_snapshot/v2.2.1/ artifacts, then attestation_advance.py (SOLE AUTHORITY) advanced the chain in two hops 2.2.0 -> 2.2.1 -> 2.3.0 with NO version skip. Finalize gate was NOT auto-approved: finalize_risk=TRUE (T1 negative weighted delta -0.0652; T3 ValidateStep + ObservabilityStep both DEGRADED) and was closed by human machine-backed choice choice_864e988161b8b2c9 ('1' = 定版/OK) with Refine and Rollback both open and declined; auto_approved=false. The answer closed the gate, not the risk: both DEGRADED nodes and the negative delta stand on the record. Open items carried unfixed by explicit human choice: F.reg5 (2 stale signing-prose sites in analysis.aisop.json — offered as gate option 2 and declined) and F.reg6 (Art.50(2) 2026-12-02 unconditional-deadline wording, LEVEL_A, human ruling owed); both disclosed in deferred_advisories. 0 collateral outside the target package. Pipeline COMPLETE.",
     "prior_attestation": {
-      "pipeline_id": "50",
-      "version": "2.0.0",
-      "final_score": 4.96,
-      "governance_hash": "5c0e7699aa59f0022e1da15f78de90e51f7cd03578b950e9a6a80f9af0b5cb62",
-      "completed_at": "2026-05-12T14:00:00"
+      "pipeline_id": "119",
+      "version": "2.1.4",
+      "final_score": 5,
+      "final_score_note": "inherited, not measured",
+      "governance_hash": "969fb233fb9df095a75480cc3e092389049b0861d708d512b954fa8a7fe7719a",
+      "completed_at": "2026-06-14T17:12:00"
+    },
+    "previous_chain": {
+      "version": "2.3.8",
+      "governance_hash": "86f9f209fe7d763eaaa92ba9c6ea1b16f9a1a1355376fefc79e41b957c3ecd91",
+      "integrity_hash": "b050bf576a45b3ce08e5fe1ba55379a58d96fb82aa3e08f1738fa018df266d0e",
+      "finalized_at": "2026-08-27T16:06:25.576755+00:00"
+    },
+    "attestation_chain_length": 12,
+    "pipeline_run_id": "261",
+    "weighted": 4.1005,
+    "grade": "A",
+    "finalized_at": "2026-08-27T16:06:25.576755+00:00",
+    "attestation_history": [
+      "v2.1.0-v2.1.2 (pipeline 119): governance QUAD-SYNC closure; ThreeDimTest 4.975 full / 5.000 deferred-excluded post-reconcile; grade S.",
+      "v2.1.3 manual PATCH (2026-08-24): explicit user_gate on ErrorHandler; declaration aligned with engine enforcement; no pipeline run; score inherited.",
+      "v2.1.4 manual PATCH (2026-08-24): ErrorHandler gate flag removed (false positive on recovery text); no pipeline run; score inherited.",
+      "v2.2.1 PATCH (2026-08-26, run d33c9017): declaration/behaviour reconciliation; ThreeDimTest 4.9147, grade S. Shipped WITHOUT its evolution_history entry and WITHOUT an attestation hop; both backfilled by v2.3.0's ReviewFinalize (C2/C3) from the v2.2.1 snapshot artifacts, closing VAL-R2 and VAL-R1."
+    ],
+    "chain_integrity_hash": "e758f38586fbbe5c9e035c907e05eeb0305d60f20966c629d1e7c27d93b72f10",
+    "integrity_hash_method": "sha256(version|governance_hash|weighted|grade|pipeline_run_id|finalized_at); chain_integrity_hash=sha256(integrity_hash|previous_chain.integrity_hash)",
+    "weighted_score": 4.1005
+  },
+  "attestation_chain_length": 12,
+  "nihil_data": {
+    "version": "2.4.0",
+    "gh_rule_set_version": "1.3",
+    "gh_rule_set_version_origin": "bumped 1.2 -> 1.3 in GenerateReport.step2 of the 2.4.0 cycle",
+    "gh_rule_set_version_note": "step2 mandates a value strictly distinct from the previously persisted one so the NEXT cycle TrendAnalysis.step4 applies BASELINE_RESET. Recorded objection: the step text makes this bump unconditional, so a reset is owed every cycle and NIHIL_REGRESSION can never fire (2 consecutive cycles so far).",
+    "baseline_reset": true,
+    "baseline_reset_scope": "BOTH - a reset was applied WITHIN this 2.4.0 cycle (TrendAnalysis.step4 cleared three NIHIL_REGRESSION marks) AND the 1.2 -> 1.3 bump written here drives the next cycle.",
+    "scan_mode": "pipeline_evolve",
+    "scanned_at": null,
+    "denominator_basis": "all flattened string fields of the three modified .aisop.json files, 89436 chars; DIFFERENT from the 2.3.6 basis of 234 fields / 84398 chars",
+    "measurement_impl": "per-run deterministic scan of this run cache; four implementation details are supplied by the run, not the module (GH2 fixed 300-char span, GH3 60-char sliding window step 10, GH5 decorative word list, GH6 version-gap formula) - see implementation_disclosures in ApplyGH",
+    "gate_result": "REPORT",
+    "aggregate_nihil_ratio": 0.1247,
+    "files_scanned_basis": "pipeline_evolve -> the three .aisop.json files touched by this run",
+    "files": {
+      "analysis.aisop.json": {
+        "nihil_density": 0.147268,
+        "improved_nihil_density": 0.147268,
+        "potential_nihil_density": 0.147268,
+        "status": "YELLOW",
+        "audited_field_chars": 51885,
+        "trend": "BASELINE_RESET",
+        "previous_nihil_density": 0.043058,
+        "regression": null,
+        "regression_raw_before_baseline_reset": "NIHIL_REGRESSION",
+        "primary": "GH1",
+        "gh_contribution": {
+          "GH1": {
+            "chars": 5016,
+            "pct_of_gap": 0.6565
+          },
+          "GH2": {
+            "chars": 300,
+            "pct_of_gap": 0.0393
+          },
+          "GH3": {
+            "chars": 300,
+            "pct_of_gap": 0.0393
+          },
+          "GH7": {
+            "chars": 2025,
+            "pct_of_gap": 0.265
+          }
+        }
+      },
+      "main.aisop.json": {
+        "nihil_density": 0.060415,
+        "improved_nihil_density": 0.060415,
+        "potential_nihil_density": 0.060415,
+        "status": "YELLOW",
+        "audited_field_chars": 25507,
+        "trend": "BASELINE_RESET",
+        "previous_nihil_density": 0.043883,
+        "regression": null,
+        "regression_raw_before_baseline_reset": "NIHIL_REGRESSION",
+        "primary": "GH7",
+        "gh_contribution": {
+          "GH1": {
+            "chars": 341,
+            "pct_of_gap": 0.2213
+          },
+          "GH2": {
+            "chars": 300,
+            "pct_of_gap": 0.1947
+          },
+          "GH7": {
+            "chars": 900,
+            "pct_of_gap": 0.584
+          }
+        }
+      },
+      "features.aisop.json": {
+        "nihil_density": 0.163816,
+        "improved_nihil_density": 0.163816,
+        "potential_nihil_density": 0.163816,
+        "status": "YELLOW",
+        "audited_field_chars": 12044,
+        "trend": "BASELINE_RESET",
+        "previous_nihil_density": 0.115327,
+        "regression": null,
+        "regression_raw_before_baseline_reset": "NIHIL_REGRESSION",
+        "primary": "GH7",
+        "gh_contribution": {
+          "GH1": {
+            "chars": 176,
+            "pct_of_gap": 0.0892
+          },
+          "GH3": {
+            "chars": 120,
+            "pct_of_gap": 0.0608
+          },
+          "GH7": {
+            "chars": 1677,
+            "pct_of_gap": 0.85
+          }
+        }
+      }
+    },
+    "suggestions": [
+      {
+        "file": "main.aisop.json",
+        "function": "Start",
+        "field": "constraints",
+        "rule": "GH1",
+        "persistence_count": 2,
+        "status": "open",
+        "redetected_in_2_4_0": true,
+        "redetected_tier": "AUTO_FIX",
+        "count_not_incremented_reason": "step6 scopes persistence counting to SUGGEST_ONLY matches; this location was detected as AUTO_FIX in the 2.4.0 cycle"
+      },
+      {
+        "file": "main.aisop.json",
+        "function": "GenerateExport",
+        "field": "step1_5",
+        "rule": "GH1",
+        "persistence_count": 1,
+        "status": "open",
+        "redetected_in_2_4_0": true,
+        "redetected_tier": "AUTO_FIX",
+        "count_not_incremented_reason": "step6 scopes persistence counting to SUGGEST_ONLY matches; this location was detected as AUTO_FIX in the 2.4.0 cycle"
+      },
+      {
+        "file": "main.aisop.json",
+        "function": "GenerateExport",
+        "field": "step1_6",
+        "rule": "GH1",
+        "persistence_count": 1,
+        "status": "open",
+        "redetected_in_2_4_0": true,
+        "redetected_tier": "AUTO_FIX",
+        "count_not_incremented_reason": "step6 scopes persistence counting to SUGGEST_ONLY matches; this location was detected as AUTO_FIX in the 2.4.0 cycle"
+      }
+    ],
+    "suggestions_note": "No new SUGGEST_ONLY suggestion was produced this cycle (suggest_chars = 0 in all three files; all 49 hits are AUTO_FIX tier). The three carried entries were all re-detected at their exact locations but their counts were NOT incremented, because step6 scopes counting to SUGGEST_ONLY. main.aisop.json/Start/constraints/GH1 would reach the window value 3 if cross-tier counting were allowed - flagged for human decision.",
+    "measurement_caveat": "ZERO chars removed and ZERO files modified by this cycle: human ruling q013-98f049aa chose option 1 (report only, modify no file). The three raw NIHIL_REGRESSION marks (3.42x / 1.38x / 1.42x) were cleared by TrendAnalysis.step4 BASELINE_RESET and are NOT degradation evidence - the denominator basis and the GH detection implementation both changed again. Excluding the GH7 STANDARD-exemption conflict and the GH1 regex overmatch, the true residual is 1061 chars (0.0119), below the ideal line 0.03.",
+    "improvements": [],
+    "nihil_backup_created": true,
+    "nihil_backup_reason": "ImproveFields.step4 mandates the backup whenever the node executes; with zero modifications the copies are byte-identical to their sources.",
+    "files_modified_by_this_node": 0,
+    "deferred_autofix_chars": 9794,
+    "deferred_autofix_note": "GH1 5533 / GH7 4602 / GH2 600 / GH3 420 chars, 49 matches, all deferred by human ruling. Tier A 7 matches / 341 chars are confirmed safe; tier B 8 matches / 5192 chars MUST NOT be auto-fixed before the GH1 regex is bounded; tier C 47 matches / 4902 chars await the STANDARD exemption ruling.",
+    "last_analysis_version": "2.4.0",
+    "history": [
+      {
+        "version": "2.2.0",
+        "ratio": 0.050964,
+        "status": "IMPROVE",
+        "per_category": {
+          "GH1": 1855,
+          "GH2": 0,
+          "GH3": 838
+        },
+        "files": {
+          "analysis.aisop.json": 0.06523,
+          "main.aisop.json": null,
+          "features.aisop.json": null
+        },
+        "chars_removed": 0,
+        "files_modified": 0,
+        "timestamp": "2026-08-26T05:04:39.565187+00:00",
+        "entry_kind": "ORIGIN — 本包第一次 nihil 测量，history 数组由本次创建"
+      },
+      {
+        "version": "2.3.0",
+        "ratio": 0.054586,
+        "precision_bounded_ratio": 0.005651,
+        "status": "IMPROVE",
+        "per_category": {
+          "GH1": 2654,
+          "GH2": 1191,
+          "GH3": 444,
+          "GH4": 0,
+          "GH5": 0,
+          "GH6": 0,
+          "GH7": 0
+        },
+        "files": {
+          "analysis.aisop.json": 0.06341,
+          "main.aisop.json": 0.058654,
+          "features.aisop.json": 0.014616
+        },
+        "chars_removed": 0,
+        "files_modified": 0,
+        "timestamp": "2026-08-27T04:37:06.029318+00:00",
+        "entry_kind": "CYCLE — second nihil measurement for this package; comparable to the 2.2.0 ORIGIN entry because gh_rule_set_version is unchanged (1.1), so no BASELINE_RESET was applied."
+      },
+      {
+        "version": "2.3.6",
+        "ratio": 0.053603,
+        "status": "IMPROVE",
+        "per_category": {
+          "GH1": 57,
+          "GH2": 492,
+          "GH3": 700,
+          "GH4": 6,
+          "GH5": 0,
+          "GH6": 189,
+          "GH7": 3080
+        },
+        "files": {
+          "analysis.aisop.json": 0.043058,
+          "main.aisop.json": 0.043883,
+          "features.aisop.json": 0.115327
+        },
+        "chars_removed": 0,
+        "files_modified": 0,
+        "timestamp": "2026-09-23T06:37:25.823727+00:00",
+        "entry_kind": "CYCLE - third nihil measurement. NOT comparable to the 2.2.0/2.3.0 entries: denominator basis and GH attribution both changed (see measurement_caveat); gh_rule_set_version bumped 1.1 -> 1.2 in this same persist so the next cycle TrendAnalysis.step4 applies BASELINE_RESET."
+      },
+      {
+        "version": "2.3.7",
+        "ratio": 0.053603,
+        "status": "YELLOW",
+        "gate_result": "IMPROVE",
+        "per_file": {
+          "analysis.aisop.json": 0.043058
+        },
+        "chars_removed": 0,
+        "files_modified": 0,
+        "note": "human gate q005-bb08cb6c chose skip_cleanup: suggestions recorded, zero chars removed, zero files modified",
+        "timestamp": "2026-09-23"
+      },
+      {
+        "version": "2.4.0",
+        "ratio": 0.1247,
+        "status": "YELLOW",
+        "gate_result": "REPORT",
+        "files": {
+          "analysis.aisop.json": 0.147268,
+          "main.aisop.json": 0.060415,
+          "features.aisop.json": 0.163816
+        },
+        "per_category": {
+          "GH1": 5533,
+          "GH2": 600,
+          "GH3": 420,
+          "GH4": 0,
+          "GH5": 0,
+          "GH6": 0,
+          "GH7": 4602
+        },
+        "chars_removed": 0,
+        "files_modified": 0,
+        "timestamp": "2026-09-29",
+        "entry_kind": "CYCLE - fourth nihil measurement. BASELINE_RESET applied by TrendAnalysis.step4: NOT comparable to the 2.3.6/2.3.7 entries (denominator basis 84398 -> 89436 chars and GH attribution both changed again; analysis GH1 went 0 -> 5016 chars).",
+        "note": "human gate q013-98f049aa chose report_only: zero chars removed, zero files modified, all 49 GH hits recorded as suggestions only"
+      }
+    ],
+    "nihil_regression_check": {
+      "compared_against": "2.3.7",
+      "rule": "new_ratio > old_ratio * 1.05",
+      "per_file": {
+        "analysis.aisop.json": {
+          "previous": 0.043058,
+          "current": 0.147268,
+          "raw_result": "NIHIL_REGRESSION",
+          "effective_result": null
+        },
+        "main.aisop.json": {
+          "previous": 0.043883,
+          "current": 0.060415,
+          "raw_result": "NIHIL_REGRESSION",
+          "effective_result": null
+        },
+        "features.aisop.json": {
+          "previous": 0.115327,
+          "current": 0.163816,
+          "raw_result": "NIHIL_REGRESSION",
+          "effective_result": null
+        }
+      },
+      "interpretation": "All three raw marks were cleared by TrendAnalysis.step4 BASELINE_RESET. Zero bytes were written to the three modules this cycle, so no mark could reflect a content change in any case."
+    },
+    "nihil_regression_note_v2_3_7": "Compared against the 2.3.0 ratio under the rule new > old * 1.05. The comparison is NOT like-for-like: the denominator basis changed this cycle (all flattened string fields, 234 fields / 84398 chars) and the GH detection implementation varies per cycle, so the two aggregate ratios are not directly comparable. No NIHIL_REGRESSION verdict is asserted on a non-comparable pair.",
+    "nihil_backup_retained": true,
+    "nihil_backup_retention_reason": "Nihil issues remain UNRESOLVED (overall_status YELLOW, gate IMPROVE, chars_removed 0, deferred_autofix_chars 4467). The program directs: 'If unresolved, preserve for next pipeline run.' The human's q005 skip_cleanup ruling chose not to clean, which is not the same as accepting a cleaned state. Deleting the backup is irreversible; retention is not. .nihil_backup/ is therefore PRESERVED.",
+    "baseline_reset_applied_this_cycle": true,
+    "timestamp": "2026-09-29",
+    "timestamp_source": "host [CURRENT TIME] block, date component only",
+    "nihil_regression_note_v2_4_0": "step4 could not perform its declared comparison: protocol_config.nihil_density_metrics has no gh_rule_set_version key. The reset was established from two independent grounds instead - the previous baseline_reset_scope FORWARD_ONLY record naming this cycle, and the absence of any declared current version. Filed as a medium HSAW bug."
+  },
+  "nodes_by_module": {
+    "main": 10,
+    "analysis": 19,
+    "features": 14
+  },
+  "nodes_provenance": "Generate2 step9 Mermaid<->functions bidirectional diff: main 10/10, analysis 19/19, features 14/14; 0 orphans, 0 phantoms.",
+  "m_score_provenance": {
+    "value_preserved": 1,
+    "reason": "AIAP_Standard 从未声明 M 的计算公式（DEF-6032466EF3E90609 / RP-2：对 AIAP_Standard.core 全文检索 coupling 零命中）。磁盘上的 1.0 是一个无方法说明的裸值。ReviewPresent 用自定口径独立算得 4.0，与 1.0 天然不可比。在公式被标准声明之前，任何覆盖都是用一个未声明口径替换另一个未声明口径，故保留原值并附此说明，而不是静默改写。",
+    "reviewpresent_independent_reading": 4,
+    "trend": "NOT_COMPARABLE",
+    "generate2_usage": "Generate2 的 C2 理由引用了磁盘值 1.0 与 3.0 阈值；保留原值可使该引用继续成立"
+  },
+  "remaining_yellow_provenance": "上一版此键为空数组，同时磁盘上有 9 项黄在场 —— 那是失真而非干净。本轮据实填入 17 项（9 项 traffic + 7 项 validate + 1 项本节点新发现）。其中 TRAF-6 已在本节点结清，保留条目并标注结清状态以便下一轮做同口径对比。",
+  "deferred_advisories": [
+    {
+      "source": "ValidateStep",
+      "id": "VAL-R2/VS-1",
+      "severity": "RESOLVED",
+      "first_seen_cycle": "257",
+      "cycles_deferred": 1,
+      "target_module": "analysis.aisop.json + AIAP.md",
+      "description": "GenerateReport 强制写 {package_dir}/_tmp_calibration_{symbol}.json 并调用 persist_stock_artifact.py，但模块 tools[] 未声明 file_system，AIAP.md 该模块声明 side_effects:[] / idempotent:true",
+      "proposed_fix": "analysis.aisop.json tools[] 增加 file_system(read_only:false)；AIAP.md modules[stock_analyzer.analysis].side_effects 改为 [file_write]、idempotent 改为 false",
+      "why_not_fixed_now": "跨越模块内容与治理声明两侧，超出本轮 19 项已批准范围；改动模块文件会在 TRI-SYNC 前变动 governance_hash 输入。既有问题，与 v2.1.4 字节相同。",
+      "status": "RESOLVED",
+      "resolved_in_version": "2.2.1",
+      "resolution": "analysis.aisop.json tools[] declares file_system (read_only false, idempotent false); AIAP.md modules[stock_analyzer.analysis] side_effects [file_write], idempotent false. Simulation scenario E13_undeclared_write closed.",
+      "resolved_cycle": "d33c9017 (v2.2.1)",
+      "resolution_note": "Fixed by the v2.2.1 PATCH (CHANGELOG.md [2.2.1] Fixed section) but never marked resolved there, because v2.2.1 did not update deferred_advisories at all — the same omission that left its evolution_history entry and attestation hop missing (VAL-R2/VAL-R1). Reconciled here."
+    },
+    {
+      "source": "Research3+ValidateStep",
+      "id": "VAL-R3/AT3",
+      "severity": "RESOLVED",
+      "first_seen_cycle": "257",
+      "cycles_deferred": 1,
+      "target_module": "main + analysis + features",
+      "description": "对 web_search / web_fetch / MCP 响应内容未声明净化或 schema 校验；标准对声明网络工具的程序强制要求 AT3",
+      "proposed_fix": "在 FetchData 与各 MCP 消费点声明响应内容的 schema 校验与不可信内容边界",
+      "why_not_fixed_now": "既有问题，与 v2.1.4 字节相同；属安全面实质变更，需单独提案与人类批准",
+      "status": "RESOLVED",
+      "resolved_in_version": "2.2.1",
+      "resolution": "Untrusted-response boundary (AT3-1), tool-output injection guard (AT3-2), response schema validation with fail-closed disposition (AT3-3) and content length limits (AT3-4) declared at all three module entry nodes (the I8 verification site) plus analysis.FetchData and analysis.MacroContext.",
+      "resolved_cycle": "d33c9017 (v2.2.1)",
+      "resolution_note": "Fixed by the v2.2.1 PATCH (CHANGELOG.md [2.2.1] Fixed section) but never marked resolved there, because v2.2.1 did not update deferred_advisories at all — the same omission that left its evolution_history entry and attestation hop missing (VAL-R2/VAL-R1). Reconciled here."
+    },
+    {
+      "source": "ReviewFinalize/ChangelogGenerate.step3",
+      "id": "CG-1",
+      "severity": "RESOLVED",
+      "first_seen_cycle": "257",
+      "cycles_deferred": 1,
+      "target_module": "analysis.aisop.json",
+      "description": "模块级 json_schema 的 analysis_report.properties 共 20 项，缺 macro_context / signal_matrix / confidence / claims / calibration_metrics / ai_content_disclosure 六个已声明输出字段；sources[] 仍写 items.type='string' 而 AUTO-B10 已升级为对象",
+      "proposed_fix": "把六个字段补进 json_schema，并把 sources[].items 改为 {source_id,label,url,tool,retrieved_at} 对象",
+      "why_not_fixed_now": "模块内容属 Generate/ModifyStep 职权；ReviewFinalize 改写会越权且在 TRI-SYNC 前变动哈希输入",
+      "status": "RESOLVED",
+      "resolved_in_version": "2.2.1",
+      "resolution": "analysis json_schema analysis_report.properties 20 -> 26 and sources[].items string -> object. Ledger correction: calibration_metrics is a nested child of confidence, not a top-level property; the genuinely missing sixth top-level property was adjudication, which the ledger had omitted. Both are now present. Verified by differential jsonschema validation of a contract-faithful payload.",
+      "resolved_cycle": "d33c9017 (v2.2.1)",
+      "resolution_note": "Fixed by the v2.2.1 PATCH (CHANGELOG.md [2.2.1] Fixed section) but never marked resolved there, because v2.2.1 did not update deferred_advisories at all — the same omission that left its evolution_history entry and attestation hop missing (VAL-R2/VAL-R1). Reconciled here."
+    },
+    {
+      "source": "ValidateStep",
+      "id": "VAL-Y2/VS-2",
+      "severity": "YELLOW",
+      "first_seen_cycle": "257",
+      "cycles_deferred": 2,
+      "target_module": "main + analysis + features",
+      "description": "7 处 [ASSERT] Required 命名漂移；最有价值的一项是 features.DividendTracker 要求 stock_symbol，而 FeatureGate 只路由 intent_type、模块也未声明该参数",
+      "proposed_fix": "DividendTracker 改为声明 user_input 并写明解析，或由 FeatureGate 产出该字段（sibling SetAlert.step1 已是正确范式）",
+      "last_seen_cycle": "261",
+      "auto_escalation": "LEVEL_B candidate (cycles_deferred >= 2) — EvolveStep.step2 must surface this in the tier table next cycle",
+      "detection_caveat": "NOT re-detected by this cycle's ValidateStep: its scanner caliber changed (the method_note records sub-check (d) over-declaration being switched off, which moved MF28b from 2 PASS/41 YELLOW to 43/0 on byte-identical [ASSERT] clauses). Carried forward on the prior cycle's evidence rather than dropped, because absence of a re-report under a changed caliber is not evidence of repair."
+    },
+    {
+      "source": "ValidateStep",
+      "id": "VAL-Y3",
+      "severity": "YELLOW",
+      "first_seen_cycle": "257",
+      "cycles_deferred": 2,
+      "target_module": "全部 43 个函数",
+      "description": "61 处 step 文本数据引用未在本函数 Required 中声明；54 个 Required 字段在函数体内从未被引用",
+      "proposed_fix": "generate step10 自动修复候选",
+      "last_seen_cycle": "261",
+      "auto_escalation": "LEVEL_B candidate (cycles_deferred >= 2) — EvolveStep.step2 must surface this in the tier table next cycle",
+      "detection_caveat": "NOT re-detected by this cycle's ValidateStep: its scanner caliber changed (the method_note records sub-check (d) over-declaration being switched off, which moved MF28b from 2 PASS/41 YELLOW to 43/0 on byte-identical [ASSERT] clauses). Carried forward on the prior cycle's evidence rather than dropped, because absence of a re-report under a changed caliber is not evidence of repair."
+    },
+    {
+      "source": "ValidateStep",
+      "id": "VAL-Y4/VS-4",
+      "severity": "YELLOW",
+      "first_seen_cycle": "257",
+      "cycles_deferred": 2,
+      "target_module": "main.aisop.json",
+      "description": "main.NLU 的 Error fallback 命名 ShowHelp —— 该节点只存在于 features 图中",
+      "proposed_fix": "改为散文式动作描述（与包内其余 fallback 一致），或明写跨模块委派",
+      "last_seen_cycle": "261",
+      "auto_escalation": "LEVEL_B candidate (cycles_deferred >= 2) — EvolveStep.step2 must surface this in the tier table next cycle",
+      "detection_caveat": "NOT re-detected by this cycle's ValidateStep: its scanner caliber changed (the method_note records sub-check (d) over-declaration being switched off, which moved MF28b from 2 PASS/41 YELLOW to 43/0 on byte-identical [ASSERT] clauses). Carried forward on the prior cycle's evidence rather than dropped, because absence of a re-report under a changed caliber is not evidence of repair."
+    },
+    {
+      "source": "ValidateStep",
+      "id": "VAL-Y6",
+      "severity": "YELLOW",
+      "first_seen_cycle": "257",
+      "cycles_deferred": 2,
+      "target_module": "analysis.aisop.json",
+      "description": "GenerateReport 累计 15,275 字符，为包内最重函数（约次重者 2.5 倍），AUTO-B10/AUTO-B11 落地后进一步加重",
+      "proposed_fix": "子图分解候选（sub_mermaid），由 generate.aisop.json ApplyFixes 处理",
+      "last_seen_cycle": "261",
+      "auto_escalation": "LEVEL_B candidate (cycles_deferred >= 2) — EvolveStep.step2 must surface this in the tier table next cycle",
+      "detection_caveat": "NOT re-detected by this cycle's ValidateStep: its scanner caliber changed (the method_note records sub-check (d) over-declaration being switched off, which moved MF28b from 2 PASS/41 YELLOW to 43/0 on byte-identical [ASSERT] clauses). Carried forward on the prior cycle's evidence rather than dropped, because absence of a re-report under a changed caliber is not evidence of repair."
+    },
+    {
+      "source": "ValidateStep",
+      "id": "VAL-Y8",
+      "severity": "RESOLVED",
+      "first_seen_cycle": "257",
+      "resolved_cycle": "261",
+      "cycles_deferred": 1,
+      "target_module": "main + features + analysis + agent_card + AIAP.md + python_tools",
+      "description": "EU AI Act Art.50(1) GAP / Art.50(2) PARTIAL；GDPR 存储限制无保留期声明",
+      "resolution": "v2.3.0 整体结清。Art.50(1)：main.Start.step0 机读 + 散文双层首次交互披露（B1）。Art.50(2)：新增 python_tools/sign_disclosure.py 产出真实 COSE_Sign1 (RFC 9052) / Ed25519(-19，RFC 9864 完全指定) 签名，CBOR 为手写最小确定性编码器（RFC 8949 §4.2.1，纯 stdlib），覆盖范围显式界定为 markdown_body_after_front_matter 并写入 signed_byte_range（B7），status 改为 'self_attested_cose_sign1_ed25519_not_c2pa_conformant'（A2）。GDPR 存储限制：agent_card.safety_card.data_handling.retention 由 persistent 改为显式策略，stock_history 与 feature 类 180 天、calibration_history 校准生命期保留，并在 AIAP.md『数据保留期声明』落节（B2，条件式措辞，不断言本程序处理个人数据）。",
+      "residual": "只声明保留期，不建自动清理、不新增删除腿、不回溯删改既有 stock_history/ 与 calibration_history/ 文件 —— 此为本轮明示的诚实边界，非遗漏。本签名不等同 C2PA 合规，status 中的 not_c2pa_conformant 即为该限定。",
+      "verified_by": "Generate1 (pending ValidateStep / SimulateStep independent confirmation)"
+    },
+    {
+      "source": "SimulateStep",
+      "id": "SIM-D8",
+      "severity": "YELLOW",
+      "first_seen_cycle": "257",
+      "cycles_deferred": 2,
+      "target_module": "main + analysis + features",
+      "description": "三个终端错误处理器只有 fallback，静态扫描按四关键词齐备判定因而恒定报缺（设计上正确）",
+      "proposed_fix": "在三处 Error 末尾补一句显式说明（如 'terminal handler — no retry or circuit-breaker applies'），使扫描器看到词根且语义为「不适用」，不改行为（PL24 NO_LOGIC_CHANGE）",
+      "last_seen_cycle": "261",
+      "auto_escalation": "LEVEL_B candidate (cycles_deferred >= 2) — EvolveStep.step2 must surface this in the tier table next cycle",
+      "detection_caveat": "NOT re-detected by this cycle's ValidateStep: its scanner caliber changed (the method_note records sub-check (d) over-declaration being switched off, which moved MF28b from 2 PASS/41 YELLOW to 43/0 on byte-identical [ASSERT] clauses). Carried forward on the prior cycle's evidence rather than dropped, because absence of a re-report under a changed caliber is not evidence of repair."
+    },
+    {
+      "source": "ModifyStep",
+      "id": "MS-4/QF-3",
+      "severity": "LOW",
+      "first_seen_cycle": "257",
+      "cycles_deferred": 2,
+      "target_module": "python_tools/persist_stock_artifact.py",
+      "description": "os.replace 后的目录 fsync 由 os.name != 'nt' 守卫，在 Windows（本包实际运行平台）上不可达",
+      "proposed_fix": "无可移植修法 —— 属平台属性而非工具缺陷。登记以便消费者知情，不作为待修项。",
+      "disposition": "DISCLOSED_NOT_ACTIONABLE",
+      "last_seen_cycle": "261",
+      "auto_escalation": "LEVEL_B candidate (cycles_deferred >= 2) — EvolveStep.step2 must surface this in the tier table next cycle",
+      "detection_caveat": "NOT re-detected by this cycle's ValidateStep: its scanner caliber changed (the method_note records sub-check (d) over-declaration being switched off, which moved MF28b from 2 PASS/41 YELLOW to 43/0 on byte-identical [ASSERT] clauses). Carried forward on the prior cycle's evidence rather than dropped, because absence of a re-report under a changed caliber is not evidence of repair."
+    },
+    {
+      "source": "NihilDensityStep",
+      "id": "NIHIL-overmatch",
+      "severity": "INFO",
+      "first_seen_cycle": "257",
+      "cycles_deferred": 2,
+      "target_module": "creator nihil_density.aisop.json（非本产品包）",
+      "description": "gate_result=IMPROVE 完全由 4 处 GH1 既有形式过匹配（2675 字符）产生；在精度受限的 GH1 下聚合比率为 0.012777、全部文件 GREEN。0 字节被改动。",
+      "proposed_fix": "creator 侧收紧 GH1 正则（DEF-B323152D386C8F3A）；本产品包无需动作",
+      "disposition": "CREATOR_SIDE_NOT_PRODUCT",
+      "last_seen_cycle": "261",
+      "auto_escalation": "LEVEL_B candidate (cycles_deferred >= 2) — EvolveStep.step2 must surface this in the tier table next cycle",
+      "detection_caveat": "NOT re-detected by this cycle's ValidateStep: its scanner caliber changed (the method_note records sub-check (d) over-declaration being switched off, which moved MF28b from 2 PASS/41 YELLOW to 43/0 on byte-identical [ASSERT] clauses). Carried forward on the prior cycle's evidence rather than dropped, because absence of a re-report under a changed caliber is not evidence of repair."
+    },
+    {
+      "source": "ValidateStep",
+      "id": "VAL-R1 (cycle 261)",
+      "severity": "RESOLVED",
+      "first_seen_cycle": "261",
+      "resolved_cycle": "261",
+      "target_module": "quality_baseline.json::attestation_chain",
+      "description": "GOVERNANCE_HASH QUAD-SYNC mismatch: 3 carriers at b5abf8b6 (v2.2.1) while attestation_chain held d409f44f (v2.2.0).",
+      "resolution_note": "Closed by ReviewFinalize: governance_hash.py TRI-SYNC recomputed to c70d5ad3de24… and attestation_advance.py advanced the chain in two hops (2.2.0->2.2.1->2.3.0). Both tools' --verify-only detectors independently re-run and now exit 0. QUAD-SYNC is 4/4."
+    },
+    {
+      "source": "ValidateStep",
+      "id": "VAL-R2 (cycle 261)",
+      "severity": "RESOLVED",
+      "first_seen_cycle": "261",
+      "resolved_cycle": "261",
+      "target_module": "quality_baseline.json::evolution_history",
+      "description": "evolution_history semver-max was v2.2.0 while AIAP.md was 2.3.0; v2.2.1 absent entirely.",
+      "resolution_note": "Closed by C2: the v2.2.1 entry was backfilled from .evolution_snapshot/v2.2.1/ artifacts (meta.json + snapshot quality_baseline.json + CHANGELOG [2.2.1]), and the v2.3.0 entry written. evolution_history now holds 19 entries with semver-max v2.3.0."
+    },
+    {
+      "source": "Research3+ValidateStep",
+      "id": "F.reg5 / GAP-1 / VAL-C1",
+      "severity": "MEDIUM",
+      "first_seen_cycle": "261",
+      "cycles_deferred": 1,
+      "level": "LEVEL_C",
+      "target_module": "analysis.aisop.json",
+      "description": "2 stale sites contradict this release's own signing status: the ai_content_disclosure schema description ('仅为元数据声明层，未做真实 CBOR 加密签名') and the GenerateReport module constraints ('不做真实 CBOR 加密签名'), while the same file emits status='self_attested_cose_sign1_ed25519_not_c2pa_conformant'. Pure text sync, no behaviour change.",
+      "deferral_authority": "HUMAN — presented verbatim at the finalize gate as option 2 ('先修 F.reg5 再定版'); the human chose option 1 ('定版/OK'). This is a recorded human decision to ship with it, NOT an oversight and NOT a silent skip.",
+      "gate_question_id": "choice_864e988161b8b2c9"
+    },
+    {
+      "source": "Research3+ValidateStep",
+      "id": "F.reg6 / GAP-2 / VAL-C2",
+      "severity": "MEDIUM",
+      "first_seen_cycle": "261",
+      "cycles_deferred": 1,
+      "level": "LEVEL_A",
+      "target_module": "main + features + analysis + python_tools/sign_disclosure.py",
+      "description": "13 occurrences treat 2026-12-02 as an unconditional Art.50(2) deadline; zero carry a grandfather qualifier. In fact Art.50(2) has applied since 2026-08-02, and 2026-12-02 is only a narrow grace window for generative systems already placed on the market before 2026-08-02. Today is 2026-08-27, so the unconditional wording is materially misleading.",
+      "deferral_authority": "LEVEL_A — requires an explicit human ruling; EvolveStep classified it as not auto-fixable and it was never presented as an approved item. NOT self-authorized.",
+      "escalation": "Should be the first item on the next cycle's tier table."
+    },
+    {
+      "source": "ValidateStep",
+      "id": "VAL-Y1 (cycle 261)",
+      "severity": "YELLOW",
+      "first_seen_cycle": "261",
+      "cycles_deferred": 1,
+      "target_module": "main + analysis + features",
+      "description": "7 non-standard step keys (step1_5/step1_6/step2_5/step2_6). Either renumber to contiguous integers or ratify the sub-step convention explicitly.",
+      "auto_fix_candidate": true,
+      "deferral_reason": "auto_fix_candidate but NOT applied: renumbering step keys rewrites execution-order-bearing identifiers referenced by cross-module prose, which exceeds the LEVEL_C no-logic-change scope and was not an approved item this cycle."
+    },
+    {
+      "source": "QualityGate",
+      "id": "QG-3 / DEF-345CC39D2C21CCDF",
+      "severity": "LOW",
+      "first_seen_cycle": "261",
+      "cycles_deferred": 1,
+      "target_module": "creator (soulbot_aiap_creator_evolution_aiap) — OUT OF THIS RUN'S PRODUCT BOUNDARY",
+      "description": "Contract drift in the deferred-dimension set: ReviewFinalize.step6 and ReviewPresent.step8 prose name D6/D8/D10, while Generate2's machine deferred=true flags are {D6, D10}. D8 is scored on a real measurement (5.0) and is explicitly not deferred. The machine flags governed this cycle; both readings were computed and agree in sign."
+    },
+    {
+      "source": "ReviewFinalize (this node)",
+      "id": "RF-1 (cycle 261)",
+      "severity": "LOW",
+      "first_seen_cycle": "261",
+      "cycles_deferred": 1,
+      "target_module": "AIAP.md 治理声明 section",
+      "description": "AIAP.md still cites 'EU AI Act Omnibus (May 2026 provisional agreement)'. Research3 established the instrument is now Regulation (EU) 2026/1744, published in the OJ 2026-07-24 and in force 2026-07-27. Same staleness family as GAP-3 but in the product package rather than the creator.",
+      "deferral_reason": "NOT fixed: not an approved item this cycle, and the human chose 定版 rather than further edits. Registered so it is visible next cycle instead of being quietly corrected outside the approved scope."
+    },
+    {
+      "source": "ObservabilityStep",
+      "id": "OBS-INFRA (cycle 261)",
+      "severity": "YELLOW",
+      "first_seen_cycle": "261",
+      "cycles_deferred": 1,
+      "target_module": "pipeline infrastructure (creator/engine side)",
+      "description": "Three infrastructure gaps behind the ObservabilityStep DEGRADED: the declared version_history_dir is empty on disk (history is actually loaded from .evolution_snapshot/); stage_timings were never instrumented, so no timing report can be produced honestly; pipeline_duration_critical_ms=600000 vs measured 27160990ms (45.3x) means the alerting threshold is miscalibrated."
+    },
+    {
+      "source": "ReviewPresent",
+      "id": "DIR-D6 (structural direction)",
+      "severity": "MEDIUM",
+      "first_seen_cycle": "257",
+      "cycles_deferred": 3,
+      "level": "LEVEL_A",
+      "target_module": "analysis.aisop.json::GenerateReport",
+      "description": "analysis.GenerateReport sub-graph decomposition — the only LEVEL_A structural direction on the board. Declared then skipped for a third consecutive cycle. This cycle's non-engagement is well-evidenced (fractal_exempt declared, analysis.aisop.json untouched, the 16+ condition pre-dates v2.1.x), but a structural direction standing still for three cycles should be seen, not normalised.",
+      "auto_escalation": "LEVEL_A (already); surface at the top of EvolveStep.step2's tier table next cycle."
+    },
+    {
+      "source": "Research2",
+      "id": "Q-A1",
+      "severity": "HIGH",
+      "target_module": "aiap package identity",
+      "description": "Pattern B measured versus Pattern C declared divergence",
+      "proposed_fix": "LEVEL_A - human adjudication required; the executor does not decide on the human's behalf",
+      "first_seen_cycle": "816428e9-b988-4ade-81a1-ce5a42acac5c",
+      "cycles_deferred": 1,
+      "cycle_version": "2.3.7"
+    },
+    {
+      "source": "Research2",
+      "id": "Q-A2",
+      "severity": "HIGH",
+      "target_module": "ai_content_disclosure_template",
+      "description": "C2PA softwareAgent shape confirmation",
+      "proposed_fix": "LEVEL_A - human adjudication required",
+      "first_seen_cycle": "816428e9-b988-4ade-81a1-ce5a42acac5c",
+      "cycles_deferred": 1,
+      "cycle_version": "2.3.7"
+    },
+    {
+      "source": "Research2",
+      "id": "Q-B1",
+      "severity": "MEDIUM",
+      "target_module": "all three modules",
+      "description": "extract a shared module",
+      "proposed_fix": "out of boundary: necessarily reorders business nodes and delegation edges",
+      "first_seen_cycle": "816428e9-b988-4ade-81a1-ce5a42acac5c",
+      "cycles_deferred": 1,
+      "cycle_version": "2.3.7"
+    },
+    {
+      "source": "Research2",
+      "id": "Q-B2",
+      "severity": "MEDIUM",
+      "target_module": "analysis.aisop.json",
+      "description": "sub_mermaid decomposition",
+      "proposed_fix": "out of boundary: necessarily reorders business nodes and delegation edges",
+      "first_seen_cycle": "816428e9-b988-4ade-81a1-ce5a42acac5c",
+      "cycles_deferred": 2,
+      "cycle_version": "2.3.7",
+      "reverified_open_at": "v2.4.0 / bced2c41-f989-42f6-9bfe-6ec34f7424af"
+    },
+    {
+      "source": "Research2",
+      "id": "Q-B3",
+      "severity": "MEDIUM",
+      "target_module": "requirements.txt",
+      "description": "pin dependencies",
+      "proposed_fix": "out of boundary: not a version-identity field",
+      "first_seen_cycle": "816428e9-b988-4ade-81a1-ce5a42acac5c",
+      "cycles_deferred": 1,
+      "cycle_version": "2.3.7"
+    },
+    {
+      "source": "Research2",
+      "id": "Q-C1",
+      "severity": "LOW",
+      "target_module": "python_tools/sign_disclosure.py",
+      "description": "change the runtime value-resolution path",
+      "proposed_fix": "out of boundary: a code behaviour change",
+      "first_seen_cycle": "816428e9-b988-4ade-81a1-ce5a42acac5c",
+      "cycles_deferred": 1,
+      "cycle_version": "2.3.7"
+    },
+    {
+      "source": "Research2",
+      "id": "Q-C2",
+      "severity": "LOW",
+      "target_module": "analysis.aisop.json",
+      "description": "top-level json_schema has no required[], making the schema laxer than the actual contract: GenerateReport.step4 necessarily produces analysis_report, consumed by main.ReceiveAnalysis",
+      "proposed_fix": "out of boundary: required[] is substantive validation logic. Independently CONFIRMED this cycle by ReviewPresent.ChangelogGenerate step3 schema validation",
+      "first_seen_cycle": "816428e9-b988-4ade-81a1-ce5a42acac5c",
+      "cycles_deferred": 2,
+      "cycle_version": "2.3.7",
+      "reverified_open_at": "v2.4.0 / bced2c41-f989-42f6-9bfe-6ec34f7424af"
+    },
+    {
+      "source": "Research2",
+      "id": "Q-C3",
+      "severity": "LOW",
+      "target_module": "AIAP.md",
+      "description": "compliance narrative",
+      "proposed_fix": "out of boundary; AIAP.md write ownership belongs to ReviewFinalize step1",
+      "first_seen_cycle": "816428e9-b988-4ade-81a1-ce5a42acac5c",
+      "cycles_deferred": 1,
+      "cycle_version": "2.3.7"
+    },
+    {
+      "source": "ValidateStep/ThreeDimTest",
+      "id": "MF36(a)",
+      "severity": "CRITICAL",
+      "target_module": "AIAP.md permissions block + trust_level",
+      "description": "9 python_tools/ script invocations (main 4 / features 3 / analysis 2) including Ed25519 COSE_Sign1 signing, while the permission block declares only file_system and network; shell and code_execution have zero hits package-wide. MF36 severity: mismatch = security violation",
+      "proposed_fix": "out of boundary this cycle (editing the permission declaration and trust_level exceeds 'version identity fields only'); RED, NOT closed",
+      "first_seen_cycle": "816428e9-b988-4ade-81a1-ce5a42acac5c",
+      "cycles_deferred": 2,
+      "cycle_version": "2.3.7",
+      "reverified_open_at": "v2.4.0 / bced2c41-f989-42f6-9bfe-6ec34f7424af"
+    },
+    {
+      "source": "ThreeDimTest",
+      "id": "C5",
+      "severity": "HIGH",
+      "target_module": "analysis.aisop.json",
+      "description": "19 nodes in the 16+ band without the non-negotiable sub_mermaid feasibility check; fractal_exempt declares only single-path length",
+      "proposed_fix": "out of boundary: decomposition necessarily restructures business nodes; RED, NOT closed",
+      "first_seen_cycle": "816428e9-b988-4ade-81a1-ce5a42acac5c",
+      "cycles_deferred": 1,
+      "cycle_version": "2.3.7"
+    },
+    {
+      "source": "ThreeDimTest",
+      "id": "I10",
+      "severity": "MEDIUM",
+      "target_module": "AIAP.md trust_level + permissions",
+      "description": "T2 declared (read-only, no write side effects) contradicts side_effects [file_write] and write permissions; file_system.scope './' conflicts with the package_dir boundary each module asserts",
+      "proposed_fix": "shares one root with MF36(a); fixing them separately would edit the same fields twice",
+      "first_seen_cycle": "816428e9-b988-4ade-81a1-ce5a42acac5c",
+      "cycles_deferred": 1,
+      "cycle_version": "2.3.7"
+    },
+    {
+      "source": "ThreeDimTest",
+      "id": "I11",
+      "severity": "MEDIUM",
+      "target_module": "AIAP.md identity",
+      "description": "publisher and author are empty strings while status active makes the check effective",
+      "proposed_fix": "awaiting the user's attribution; the executor does not fill these in on the human's behalf",
+      "first_seen_cycle": "816428e9-b988-4ade-81a1-ce5a42acac5c",
+      "cycles_deferred": 1,
+      "cycle_version": "2.3.7"
+    },
+    {
+      "source": "ThreeDimTest",
+      "id": "I3",
+      "severity": "LOW",
+      "target_module": "all three modules",
+      "description": "atomic write and field-level schema are present, but the backup element of the I3 triad is absent",
+      "proposed_fix": "not addressed this cycle",
+      "first_seen_cycle": "816428e9-b988-4ade-81a1-ce5a42acac5c",
+      "cycles_deferred": 1,
+      "cycle_version": "2.3.7"
+    },
+    {
+      "source": "NihilDensity",
+      "id": "GH2/GH3/GH4/GH6/GH7",
+      "severity": "LOW",
+      "target_module": "all three modules",
+      "description": "167 matches / 4467 chars of deferred autofix remain uncleaned",
+      "proposed_fix": "deferred by human ruling q005-bb08cb6c (skip_cleanup)",
+      "first_seen_cycle": "816428e9-b988-4ade-81a1-ce5a42acac5c",
+      "cycles_deferred": 1,
+      "cycle_version": "2.3.7"
+    },
+    {
+      "source": "ReviewFinalize/ChangelogGenerate.step3",
+      "id": "CG240-1",
+      "severity": "YELLOW",
+      "description": "Declared json_schema vs 7 real on-disk history records: 34 paths agree, 27 do not - 20 undeclared fields actually present (16 under fundamental_summary, macro_context.cpi_core_yoy, confidence.rolling_accuracy_weight and semantics_note) and 7 type mismatches (early records store technical_summary / fundamental_summary / adjudication / confidence as strings where the schema says object; fundamental_summary.pe and macro_context.fed_rate declared number but stored as string). None introduced by this cycle; flag-only per the program text.",
+      "target_module": "analysis.aisop.json + main.aisop.json json_schema",
+      "first_seen_cycle": "bced2c41-f989-42f6-9bfe-6ec34f7424af",
+      "cycles_deferred": 1
+    },
+    {
+      "source": "ReviewFinalize/ChangelogGenerate.step3",
+      "id": "CG240-2",
+      "severity": "MEDIUM",
+      "description": "confidence.rolling_accuracy_weight is the very key tightened by this cycle's B2, yet it is not declared in json_schema at all. B2 tightened how the value is computed without making the value visible at the contract layer.",
+      "target_module": "analysis.aisop.json json_schema",
+      "first_seen_cycle": "bced2c41-f989-42f6-9bfe-6ec34f7424af",
+      "cycles_deferred": 1
+    },
+    {
+      "source": "ObservabilityStep",
+      "id": "OBS-ISSUE-01",
+      "severity": "YELLOW",
+      "description": "stage_timings were collected nowhere in the chain, so the telemetry bottleneck=null and anomalies=0 mean 'no data to judge', not 'no anomaly'. Real execution faults this run: 5 over 85 nodes = 5.88%.",
+      "target_module": "pipeline infrastructure",
+      "first_seen_cycle": "bced2c41-f989-42f6-9bfe-6ec34f7424af",
+      "cycles_deferred": 1
+    },
+    {
+      "source": "ValidateStep",
+      "id": "VAL-GAP-1 (cycle bced2c41)",
+      "severity": "RED (report-only)",
+      "description": "Six unconditional compliance booleans, two of which (nist_caisi_2026, eu_ai_act_omnibus) cannot be supported. A status enum was recommended. Outside this round's declared change boundary; needs a human decision.",
+      "target_module": "agent_card.json::safety_card.compliance",
+      "first_seen_cycle": "bced2c41-f989-42f6-9bfe-6ec34f7424af",
+      "cycles_deferred": 1
+    },
+    {
+      "source": "Research2",
+      "id": "PATH-1",
+      "severity": "MEDIUM",
+      "description": "Research2 wrote its stage artifact to a NEW top-level .pipeline_cache/t-90-0de982fd/ inside the package (engine trace_id) while this package's convention and Research1's own landing this run is .version_history/.pipeline_cache/<pipeline_run_id>/. ReviewFinalize did NOT move or delete anything: that is an irreversible write on content the program does not account for, and the directory unification was not authorised by the human. Filed for a dedicated round.",
+      "target_module": "package root .pipeline_cache/",
+      "first_seen_cycle": "bced2c41-f989-42f6-9bfe-6ec34f7424af",
+      "cycles_deferred": 1
+    },
+    {
+      "source": "NihilDensityStep",
+      "id": "NIHIL-BUMP-1",
+      "severity": "LOW",
+      "description": "gh_rule_set_version is bumped unconditionally every cycle (1.2 -> 1.3 here), which owes the next cycle a BASELINE_RESET and makes NIHIL_REGRESSION structurally unable to fire. Two consecutive cycles so far.",
+      "target_module": "creator nihil_density step2 (out of product boundary)",
+      "first_seen_cycle": "bced2c41-f989-42f6-9bfe-6ec34f7424af",
+      "cycles_deferred": 1
+    },
+    {
+      "source": "SimulateStep",
+      "id": "SIM-MUT-1",
+      "severity": "YELLOW",
+      "description": "Mutation sensitivity 7 total: 4 detected, 1 partial, 2 not detected. Gaps SG-1 (sub-routing rule deletion uncovered), SG-2 (NLU boundary rule deletion uncovered), SG-3 (analysis json_schema lacks required[], so MF15 idles on the main output module).",
+      "target_module": "main + analysis",
+      "first_seen_cycle": "bced2c41-f989-42f6-9bfe-6ec34f7424af",
+      "cycles_deferred": 1
+    },
+    {
+      "source": "ReviewFinalize",
+      "id": "RF240-1",
+      "severity": "LOW",
+      "description": "Two version-identity asymmetries retained by decision: mcp_config.json stays at 2.3.4 under do_not_touch (gap widened from 4 to 5 versions by this release), and persist_stock_artifact.py carries no version constant at all while its sibling sign_disclosure.py does, so its version identity can be neither declared nor verified.",
+      "target_module": "mcp_config.json + python_tools/persist_stock_artifact.py",
+      "first_seen_cycle": "bced2c41-f989-42f6-9bfe-6ec34f7424af",
+      "cycles_deferred": 1
+    }
+  ],
+  "deferred_advisories_provenance": "Appended by v2.4.0 ReviewFinalize (P30). This cycle's ModifyStep applied 0 quality fixes: every remaining finding needs a structural change (tools[] capability declaration or a sub_mermaid decomposition) that both reserved.constraints and the user's artifact boundary exclude. HONEST LIMITATION: only the three items this cycle actually re-verified as still open (MF36(a), Q-B2 sub_mermaid, Q-C2 missing required[]) had their cycles_deferred incremented; the other pre-existing entries were not individually re-checked, so their counters were left untouched rather than asserting a status this cycle did not measure.",
+  "cache_efficiency": {
+    "measured_at_version": "2.3.0",
+    "pipeline_run_id": "261",
+    "cache_hit_rate": 0,
+    "stages_saved": 0,
+    "hits": [],
+    "misses": [
+      "Research1",
+      "Research2",
+      "Research3"
+    ],
+    "end_to_end_success_rate_declared": 1,
+    "end_to_end_success_rate_conservative": 0.939,
+    "trend": "insufficient_data (2 recorded points; a trend needs 3+)",
+    "note": "Hit rate 0.0 again: the three research stages are the only cacheable ones and all three missed, because this cycle's regulatory questions differ from v2.2.0's. Not a cache malfunction. The conservative end-to-end reading 0.939 < 0.95 is the ObservabilityStep YELLOW."
+  },
+  "weighted": 4.1005,
+  "grade": "A",
+  "weighted_provenance": "v2.4.0 ReviewFinalize-authoritative weighted score: Generate2's independent post-change ThreeDimTest measurement 4.0975 with the two P23-deferred sub-dimensions (D6, D10) re-measured against the post-TRI-SYNC disk state. Exposed at top level because attestation_advance.py reads it.",
+  "regression_check": {
+    "previous_version": "2.3.0",
+    "previous_weighted": 4.8495,
+    "current_weighted": 4.2852,
+    "weighted_delta": -0.5643,
+    "verdict": "DISCLOSED_NEGATIVE_DELTA_HUMAN_APPROVED",
+    "root_cause": "BASELINE_INVALIDATION_NOT_REGRESSION (high confidence)",
+    "detail": "-0.5643 against the v2.3.0 baseline. The finalize sovereignty gate q008-e6630bf5 was triggered by THREE independent conditions (traffic light 3 RED, ValidateStep DEGRADED, regression_flags non-empty after the symmetric B-3 deferred-dimension exclusion) and was answered by the human with Refine and Rollback both open; auto_approved=false. The answer closed the gate, not the risk.",
+    "qrg2_cumulative_drift": {
+      "window": "3-version",
+      "baselines_loaded": [
+        "v2.3.1",
+        "v2.3.5",
+        "v2.3.6"
+      ],
+      "cumulative_delta": 0,
+      "verdict": "NO_TRIGGER",
+      "caliber_caveat": "This 0.0 is an ARITHMETIC ARTEFACT, not evidence of a healthy trend: all three baselines in the window carry measured=false and inherit the identical v2.3.0 value 4.8495, so their pairwise deltas are necessarily zero. Three independent comparable samples DO NOT EXIST for this package - the same root as ObservabilityStep's NOT-DETERMINABLE persistent_bottlenecks. QRG2 is reported as non-triggering under the program's literal 'load last 3 baselines' reading, and MUST NOT be read as a passed trend check.",
+      "superseded_entry": {
+        "previous_version": "2.2.1",
+        "previous_weighted": 4.9147,
+        "current_weighted": 4.8495,
+        "weighted_delta": -0.0652,
+        "verdict": "DISCLOSED_NEGATIVE_DELTA_HUMAN_APPROVED",
+        "detail": "-0.0652 vs v2.2.1. Max single-dimension drop 0.125 (D 4.95 -> 4.85) < 0.3 semantic threshold; weighted drop < 0.1 PostSimulateGate RED line; 4.8495 > 4.7 score_drop line. Generate2 NO_YELLOW_REGRESSION, QualityGate NO_REGRESSION, PostSimulateGate regression_detected=false, ObservabilityStep NO_CONFIRMED_PRODUCT_REGRESSION. Disclosed at the finalize gate and closed by human machine-backed choice choice_864e988161b8b2c9 option 1, with Rollback (option 3) open and declined."
+      }
+    }
+  },
+  "strategy_memory": {
+    "authored_by": "v2.4.0 ReviewFinalize",
+    "authored_at": "2026-09-29",
+    "cycles_recorded": [
+      "v2.2.0",
+      "v2.2.1",
+      "v2.3.0",
+      "v2.3.7",
+      "v2.4.0"
+    ],
+    "outcomes_by_item_type": [
+      {
+        "item_type": "LEVEL_A structural (new tool/module)",
+        "example": "v2.3.0 A1 sign_disclosure.py",
+        "score_effect": "I13 TOOL SECURITY 4.5 -> 5.0 (+0.5), the only dimension gain this cycle",
+        "lesson": "A LEVEL_A item backed by deterministic tool output and end-to-end exit codes can reach 5.0 under the [INDEPENDENT_AGENT] cap, whereas cognitively-judged dimensions stay capped at 4.5. Structural work with machine-checkable evidence is the reliable way to move the score."
+      },
+      {
+        "item_type": "contract value rename (cascading)",
+        "example": "v2.3.0 A2 status rename across 8 live sites",
+        "score_effect": "no direct dimension gain; created 1 YELLOW (const->enum split)",
+        "lesson": "Renaming a contract value pays in honesty, not in score, and reliably costs one YELLOW when the honest-degradation path forces a const to become an enum. Budget for that YELLOW instead of treating it as a regression."
+      },
+      {
+        "item_type": "declaration/behaviour reconciliation PATCH",
+        "example": "v2.2.1 (VS-1/AT3/CG-1)",
+        "score_effect": "+0.0520 weighted, entirely in the I dimension",
+        "lesson": "Cheap, high-yield: declaring behaviour that already exists moves I sharply with zero structural risk. The best score-per-unit-risk pattern observed so far."
+      },
+      {
+        "item_type": "ledger/provenance backfill",
+        "example": "v2.3.0 C2/C3",
+        "score_effect": "unblocked D6 4.5 -> 5.0 (worth +0.03 weighted via the P23 placeholder recovery)",
+        "lesson": "Provenance debt is not cosmetic: an unwritten evolution_history entry froze the attestation chain, which held a deferred dimension at its neutral placeholder. Skipping the ledger at release time costs real score two cycles later, plus two RED findings."
+      },
+      {
+        "item_type": "scoring-honesty correction",
+        "example": "v2.2.0 replacing an inherited 5.0 with a measured 4.8627",
+        "score_effect": "-0.1373 nominal",
+        "lesson": "A negative delta caused by measuring something that was previously inherited is not a regression. Both v2.2.0 and v2.3.0 needed a human gate decision because the arithmetic alone cannot distinguish the two; always present the provenance of the baseline alongside the delta."
+      },
+      {
+        "item_type": "version-identity alignment (declaration <-> artifact)",
+        "example": "v2.3.7 B1 单源派生 + B2 十处身份串收敛 + B5 工具常量 2.3.4→2.3.7",
+        "score_effect": "本轮加权 4.2852，对上一份（继承来的）4.8495 为 -0.5643；但 D6 / D8 / I9 三项的扣分依据恰恰是被这一轮的定版动作移除的，收益落在下一次测量而不是本次。",
+        "lesson": "纯身份对齐轮次在自己这一轮几乎拿不到分：它移除的是扣分依据，而扣分依据的消失要等下一次重测才兑现。把这类轮次按『本轮分数不升反降』来评价是错的——正确的读法是它把债从声明面清到了实物面。"
+      },
+      {
+        "item_type": "re-measurement after inherited baselines",
+        "example": "v2.3.7 停止继承 v2.3.0 的 4.8495，改为真实重测",
+        "score_effect": "-0.5643 名义回撤，经 RootCauseAnalysis 高置信判为 BASELINE_INVALIDATION_NOT_REGRESSION",
+        "lesson": "与 v2.2.0『把继承的 5.0 换成实测 4.8627』是同一条教训的第二次出现，而这一次代价大了四倍——因为中间隔了三轮 measured=false。继承一次的代价可控，继承三次会让 QRG2 的累计漂移退化成算术假象（0.0），顺带让可观测性拿不到三个独立样本。结论：宁可每轮多花一次重测，也不要连续继承。"
+      },
+      {
+        "item_type": "single-source derivation of an identity constant",
+        "example": "v2.3.7 B1：把硬编码的 system_identity 改为从 system.name / system.version 派生",
+        "score_effect": "无直接维度增益；消除的是一整类复发缺陷",
+        "lesson": "把一个会随版本变化的常量改成派生，收益不在本轮分数，而在于它让『下一轮忘记改这一处』这件事不再可能发生。同类工作应按『消除的缺陷类数』而非『本轮分差』来定优先级。"
+      },
+      {
+        "item_type": "artifact-boundary-constrained cycle",
+        "example": "v2.3.7 用户声明边界＝仅版本身份字段；MF36(a) / I10 / C5 全程 RED 未闭",
+        "score_effect": "三项 RED 的扣分原样留在分数里，本轮无从处置",
+        "lesson": "边界收紧会让分数背上本轮无权处置的扣分。这不是执行失败，但必须在门上把『这些 RED 是被边界挡住、不是被忽略』说清楚，并在方向清单里带上『需要人类授权放宽边界』的显式前置条件——否则下一轮会重复同一次无效尝试。"
+      },
+      {
+        "item_type": "LEVEL_A tool-assembly refactor (move record assembly out of model text into a deterministic tool)",
+        "example": "v2.4.0 A1 SaveHistory record assembled by python_tools/persist_stock_artifact.py",
+        "score_effect": "no measured dimension gain; WIDENED the open RED MF36(a) - 9 python_tools/ invocations against a permission block declaring only file_system + network. Released by the human at gate q009-5981a262 knowing the widening.",
+        "lesson": "Moving work into a deterministic tool pays in reproducibility but charges the permission-declaration dimension. Budget the paired capability declaration (tools[] / trust_level) into the SAME cycle, or a LEVEL_A structural gain lands on the record as a widened security RED."
+      },
+      {
+        "item_type": "producer-side key declaration (contract naming)",
+        "example": "v2.4.0 B1/B1c - market_data, technical_results, analysis_report declared on their producers",
+        "score_effect": "this cycle's declared target; MF28b naming gaps still measured 12 YELLOW, and VAL-Y3 (61 undeclared references / 54 unreferenced Required) was NOT re-detected because the ValidateStep scanner caliber changed mid-lineage (sub-check (d) switched off).",
+        "lesson": "Declaring three producer keys does not close a package-wide naming gap, and a scanner caliber change between cycles hides whether it did. Pair a naming item with a fixed-caliber re-measurement, otherwise neither repair nor regression is provable."
+      },
+      {
+        "item_type": "numeric-band tightening (half-open intervals / activation floor)",
+        "example": "v2.4.0 B2 calibration activation_floor defaults rolling_accuracy_weight to 1.0; B3 half-open confidence bands",
+        "score_effect": "no dimension moved; both are consumer-breaking (migration_impact.breaking = [A1, B2]).",
+        "lesson": "Boundary-semantics fixes are cheap and correct but score-neutral. Their value is consumer-facing correctness - do not schedule them expecting a score move, and do disclose the break."
+      },
+      {
+        "item_type": "declaration-only LEVEL_C (Required field-name lists, background-dimension statement, version sync)",
+        "example": "v2.4.0 C1/C2/C4 - 24 version/name sites synchronised",
+        "score_effect": "D6 4.5 -> 4.7 in the P23 re-measurement after governance_hash TRI-SYNC; the only measured gain of the cycle.",
+        "lesson": "Consistent with the v2.2.1 finding: declaration/behaviour reconciliation remains the best score-per-unit-risk pattern. Its gain is only visible AFTER TRI-SYNC, so it must be scored in ReviewFinalize's P23 pass and never read off Generate2's number."
+      },
+      {
+        "item_type": "structural item repeatedly ruled out of boundary",
+        "example": "v2.4.0 B4 automatic drift enforcement rejected; Q-B2 / C5 analysis sub_mermaid decomposition declined by the human at gate q011-ce353464; DIR-D6 now standing for a third consecutive cycle",
+        "score_effect": "c5 = 2.0 - the first sub-dimension below 3.0 in this package's measured history.",
+        "lesson": "A structural direction ruled out of boundary does not stay neutral: after three cycles it prints as a sub-3.0 dimension floor. Give the decomposition its own cycle with a boundary that explicitly permits node restructuring, or the floor keeps dropping."
+      }
+    ],
+    "regression_pattern": "Two of the last three releases closed the finalize gate with finalize_risk=TRUE on a negative weighted delta, and in both cases the delta traced to a change in what was measured rather than to a quality drop. The recurring lesson is that the T1 trigger fires on arithmetic and cannot see measurement-basis changes, so the human decision is doing real work and must not be automated away.",
+    "projection_accuracy": {
+      "v2.2.0": {
+        "projected": 4.8627,
+        "actual": 4.8627,
+        "verdict": "EXACT_MATCH",
+        "placeholder_recovery_predicted": 0.0386,
+        "placeholder_recovery_actual": 0.045,
+        "recovery_error": 0.0064
+      },
+      "v2.3.0": {
+        "projected": 4.8495,
+        "actual": 4.8495,
+        "verdict": "EXACT_MATCH",
+        "placeholder_recovery_predicted": 0.03,
+        "placeholder_recovery_actual": 0.03,
+        "recovery_error": 0
+      },
+      "note": "Two consecutive exact matches on the final weighted. This cycle the placeholder-recovery estimate was exact too (last cycle it was off by 0.0064), because only D6/D10 were deferred and both cleanly returned to 5.0. ReviewPresent's projection is now a well-calibrated predictor and can be trusted for gate framing.",
+      "v2.3.7": {
+        "projected": 4.2852,
+        "actual": 4.2852,
+        "verdict": "NOT_A_CALIBRATION_TEST",
+        "why": "本轮 Generate2 没有任何子维度标记 deferred=true，P23 延迟分数对账没有触发目标，final 与 stage-11 必然同值。这个 EXACT_MATCH 不构成对 ReviewPresent 预测能力的检验，不应与 v2.2.0 / v2.3.0 那两次真实命中并列解读。",
+        "placeholder_recovery_predicted": 0,
+        "placeholder_recovery_actual": 0
+      }
+    },
+    "prior_author": "v2.3.0 ReviewFinalize",
+    "regression_pattern_update_v2_3_7": "连续第三次以 finalize_risk=TRUE 的负向 delta 闭门（q008-e6630bf5，Refine 与 Rollback 两项都开着，auto_approved=false），且第三次的根因同样不是质量下滑，而是『被测的东西变了』。但这一次多出一条新信息：触发条件从一条变成三条（三红灯 / ValidateStep DEGRADED / regression_flags 非空），说明 T1 触发器在算术之外已经能叠加其他证据；真正仍然缺失的，是让触发器看见 measured=false 这一事实本身——只要基线携带 measured=false，delta 的符号就先天不可信，这一点至今要靠人类在门上补。",
+    "cycle_score_readings": {
+      "v2.4.0": {
+        "generate1_pre_change_reading": 4.3029,
+        "generate1_scope": "the v2.3.8 pre-change disk state, measured this cycle by an independent ThreeDimTest agent",
+        "generate2_post_change_reading": 4.0975,
+        "reviewfinalize_final_adjusted": 4.1005,
+        "intra_cycle_delta": -0.2024,
+        "computed_by": "v2.4.0 ReviewFinalize step5/step6 (final_adjusted 4.1005 minus Generate1's 4.3029)",
+        "caveat": "This is the most comparable pair of readings the cycle produced - same standard weight table (C0.25/I0.45/D0.30), both by independent agents, one before and one after the change. It is NOT the package's declared regression verdict: regression_check compares against v2.3.0's 4.8495 and returns -0.5643 with verdict BASELINE_INVALIDATION_NOT_REGRESSION. The two readings come from two different agents, so -0.2024 carries agent-to-agent variance as well as real change; the dominant term is C (3.7143), driven by the NEW c5 = 2.0 floor signal rather than by any of the six user-named items.",
+        "reading_rule": "Treat -0.2024 as a signal to re-measure under a fixed caliber next cycle, not as a proven quality drop."
+      }
+    }
+  },
+  "release_assessment": {
+    "version": "2.3.8",
+    "kind": "manual_patch",
+    "authorization": "User explicitly requested deployment after doc 54 candidate verification.",
+    "measured": false,
+    "inherited_score_version": "2.3.7",
+    "creator_pipeline": "NOT_RUN",
+    "provider_live": "NOT_RUN",
+    "automated_evidence": "04SoulBot-Execute-Engine/codex/evidence/54_stock_contracts/",
+    "scope": "Committed analysis inputs and field-local fundamental availability; no engine change.",
+    "attestation_provenance_caveat": "The sole-authority flat-chain tool retains historical pipeline_run_id/finalized_at and narrative fields. They describe earlier Creator activity, not this manual patch. New hash and version attest only the tool-verified synchronization; no new quality measurement is claimed."
+  },
+  "evolution_direction_next": {
+    "authored_by": "v2.4.0 ReviewFinalize step4 (DIRECTION GENERATION)",
+    "authored_at": "2026-09-29",
+    "for_version": "next evolution cycle after 2.4.0",
+    "policy": "HIGH and MEDIUM priority only; LOW-priority mechanical items omitted per step4.",
+    "note": "This key is step4-owned. bootstrap_advisory.features_pending_verification is step1-owned and was NOT written by this node; it still reads authored_by 'v2.3.7 ReviewFinalize' - see this node's anomalies.",
+    "items": [
+      {
+        "id": "D1",
+        "priority": "HIGH",
+        "level": "LEVEL_A",
+        "title": "Close MF36(a): declare the code-execution surface",
+        "evidence": "9 python_tools/ script invocations (main 4 / features 3 / analysis 2) including Ed25519 COSE_Sign1 signing, while the AIAP.md permission block declares only file_system + network; shell and code_execution have zero hits package-wide. cycles_deferred = 2; WIDENED by this cycle's A1.",
+        "action": "Declare shell / code_execution in tools[] and re-assess trust_level. Requires an explicit human ruling (LEVEL_A).",
+        "why_now": "It is the only CRITICAL-severity open item and this cycle made it worse rather than better."
+      },
+      {
+        "id": "D2",
+        "priority": "HIGH",
+        "level": "LEVEL_A",
+        "title": "Close F.reg6 / GAP-2: the Art.50(2) 2026-12-02 unconditional-deadline wording",
+        "evidence": "13 occurrences treat 2026-12-02 as an unconditional deadline with zero grandfather qualifier, including report front-matter fields and two schema consts. Art.50(2) has applied since 2026-08-02; 2026-12-02 is only a narrow grace window for systems already placed on the market before that date.",
+        "action": "Rewrite all 13 sites with the grandfather qualifier, including python_tools/sign_disclosure.py and the two schema consts.",
+        "why_now": "Owed since cycle 261 and materially misleading to every consumer of an exported report."
+      },
+      {
+        "id": "D3",
+        "priority": "HIGH",
+        "level": "LEVEL_A",
+        "title": "Give analysis.aisop.json its own decomposition cycle (DIR-D6 / C5 / Q-B2 / VAL-Y6)",
+        "evidence": "19 nodes in the 16+ band with no sub_mermaid; GenerateReport alone is 15,275 characters, about 2.5x the next heaviest function. The direction has been declared and skipped for three consecutive cycles and now prints as c5 = 2.0, the first sub-dimension below 3.0 in this package's measured history.",
+        "action": "Schedule a dedicated cycle whose declared artifact boundary explicitly permits node restructuring and delegation-edge changes; a decomposition proposal is already on disk.",
+        "why_now": "Every cycle that declines it on boundary grounds lowers the C dimension further; it cannot be closed inside a contract-declaration boundary."
+      },
+      {
+        "id": "D4",
+        "priority": "MEDIUM",
+        "level": "LEVEL_B",
+        "title": "Close MF25 / the RED aggregate traffic reading together with D1",
+        "evidence": "ThreeDimTest MF aggregate traffic = RED, driven by the same missing capability declaration as MF36(a).",
+        "action": "Fold into D1's single declaration change; they share one root cause and should not be scheduled apart."
+      },
+      {
+        "id": "D5",
+        "priority": "MEDIUM",
+        "level": "LEVEL_B",
+        "title": "VAL-Y2/VS-2: features.DividendTracker Required naming",
+        "evidence": "DividendTracker requires stock_symbol while FeatureGate routes only intent_type and the module never declares that parameter. cycles_deferred = 2, auto-promoted to LEVEL_B candidate.",
+        "action": "Either declare user_input plus its parsing on DividendTracker, or have FeatureGate produce the field. Sibling SetAlert.step1 is already the correct pattern to copy."
+      },
+      {
+        "id": "D6",
+        "priority": "MEDIUM",
+        "level": "LEVEL_B",
+        "title": "CG240-1: reconcile the declared json_schema with the real history records",
+        "evidence": "Against 7 real on-disk history records, 34 of 61 paths agree and 27 do not - 20 undeclared fields actually present (16 under fundamental_summary, macro_context.cpi_core_yoy, confidence.rolling_accuracy_weight, semantics_note) and 7 type mismatches. None introduced by this cycle.",
+        "action": "Requires an artifact boundary that permits editing json_schema contract text - it was out of boundary this cycle and the program text for that check is flag-only."
+      },
+      {
+        "id": "D7",
+        "priority": "MEDIUM",
+        "level": "LEVEL_B",
+        "title": "SIM-D8: make the three terminal error handlers legible to the static scanner",
+        "evidence": "Three terminal handlers carry only a fallback; the four-keyword scan therefore reports them missing on every cycle even though the design is correct. cycles_deferred = 2.",
+        "action": "Append one explicit sentence such as 'terminal handler - no retry or circuit-breaker applies' to each Error field. NO_LOGIC_CHANGE."
+      },
+      {
+        "id": "D8",
+        "priority": "MEDIUM",
+        "level": "process",
+        "title": "Re-measure VAL-Y2 / VAL-Y3 / VAL-Y6 / SIM-D8 under a fixed ValidateStep caliber",
+        "evidence": "All four were carried forward on the prior cycle's evidence with the detection_caveat that MF28b sub-check (d) was switched off, moving the reading from 2 PASS/41 YELLOW to 43/0 on byte-identical [ASSERT] clauses.",
+        "action": "Pin the scanner caliber for one cycle and re-run, so that repair and regression become distinguishable again."
+      },
+      {
+        "id": "D9",
+        "priority": "MEDIUM",
+        "level": "LEVEL_C",
+        "title": "Rule explicitly on mcp_config.json, now 5 versions behind",
+        "evidence": "mcp_config.json still reads 2.3.4 while every other governed file reads 2.4.0; it is excluded by a do_not_touch rule and the gap widened from 4 to 5 versions this release. It is a standing deduction inside D6 (version sync).",
+        "action": "Either bring it into version sync or re-affirm do_not_touch with a dated reason, so the deduction stops being re-litigated every cycle."
+      }
+    ]
+  },
+  "pipeline_metadata": {
+    "multi_lang_sync": {
+      "scanned_at_version": "2.4.0",
+      "scanned_by": "v2.4.0 ReviewFinalize step7",
+      "pattern_scanned": "AIAP_*.md beside AIAP.md in the package root",
+      "variants_found": [],
+      "files_synced": [],
+      "fields_updated": [],
+      "version_delta": null,
+      "yellow_advisory": null,
+      "result": "No localized AIAP variant exists in this package (AIAP.md is the only AIAP*.md file on disk). Nothing to synchronize; no file was written by this step."
     }
   }
 }

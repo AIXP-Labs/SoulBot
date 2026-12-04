@@ -1,4 +1,5 @@
-"""Tests for Session persistence, title, auto-resume, and unified user_id (Doc 20).
+# ruff: noqa: E402
+"""Tests for Session persistence, title, auto-resume, and unified user_id.
 
 Verifies:
 - Session model title + created_at fields
@@ -17,12 +18,11 @@ aiosqlite = pytest.importorskip("aiosqlite")
 
 from soulbot.agents import LlmAgent
 from soulbot.events.event import Content, Event, Part
-from soulbot.events.event_actions import EventActions
 from soulbot.models.base_llm import BaseLlm
-from soulbot.models.llm_request import LlmRequest, LlmResponse
+from soulbot.models.llm_request import LlmResponse
 from soulbot.models.registry import ModelRegistry
 from soulbot.runners import Runner
-from soulbot.sessions import InMemorySessionService, Session, State
+from soulbot.sessions import InMemorySessionService, Session
 from soulbot.sessions.constants import DEFAULT_USER_ID
 from soulbot.sessions.database_session_service import DatabaseSessionService
 
@@ -188,7 +188,7 @@ class TestInMemorySessionTitle:
 
     @pytest.mark.asyncio
     async def test_update_session_title(self, mem_service):
-        s = await mem_service.create_session("app", "u1", agent_name="test", session_id="s1", title="Old")
+        await mem_service.create_session("app", "u1", agent_name="test", session_id="s1", title="Old")
         await mem_service.update_session_title("app", "u1", "s1", "New")
         loaded = await mem_service.get_session("app", "u1", "s1")
         assert loaded.title == "New"
@@ -260,6 +260,37 @@ class TestAutoTitle:
         s = await svc.get_session(agent.name, "u1", "s1")
         assert s.title == "Hi"
 
+    @pytest.mark.asyncio
+    async def test_output_key_is_persisted_by_database_runner(self, db_service):
+        agent = LlmAgent(
+            name="test_agent",
+            model="persist-mock-model",
+            output_key="summary",
+        )
+        runner = Runner(
+            agent=agent,
+            app_name=agent.name,
+            session_service=db_service,
+        )
+        PersistMockLlm.set_responses([_resp("durable result")])
+
+        async for _ in runner.run(
+            user_id="u1",
+            session_id="output-key",
+            message="persist this",
+        ):
+            pass
+
+        loaded = await db_service.get_session(
+            agent.name,
+            "u1",
+            "output-key",
+        )
+        assert loaded.state["summary"] == "durable result"
+        assert loaded.events[-1].actions.state_delta == {
+            "summary": "durable result"
+        }
+
 
 # ===================================================================
 # TestAutoResume — list_sessions ordering for resume
@@ -277,10 +308,11 @@ class TestAutoResume:
         # Create s2 after s1
         import asyncio
         await asyncio.sleep(0.01)
-        s2 = await db_service.create_session("app", "u1", agent_name="test", session_id="s2", title="New")
+        await db_service.create_session("app", "u1", agent_name="test", session_id="s2", title="New")
         sessions = await db_service.list_sessions("app", "u1", agent_name="test")
         # s2 or s1 could be first depending on timing; just check ordering
         assert len(sessions) == 2
+        assert {session.id for session in sessions} == {"s1", "s2"}
         assert sessions[0].last_update_time >= sessions[1].last_update_time
 
     @pytest.mark.asyncio
@@ -393,6 +425,7 @@ class TestTelegramSessionCommands:
             bot_token="fake-token",
             session_service=svc,
             runners=runners,
+            allowed_user_ids={12345},
         )
         return bridge, svc
 
@@ -407,8 +440,9 @@ class TestTelegramSessionCommands:
     @pytest.mark.asyncio
     async def test_sessions_lists(self):
         svc = InMemorySessionService()
-        await svc.create_session("test_agent", DEFAULT_USER_ID, agent_name="test_agent", session_id="s1", title="Chat A")
-        await svc.create_session("test_agent", DEFAULT_USER_ID, agent_name="test_agent", session_id="s2", title="Chat B")
+        telegram_user = "telegram:12345"
+        await svc.create_session("test_agent", telegram_user, agent_name="test_agent", session_id="s1", title="Chat A")
+        await svc.create_session("test_agent", telegram_user, agent_name="test_agent", session_id="s2", title="Chat B")
         bridge, _ = self._make_bridge(svc=svc)
         update = _FakeUpdate()
         ctx = _FakeContext()
@@ -424,13 +458,14 @@ class TestTelegramSessionCommands:
         await bridge._handle_new_session(update, ctx)
         assert "New session created" in update.message.replies[0]
         # User should have a new session_id
-        assert DEFAULT_USER_ID in bridge._user_session
+        assert "telegram:12345" in bridge._user_session
 
     @pytest.mark.asyncio
     async def test_session_switch(self):
         svc = InMemorySessionService()
-        await svc.create_session("test_agent", DEFAULT_USER_ID, agent_name="test_agent", session_id="s1", title="Session 1")
-        await svc.create_session("test_agent", DEFAULT_USER_ID, agent_name="test_agent", session_id="s2", title="Session 2")
+        telegram_user = "telegram:12345"
+        await svc.create_session("test_agent", telegram_user, agent_name="test_agent", session_id="s1", title="Session 1")
+        await svc.create_session("test_agent", telegram_user, agent_name="test_agent", session_id="s2", title="Session 2")
         bridge, _ = self._make_bridge(svc=svc)
         update = _FakeUpdate()
         ctx = _FakeContext(args=["1"])

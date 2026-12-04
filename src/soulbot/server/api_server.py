@@ -6,21 +6,18 @@ and serving the dev web UI.
 
 from __future__ import annotations
 
-import json
+import base64
+import binascii
+import logging
 import os
 import shutil
-import sys
-import time
-import urllib.request
-import urllib.error
+import stat
 from pathlib import Path
-from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
 
 # CRITICAL: import at module top, not inside handlers.
 # sse_starlette monkey-patches uvicorn's Server.handle_exit on import
@@ -28,86 +25,129 @@ from pydantic import BaseModel
 # If imported lazily (first request), the patch runs AFTER uvicorn has
 # already bound its signal handler to the original handle_exit — the
 # patch never takes effect → Ctrl+C hangs on open SSE connections.
-from sse_starlette.sse import EventSourceResponse
+import sse_starlette.sse as _sse_starlette  # noqa: F401
 
+from .. import __version__
+from .._json import loads_strict
+from ..agent_activity import AgentActivityRegistry, resolve_agent_activity
 from ..agents.base_agent import BaseAgent
+from ..bus.event_bus import EventBus
+from ..observability.span_reader import read_spans_jsonl, sanitize_span_for_api
+from ..privacy import public_exception_summary
 from ..runners import Runner
-from ..sessions import InMemorySessionService
 from ..sessions.base_session_service import BaseSessionService
-from .agent_loader import AgentLoader
+from .agent_loader import (
+    AgentHostBindingRequiredError,
+    AgentLoader,
+    _ENV_OVERLAY_LOCK,
+    agent_load_errors,
+    load_error_record,
+    validate_agent_registration,
+)
+from .app_state import ServerRuntime
+from .env_secrets import atomic_write_text, mask_env_content, merge_redacted_env
+from .lifecycle import (
+    register_acp_pool_shutdown,
+    register_cron_lifecycle,
+    register_event_bus_owner,
+    register_run_manager_lifecycle,
+    run_blocking_to_completion,
+)
+from .middleware import (
+    HostAuthorityMiddleware,
+    RequestBodyLimitMiddleware,
+    SecurityHeadersMiddleware,
+    UnsafeOriginMiddleware,
+    check_api_key,
+    validate_api_key_config,
+)
+from .routes import (
+    StoreRouteLimits,
+    create_agent_router,
+    create_engine_actions_router,
+    create_engine_view_router,
+    create_observability_router,
+    create_runtime_service_routes,
+    create_session_router,
+    create_store_routes,
+    create_system_router,
+)
+from .routes.models import (
+    AddAispFromLibraryRequest as AddAispFromLibraryRequest,
+    AddFromLibraryRequest as AddFromLibraryRequest,
+    AddRepoRequest as AddRepoRequest,
+    CreateAgentRequest as CreateAgentRequest,
+    CreateSessionRequest as CreateSessionRequest,
+    DeleteAisopRequest as DeleteAisopRequest,
+    DownloadAispRequest as DownloadAispRequest,
+    DownloadFromStoreRequest as DownloadFromStoreRequest,
+    EnvUpdateRequest as EnvUpdateRequest,
+    InstallAispRequest as InstallAispRequest,
+    InstallFromStoreRequest as InstallFromStoreRequest,
+    RemoveRepoRequest as RemoveRepoRequest,
+    RunAgentRequest as RunAgentRequest,
+)
+from .routes.sessions import (
+    _enqueue_session_stream_event as _enqueue_session_stream_event,
+    _extract_message as _extract_route_message,
+    _matches_session_stream as _matches_session_stream,
+)
+from .store_client import (
+    MAX_STORE_LISTING_ITEMS,
+    copy_local_package_dir,
+    download_store_dir,
+    fetch_json,
+    fetch_text,
+    github_urls,
+    validate_github_repo,
+    validate_package_name,
+)
 
 # ---------------------------------------------------------------------------
 # Request / Response models
 # ---------------------------------------------------------------------------
 
+MAX_API_MESSAGE_BYTES = 100_000
+MAX_API_MESSAGE_PARTS = 100
+MAX_API_REQUEST_BYTES = 1024 * 1024
+MAX_API_NAME_CHARS = 128
+MAX_API_ID_CHARS = 256
+MAX_API_PATH_CHARS = 1024
+MAX_API_TITLE_CHARS = 500
+MAX_API_REPO_CHARS = 256
+MAX_SESSION_STREAM_QUEUE = 32
+MAX_OBSERVABILITY_READ_BYTES = 8 * 1024 * 1024
+MAX_OBSERVABILITY_SPANS = 10_000
+MAX_STORE_REPOS = 50
+MAX_STORE_REPOS_FILE_BYTES = 64 * 1024
+MAX_STORE_CACHE_ENTRIES = 16
+MAX_STORE_INFLIGHT_LISTINGS = 16
+MAX_STORE_LISTING_SECONDS = 120.0
+MAX_STORE_LOCAL_METADATA_BYTES = 1024 * 1024
+MAX_STORE_NAME_CHARS = 256
+MAX_STORE_VERSION_CHARS = 64
+MAX_STORE_SUMMARY_CHARS = 1000
+MAX_STORE_TAG_CHARS = 128
+MAX_STORE_METADATA_LIST_ITEMS = 20
+MAX_STORE_METADATA_LIST_ITEM_CHARS = 256
+MAX_BLUEPRINT_SCAN_BYTES = 2 * 1024 * 1024
+MAX_BLUEPRINT_SCAN_TOTAL_BYTES = 32 * 1024 * 1024
+MAX_BLUEPRINT_SCAN_ENTRIES = 10_000
+MAX_BLUEPRINT_SCAN_FILES = 2_000
+MAX_BLUEPRINT_SCAN_CONCURRENCY = 4
 
-class RunAgentRequest(BaseModel):
-    app_name: str
-    user_id: str
-    session_id: str
-    new_message: Optional[dict] = None  # {"role": "user", "parts": [{"text": "..."}]}
-    streaming: bool = False
-
-
-class CreateSessionRequest(BaseModel):
-    session_id: Optional[str] = None
-    state: Optional[dict] = None
-    title: Optional[str] = None
-
-
-class CreateAgentRequest(BaseModel):
-    name: str
-    template: str = "basic"
-
-
-class DeleteAisopRequest(BaseModel):
-    path: str
-
-
-class AddFromLibraryRequest(BaseModel):
-    group: str
-
-
-class AddAispFromLibraryRequest(BaseModel):
-    skill: str
-
-
-class EnvUpdateRequest(BaseModel):
-    content: str
+logger = logging.getLogger(__name__)
 
 
-class DownloadFromStoreRequest(BaseModel):
-    program: str
-    repo: str = ""
-    overwrite: bool = False
-
-
-class InstallFromStoreRequest(BaseModel):
-    program: str
-    agent_name: str
-    repo: str = ""
-    overwrite: bool = False
-
-
-class DownloadAispRequest(BaseModel):
-    skill: str
-    repo: str = ""
-    overwrite: bool = False
-
-
-class InstallAispRequest(BaseModel):
-    skill: str
-    agent_name: str
-    repo: str = ""
-    overwrite: bool = False
-
-
-class AddRepoRequest(BaseModel):
-    repo: str
-
-
-class RemoveRepoRequest(BaseModel):
-    repo: str
+def _validate_api_id(value: str, label: str) -> None:
+    """Reject identifiers that cannot be represented by the HTTP API."""
+    if not value or len(value) > MAX_API_ID_CHARS or not value.isprintable():
+        raise HTTPException(
+            400,
+            f"Invalid {label}: must be 1-{MAX_API_ID_CHARS} printable characters",
+        )
+    if "/" in value:
+        raise HTTPException(400, f"Invalid {label}: '/' is not allowed")
 
 
 # ---------------------------------------------------------------------------
@@ -118,46 +158,136 @@ class RemoveRepoRequest(BaseModel):
 STATIC_DIR = Path(__file__).parent / "static"
 
 
+def resolve_host_spans_file(agents_dir: str | Path | None) -> Path | None:
+    """Snapshot the Host path outside any temporary Agent environment overlay."""
+    with _ENV_OVERLAY_LOCK:
+        configured = os.environ.get("SOULBOT_SPANS_FILE")
+    if configured:
+        return Path(configured).absolute()
+    if agents_dir is not None:
+        return Path(agents_dir).resolve() / "data" / "_spans.jsonl"
+    return None
+
+
 def create_app(
     *,
     agents_dir: str | Path | None = None,
     agents: dict[str, BaseAgent] | None = None,
     session_service: BaseSessionService | None = None,
+    history_service: object | None = None,
     schedule_service: object | None = None,
     message_service: object | None = None,
     heartbeat_store: object | None = None,
     cli_name: str | None = None,
     dev_ui: bool = True,
-    bus: object | None = None,
+    bus: EventBus | None = None,
     cmd_executor: object | None = None,
     cron: object | None = None,
+    run_manager: object | None = None,
+    close_run_manager_on_shutdown: bool = True,
+    runtime_host: str | None = None,
+    runtime_port: int | None = None,
+    aiqp_host: object | None = None,
+    agent_activity: AgentActivityRegistry | None = None,
+    observability_spans_file: str | Path | None = None,
 ) -> FastAPI:
     """Create a FastAPI application wired with agent runners.
 
     Args:
         agents_dir: Directory to discover agents from.
-        agents: Pre-built dict of {name: agent}.  Mutually exclusive with *agents_dir*.
+        agents: Optional mutable ``{name: agent}`` runtime registry. It may be
+            combined with *agents_dir* so CRUD endpoints can update the same
+            registry used by schedulers and message dispatch. Registration
+            names must match Agent.name; invalid entries are diagnosed by the
+            loader, or rejected explicitly when no loader is configured.
         session_service: Session backend (defaults to DatabaseSessionService).
+        history_service: Optional chat-history backend shared by every Runner.
         schedule_service: Optional ScheduleService for schedule query endpoints.
-        cli_name: CLI identity for session grouping (Doc 21).
+        agent_activity: Optional explicit activity owner. Known CLI schedule/message
+            factories are joined automatically and must share the actual Agent registry.
+        cli_name: CLI identity for session grouping.
         dev_ui: Whether to mount the dev web UI at ``/dev-ui``.
+        observability_spans_file: Host path already selected by the launcher, if available.
     """
-    app = FastAPI(title="SoulBot API Server", version="0.1.0")
-
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_methods=["*"],
-        allow_headers=["*"],
+    app = FastAPI(title="SoulBot API Server", version=__version__)
+    spans_file = (
+        resolve_host_spans_file(agents_dir)
+        if observability_spans_file is None
+        else Path(observability_spans_file).absolute()
     )
 
-    # Start the cron scheduler on FastAPI startup. CronScheduler.start()
-    # is idempotent (cron.py:143), so if a Telegram bridge also calls it
-    # via its on_startup hook, nothing breaks.
-    if cron is not None:
-        @app.on_event("startup")
-        async def _start_cron():
-            await cron.start()  # type: ignore[attr-defined]
+    cors_origins = [
+        origin.strip()
+        for origin in os.environ.get(
+            "SOULBOT_CORS_ORIGINS",
+            "http://127.0.0.1:5173,http://localhost:5173",
+        ).split(",")
+        if origin.strip()
+    ]
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        expose_headers=[
+            "X-SoulBot-Scan-Metadata-Version",
+            "X-SoulBot-Scan-Truncated",
+            "X-SoulBot-Scan-Truncation-Reasons",
+            "X-SoulBot-Run-Id",
+        ],
+    )
+
+    expected_api_key = validate_api_key_config(os.environ.get("SOULBOT_API_KEY", ""))
+
+    @app.middleware("http")
+    async def api_key_auth(request: Request, call_next):
+        """Protect every API surface when ``SOULBOT_API_KEY`` is configured."""
+        if not expected_api_key or request.method == "OPTIONS":
+            return await call_next(request)
+
+        provided = request.headers.get("X-SoulBot-API-Key", "")
+        if not provided:
+            authorization = request.headers.get("Authorization", "")
+            scheme, separator, value = authorization.partition(" ")
+            if separator and scheme.lower() == "bearer":
+                provided = value
+            elif separator and scheme.lower() == "basic":
+                try:
+                    decoded = base64.b64decode(value, validate=True).decode("utf-8")
+                    username, colon, password = decoded.partition(":")
+                    if colon and username == "soulbot":
+                        provided = password
+                except (binascii.Error, UnicodeDecodeError, ValueError):
+                    provided = ""
+        if not check_api_key(provided, expected_api_key):
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Invalid or missing API key"},
+                headers={"WWW-Authenticate": 'Basic realm="SoulBot", Bearer'},
+            )
+        return await call_next(request)
+
+    app.add_middleware(
+        RequestBodyLimitMiddleware,
+        max_body_bytes=MAX_API_REQUEST_BYTES,
+    )
+    app.add_middleware(UnsafeOriginMiddleware, allowed_origins=cors_origins,
+                       bind_host=runtime_host, bind_port=runtime_port)
+    allowed_hosts_raw = os.environ.get('SOULBOT_ALLOWED_HOSTS', '').strip()
+    allowed_hosts = [value.strip() for value in allowed_hosts_raw.split(',')] if allowed_hosts_raw else None
+    HostAuthorityMiddleware.validate_allowed_hosts(allowed_hosts)
+    app.add_middleware(
+        HostAuthorityMiddleware, bind_host=runtime_host, bind_port=runtime_port,
+        allowed_hosts=allowed_hosts,
+    )
+    app.add_middleware(SecurityHeadersMiddleware)
+    if aiqp_host is not None:
+        from ..integrations.aiqp import AIQPOutputMiddleware
+
+        app.add_middleware(AIQPOutputMiddleware)
+
+    register_event_bus_owner(app, bus)
+    register_cron_lifecycle(app, cron, schedule_service=schedule_service)
 
     # ---- Shared state ---------------------------------------------------
     if session_service is None:
@@ -166,1353 +296,254 @@ def create_app(
         session_service = DatabaseSessionService(resolve_db_path())
     svc = session_service
 
-    # Resolve cli_name for runner app_name (Doc 21)
+    if run_manager is None:
+        from ..runs import SQLiteRunStore, SessionRunManager, resolve_run_db_path
+
+        if agents_dir is not None:
+            run_db_path: str | Path = resolve_run_db_path(agents_dir)
+            enable_run_heartbeat = True
+        else:
+            session_db_path = getattr(svc, "db_path", ":memory:")
+            if session_db_path == ":memory:":
+                run_db_path = ":memory:"
+            else:
+                session_path = Path(session_db_path)
+                run_db_path = session_path.with_name(
+                    f"{session_path.stem}_runs{session_path.suffix or '.db'}"
+                )
+            enable_run_heartbeat = False
+        retention_raw = os.environ.get("SOULBOT_RUN_RETENTION_DAYS", "30").strip()
+        try:
+            retention_days = int(retention_raw)
+        except ValueError as exc:
+            raise ValueError("SOULBOT_RUN_RETENTION_DAYS must be an integer") from exc
+        run_manager = SessionRunManager(
+            SQLiteRunStore(run_db_path),
+            host=runtime_host,
+            port=runtime_port,
+            retention_days=retention_days,
+            enable_heartbeat=enable_run_heartbeat,
+        )
+    register_run_manager_lifecycle(
+        app,
+        run_manager,
+        close_on_shutdown=close_run_manager_on_shutdown,
+    )
+
+    # Resolve cli_name for runner app_name
     _cli_name = cli_name
 
     # Save for agent CRUD endpoints
     _agents_dir: Path | None = Path(agents_dir).resolve() if agents_dir else None
-    _loader: AgentLoader | None = None
+    # 04 series doc 262 A (the alpha.105 incident, 04 series doc 261): THIS app's engines, {runner name: engine dir}. The loader fills
+    # it as it attaches the engine hooks; the startup scan / poster / resumer / supply waiter read it and never the process-global
+    # engine_hooks._ENGINE_DIRS (engine_dir_for: reference expansion, the turn-time host text / timeline writes, the stop-action
+    # routes - keyed by agent name, the same engine in a single-app process), which a test or another app in the same process may
+    # have written.
+    _engine_dirs: dict[str, Path] = {}
+    _loader: AgentLoader | None = AgentLoader(_agents_dir, engine_dirs=_engine_dirs) if _agents_dir else None
 
     runners: dict[str, Runner] = {}
 
-    # ---- AIAP Store repos & cache ----------------------------------------
-    DEFAULT_REPO = "AIXP-Labs/AIAP-AISP-Store"
-    CACHE_TTL = 300  # 5 minutes
-    # Per-repo cache: {repo: {"data": [...], "expires": float}}
-    _store_cache: dict[str, dict] = {}
-
-    def _repos_file() -> Path | None:
-        if _agents_dir is None:
-            return None
-        return _agents_dir / "aiap_store_repos.json"
-
-    def _load_repos() -> list[str]:
-        """Load repo list from persistent file."""
-        f = _repos_file()
-        if f and f.is_file():
-            try:
-                data = json.loads(f.read_text(encoding="utf-8"))
-                if isinstance(data, list):
-                    repos = [r for r in data if isinstance(r, str) and "/" in r]
-                    if DEFAULT_REPO not in repos:
-                        repos.insert(0, DEFAULT_REPO)
-                    return repos
-            except (json.JSONDecodeError, OSError):
-                pass
-        return [DEFAULT_REPO]
-
-    def _save_repos(repos: list[str]) -> None:
-        f = _repos_file()
-        if f:
-            f.write_text(json.dumps(repos, ensure_ascii=False, indent=2), encoding="utf-8")
-
-    def _github_urls(repo: str, store_dir: str = "aiap_store") -> tuple[str, str, str]:
-        """Return (store_api, raw_base, github_tree) for a repo's store dir.
-
-        store_dir defaults to 'aiap_store' so existing AIAP callers are
-        unchanged; pass 'aisp_store' for the AISP skill store.
-        """
-        api_base = f"https://api.github.com/repos/{repo}/contents"
-        store_api = f"{api_base}/{store_dir}"
-        raw_base = f"https://raw.githubusercontent.com/{repo}/main/{store_dir}"
-        return store_api, raw_base, repo
-
     # Collect all agents FIRST so every Runner gets the full registry
     # for peer-discovery via agents_registry (message.send to_agent list).
-    _loaded_agents: dict[str, BaseAgent] = {}
-    if agents:
-        _loaded_agents.update(agents)
-    elif agents_dir:
-        import logging
-        _log = logging.getLogger(__name__)
-        _loader = AgentLoader(agents_dir)
-        for name in _loader.list_agents():
-            try:
-                _loaded_agents[name] = _loader.load_agent(name)
-            except (AttributeError, TypeError) as exc:
-                _log.warning("Skipping '%s': %s", name, exc)
+    _loaded_agents: dict[str, BaseAgent] = agents if agents is not None else {}
+    supplied_names = set(_loaded_agents)
+    for name, agent in list(_loaded_agents.items()):
+        try:
+            validate_agent_registration(name, agent)
+            # Without a Loader there is no directory from which to attach a
+            # binding. Only this Agent's explicit Host binding can admit it.
+            if _loader is None and agent.engine_backend == 'soulrun' and agent._engine_data_root is None:
+                raise AgentHostBindingRequiredError()
+        except agent_load_errors() as exc:
+            if _loader is None:
+                raise
+            _loaded_agents.pop(name)
+            _loader.load_errors[name] = load_error_record(exc)
+    if _loader is not None:
+        # docs/05SoulRun 80 C1: an agent that cannot be loaded here (ENGINE_NAME_CLASH beside SoulRun agents, a broken
+        # module, ...) is left out and its reason kept (GET /agents/load-errors); the host starts with the others.
+        _loaded_agents.update(_loader.load_agents(skip=supplied_names))
+        # agents handed in already loaded (the CLI loads them with its own AgentLoader before create_app): their engine is the
+        # one under THIS app's agents directory, by the loader's own rule (engine_dir_of) - never looked up in the process registry
+        from ..engine_hooks import engine_dir_of  # noqa: PLC0415 - avoid an import cycle at module load
+
+        for name in list(_loaded_agents):
+            if name in _engine_dirs:
                 continue
-
-    for name, agent in _loaded_agents.items():
-        runners[name] = Runner(
-            agent=agent, app_name=_cli_name or name, session_service=svc,
-            bus=bus, cmd_executor=cmd_executor,
-            agents_registry=_loaded_agents,
-        )
-
-    # ---- System endpoints -----------------------------------------------
-
-    @app.get("/health")
-    async def health():
-        return {"status": "ok"}
-
-    @app.get("/version")
-    async def version():
-        return {"version": "0.1.0"}
-
-    @app.get("/list-apps")
-    async def list_apps():
-        return list(runners.keys())
-
-    @app.get("/cli-info")
-    async def cli_info():
-        """Return CLI name for frontend session management (Doc 21)."""
-        return {"cli_name": _cli_name or ""}
-
-    # ---- Agent info ------------------------------------------------------
-
-    @app.get("/apps/{app_name}")
-    async def get_app_info(app_name: str):
-        runner = _get_runner(app_name)
-        agent = runner.agent
-        return {
-            "name": agent.name,
-            "description": agent.description or "",
-            "sub_agents": [a.name for a in (agent.sub_agents or [])],
-        }
-
-    # ---- Agent CRUD (template system) ------------------------------------
-
-    @app.get("/templates")
-    async def get_templates():
-        from ..templates import list_templates
-        return list_templates()
-
-    @app.post("/agents/create")
-    async def create_agent(req: CreateAgentRequest):
-        if _agents_dir is None:
-            raise HTTPException(400, "Agent creation requires agents_dir mode")
-        from ..templates import scaffold_agent, AGENT_NAME_RE
-        if not AGENT_NAME_RE.match(req.name):
-            raise HTTPException(
-                400,
-                f"Invalid agent name '{req.name}': must match [a-z][a-z0-9_]{{0,49}}",
-            )
-        if req.name in runners:
-            raise HTTPException(409, f"Agent '{req.name}' already exists")
-        try:
-            target = scaffold_agent(req.name, req.template, _agents_dir)
-        except ValueError as exc:
-            raise HTTPException(400, str(exc))
-        except FileExistsError as exc:
-            raise HTTPException(409, str(exc))
-        except Exception as exc:
-            raise HTTPException(500, f"Failed to create agent: {exc}")
-        # Hot reload: load new agent into runners
-        try:
-            loader = _loader or AgentLoader(_agents_dir)
-            agent = loader.load_agent(req.name)
-            # Register in the shared registry so existing runners' peer
-            # discovery sees the new agent immediately.
-            _loaded_agents[req.name] = agent
-            runners[req.name] = Runner(
-                agent=agent, app_name=_cli_name or req.name, session_service=svc,
-                agents_registry=_loaded_agents,
-            )
-        except Exception as exc:
-            shutil.rmtree(target, ignore_errors=True)
-            raise HTTPException(500, f"Agent created but failed to load: {exc}")
-        return {"name": req.name, "status": "created"}
-
-    @app.delete("/agents/{agent_name}")
-    async def delete_agent(agent_name: str):
-        if _agents_dir is None:
-            raise HTTPException(400, "Agent deletion requires agents_dir mode")
-        from ..templates import AGENT_NAME_RE
-        if not AGENT_NAME_RE.match(agent_name):
-            raise HTTPException(400, "Invalid agent name")
-        if agent_name not in runners:
-            raise HTTPException(404, f"Agent '{agent_name}' not found")
-        runners.pop(agent_name)
-        # Clean sys.modules cache
-        keys_to_remove = [
-            k for k in sys.modules
-            if agent_name in k and k.startswith("_adk_agents_")
-        ]
-        for k in keys_to_remove:
-            sys.modules.pop(k, None)
-        # Remove agent directory
-        agent_dir = _agents_dir / agent_name
-        if agent_dir.is_dir():
-            shutil.rmtree(agent_dir, ignore_errors=True)
-        # Clear loader cache
-        if _loader and agent_name in _loader._agent_envs:
-            del _loader._agent_envs[agent_name]
-        return {"name": agent_name, "status": "deleted"}
-
-    _ENV_MAX_BYTES = 10_000
-
-    @app.get("/agents/{agent_name}/env")
-    async def get_agent_env(agent_name: str):
-        """Read .env file for the named agent."""
-        if _agents_dir is None:
-            raise HTTPException(400, "Requires agents_dir mode")
-        from ..templates import AGENT_NAME_RE
-        if not AGENT_NAME_RE.match(agent_name):
-            raise HTTPException(400, "Invalid agent name")
-        if agent_name not in runners:
-            raise HTTPException(404, f"Agent '{agent_name}' not found")
-        env_file = (_agents_dir / agent_name / ".env").resolve()
-        # Path traversal guard: env_file must be inside agent_dir
-        agent_dir_resolved = (_agents_dir / agent_name).resolve()
-        try:
-            env_file.relative_to(agent_dir_resolved)
-        except ValueError:
-            raise HTTPException(400, "Invalid env path")
-        if not env_file.is_file():
-            return {"content": "", "exists": False}
-        try:
-            content = env_file.read_text(encoding="utf-8")
-        except OSError as exc:
-            raise HTTPException(500, f"Failed to read .env: {exc}")
-        return {"content": content, "exists": True}
-
-    @app.put("/agents/{agent_name}/env")
-    async def update_agent_env(agent_name: str, req: EnvUpdateRequest):
-        """Atomically write .env file for the named agent."""
-        if _agents_dir is None:
-            raise HTTPException(400, "Requires agents_dir mode")
-        from ..templates import AGENT_NAME_RE
-        if not AGENT_NAME_RE.match(agent_name):
-            raise HTTPException(400, "Invalid agent name")
-        if agent_name not in runners:
-            raise HTTPException(404, f"Agent '{agent_name}' not found")
-        if len(req.content.encode("utf-8")) > _ENV_MAX_BYTES:
-            raise HTTPException(
-                413,
-                f".env content exceeds {_ENV_MAX_BYTES} bytes",
-            )
-        agent_dir_resolved = (_agents_dir / agent_name).resolve()
-        env_file = (agent_dir_resolved / ".env").resolve()
-        try:
-            env_file.relative_to(agent_dir_resolved)
-        except ValueError:
-            raise HTTPException(400, "Invalid env path")
-        # Atomic write: .tmp + rename
-        tmp = env_file.with_suffix(".env.tmp")
-        try:
-            tmp.write_text(req.content, encoding="utf-8")
-            tmp.replace(env_file)
-        except OSError as exc:
-            try:
-                tmp.unlink(missing_ok=True)
-            except OSError:
-                pass
-            raise HTTPException(500, f"Failed to write .env: {exc}")
-        return {
-            "name": agent_name,
-            "status": "saved",
-            "bytes": len(req.content.encode("utf-8")),
-            "note": "Call POST /agents/{name}/reload to apply without restart",
-        }
-
-    @app.post("/agents/{agent_name}/reload")
-    async def reload_agent(agent_name: str):
-        """Hot-reload an agent: re-read .env, re-import module, rebuild Runner.
-
-        Isolation: only this agent's module + Runner is replaced. Other agents
-        keep their existing instances and their in-progress runs are not
-        disrupted (old Runner reference held by active coroutines stays valid;
-        only NEW requests use the new Runner).
-
-        Caveat: ``os.environ`` is process-global, so any env var read at
-        runtime by shared code (e.g. ``CACHE_NUM`` in prepare_cache) becomes
-        this agent's value until another reload overwrites it — same behavior
-        as a full SoulBot restart.
-        """
-        if _agents_dir is None:
-            raise HTTPException(400, "Requires agents_dir mode")
-        from ..templates import AGENT_NAME_RE
-        if not AGENT_NAME_RE.match(agent_name):
-            raise HTTPException(400, "Invalid agent name")
-        if agent_name not in runners:
-            raise HTTPException(404, f"Agent '{agent_name}' not found")
-        if _loader is None:
-            raise HTTPException(500, "AgentLoader not initialized")
-
-        # Invalidate AgentLoader's per-agent env cache so .env is re-parsed
-        # from disk on the next load_agent() call.
-        if hasattr(_loader, "_agent_envs") and agent_name in _loader._agent_envs:
-            del _loader._agent_envs[agent_name]
-
-        # Clear cached agent module(s) from sys.modules — load_agent will
-        # re-import from disk after this, picking up any agent.py edits too.
-        keys_to_remove = [
-            k for k in sys.modules
-            if agent_name in k and k.startswith("_adk_agents_")
-        ]
-        for k in keys_to_remove:
-            sys.modules.pop(k, None)
-
-        try:
-            # load_agent() internally re-applies the agent's merged .env to
-            # os.environ before importing, so the new module sees fresh values.
-            new_agent = _loader.load_agent(agent_name)
-        except Exception as exc:
-            raise HTTPException(500, f"Reload failed during import: {exc}")
-
-        # Mutate the SHARED registry dict in place so every existing Runner's
-        # agents_registry (which holds the same dict by reference) now sees
-        # the new agent — important for inter-agent message.send dispatch.
-        _loaded_agents[agent_name] = new_agent
-
-        # Replace this agent's Runner. In-flight requests captured the OLD
-        # runner reference locally (Python closure semantics), so they keep
-        # using the old agent instance until they finish. Only NEW requests
-        # arriving after this point use the new Runner.
-        runners[agent_name] = Runner(
-            agent=new_agent,
-            app_name=_cli_name or agent_name,
-            session_service=svc,
-            bus=bus,
-            cmd_executor=cmd_executor,
-            agents_registry=_loaded_agents,
-        )
-
-        return {
-            "name": agent_name,
-            "status": "reloaded",
-            "model": getattr(new_agent, "model", ""),
-        }
-
-    @app.get("/agents/{agent_name}/aisops")
-    async def list_agent_aisops(agent_name: str):
-        if _agents_dir is None:
-            raise HTTPException(400, "Requires agents_dir mode")
-        if agent_name not in runners:
-            raise HTTPException(404, f"Agent '{agent_name}' not found")
-        aisop_dir = _agents_dir / agent_name / "aiap"
-        if not aisop_dir.is_dir():
-            return []
-        return _scan_aisops(aisop_dir)
-
-    @app.post("/agents/{agent_name}/aisops/delete")
-    async def delete_agent_aisop(agent_name: str, req: DeleteAisopRequest):
-        if _agents_dir is None:
-            raise HTTPException(400, "Requires agents_dir mode")
-        if agent_name not in runners:
-            raise HTTPException(404, f"Agent '{agent_name}' not found")
-        p = req.path.replace("\\", "/")
-        if not p.startswith("aiap/"):
-            raise HTTPException(400, "Invalid path")
-        if ".." in p:
-            raise HTTPException(400, "Path traversal not allowed")
-        # Resolve and verify within agent directory
-        target = (_agents_dir / agent_name / p).resolve()
-        agent_dir = (_agents_dir / agent_name).resolve()
-        if not str(target).startswith(str(agent_dir)):
-            raise HTTPException(400, "Path outside agent directory")
-        # Case 1: Delete a single file
-        if p.endswith(".aisop.json"):
-            if p.split("/")[-1] == "main.aisop.json":
-                raise HTTPException(400, "Cannot delete main.aisop.json (entry point)")
-            if not target.is_file():
-                raise HTTPException(404, f"AISOP file not found: {req.path}")
-            target.unlink()
-            return {"path": req.path, "status": "deleted"}
-        # Case 2: Delete an entire group folder (e.g. "aiap/code_creator_aiap")
-        if not target.is_dir():
-            raise HTTPException(404, f"AISOP group not found: {req.path}")
-        shutil.rmtree(target, ignore_errors=True)
-        return {"path": req.path, "status": "deleted"}
-
-    @app.get("/aisop-library")
-    async def list_aiap_store():
-        if _agents_dir is None:
-            raise HTTPException(400, "Requires agents_dir mode")
-        lib_dir = _agents_dir / "aiap_store"
-        if not lib_dir.is_dir():
-            return []
-        return _scan_aisops(lib_dir)
-
-    @app.post("/agents/{agent_name}/aisops/add-from-library")
-    async def add_aisop_from_library(agent_name: str, req: AddFromLibraryRequest):
-        if _agents_dir is None:
-            raise HTTPException(400, "Requires agents_dir mode")
-        if agent_name not in runners:
-            raise HTTPException(404, f"Agent '{agent_name}' not found")
-        if ".." in req.group or "/" in req.group or "\\" in req.group:
-            raise HTTPException(400, "Invalid group name")
-        src = _agents_dir / "aiap_store" / req.group
-        if not src.is_dir():
-            raise HTTPException(404, f"Library package '{req.group}' not found")
-        dest = _agents_dir / agent_name / "aiap" / req.group
-        if dest.exists():
-            raise HTTPException(409, f"'{req.group}' already exists in this agent")
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(src, dest)
-        return {"group": req.group, "status": "added"}
-
-    # ---- AISP skills (mirrors the aisops endpoints above; doc 06) --------
-    # The registry cache (aisp/aisp_list.json) is deliberately NOT touched
-    # here: agent.py's _get_aisp_registry hash-gate self-heals it on the
-    # agent's next turn (truth model: folders are the source of truth).
-
-    @app.get("/agents/{agent_name}/aisps")
-    async def list_agent_aisps(agent_name: str):
-        if _agents_dir is None:
-            raise HTTPException(400, "Requires agents_dir mode")
-        if agent_name not in runners:
-            raise HTTPException(404, f"Agent '{agent_name}' not found")
-        aisp_dir = _agents_dir / agent_name / "aisp"
-        if not aisp_dir.is_dir():
-            return []
-        return _scan_aisps(aisp_dir)
-
-    @app.post("/agents/{agent_name}/aisps/delete")
-    async def delete_agent_aisp(agent_name: str, req: DeleteAisopRequest):
-        if _agents_dir is None:
-            raise HTTPException(400, "Requires agents_dir mode")
-        if agent_name not in runners:
-            raise HTTPException(404, f"Agent '{agent_name}' not found")
-        p = req.path.replace("\\", "/")
-        if not p.startswith("aisp/"):
-            raise HTTPException(400, "Invalid path")
-        if ".." in p:
-            raise HTTPException(400, "Path traversal not allowed")
-        # An AISP skill is an atomic single-folder unit: only whole *_aisp
-        # directories may be removed (stricter than the aisops variant —
-        # aisp_list.py / _shared/ / README.md are never deletable here).
-        if not p.rstrip("/").endswith("_aisp"):
-            raise HTTPException(400, "Only whole *_aisp skill folders can be deleted")
-        target = (_agents_dir / agent_name / p).resolve()
-        agent_dir = (_agents_dir / agent_name).resolve()
-        if not str(target).startswith(str(agent_dir)):
-            raise HTTPException(400, "Path outside agent directory")
-        if not target.is_dir():
-            raise HTTPException(404, f"AISP skill not found: {req.path}")
-        shutil.rmtree(target, ignore_errors=True)
-        return {"path": req.path, "status": "deleted"}
-
-    @app.get("/aisp-library")
-    async def list_aisp_store():
-        if _agents_dir is None:
-            raise HTTPException(400, "Requires agents_dir mode")
-        lib_dir = _agents_dir / "aisp_store"
-        if not lib_dir.is_dir():
-            return []
-        return _scan_aisps(lib_dir)
-
-    @app.post("/agents/{agent_name}/aisps/add-from-library")
-    async def add_aisp_from_library(agent_name: str, req: AddAispFromLibraryRequest):
-        if _agents_dir is None:
-            raise HTTPException(400, "Requires agents_dir mode")
-        if agent_name not in runners:
-            raise HTTPException(404, f"Agent '{agent_name}' not found")
-        if ".." in req.skill or "/" in req.skill or "\\" in req.skill:
-            raise HTTPException(400, "Invalid skill name")
-        if not req.skill.endswith("_aisp"):
-            raise HTTPException(400, "Skill name must end with '_aisp'")
-        src = _agents_dir / "aisp_store" / req.skill
-        if not src.is_dir():
-            raise HTTPException(404, f"Library skill '{req.skill}' not found")
-        dest = _agents_dir / agent_name / "aisp" / req.skill
-        if dest.exists():
-            raise HTTPException(409, f"'{req.skill}' already exists in this agent")
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(src, dest)
-        return {"skill": req.skill, "status": "added"}
-
-    # ---- AIAP Store repo management --------------------------------------
-
-    @app.get("/aiap-store/repos")
-    async def list_store_repos():
-        return _load_repos()
-
-    @app.post("/aiap-store/repos/add")
-    async def add_store_repo(req: AddRepoRequest):
-        repo = req.repo.strip()
-        if "/" not in repo or len(repo.split("/")) != 2:
-            raise HTTPException(400, "Invalid format. Use 'owner/repo'")
-        repos = _load_repos()
-        if repo in repos:
-            raise HTTPException(409, f"'{repo}' already exists")
-        repos.append(repo)
-        _save_repos(repos)
-        return {"repo": repo, "status": "added"}
-
-    @app.post("/aiap-store/repos/remove")
-    async def remove_store_repo(req: RemoveRepoRequest):
-        repo = req.repo.strip()
-        if repo == DEFAULT_REPO:
-            raise HTTPException(400, "Cannot remove the default repository")
-        repos = _load_repos()
-        if repo not in repos:
-            raise HTTPException(404, f"'{repo}' not found")
-        repos.remove(repo)
-        _save_repos(repos)
-        _store_cache.pop(repo, None)
-        return {"repo": repo, "status": "removed"}
-
-    # ---- AIAP Store endpoints -------------------------------------------
-
-    @app.get("/aiap-store/programs")
-    async def list_store_programs(repo: str = ""):
-        """List available AIAP programs from a GitHub repo."""
-        import logging
-        _log = logging.getLogger(__name__)
-
-        target_repo = repo or DEFAULT_REPO
-        cache_key = target_repo
-        store_api, raw_base, gh_repo = _github_urls(target_repo)
-
-        now = time.time()
-        cached = _store_cache.get(cache_key)
-        if cached and cached["data"] is not None and now < cached["expires"]:
-            return cached["data"]
-
-        try:
-            r = urllib.request.Request(
-                store_api,
-                headers={"Accept": "application/vnd.github.v3+json",
-                         "User-Agent": "SoulBot/1.0"},
-            )
-            with urllib.request.urlopen(r, timeout=10) as resp:
-                contents = json.loads(resp.read().decode())
-        except (urllib.error.URLError, urllib.error.HTTPError) as exc:
-            _log.warning("Failed to fetch AIAP Store listing: %s", exc)
-            raise HTTPException(502, f"Failed to reach GitHub API: {exc}")
-
-        store_dir = "aiap_store"
-        programs = []
-        for item in contents:
-            if item.get("type") != "dir":
-                continue
-            name = item["name"]
-            if not name.endswith("_aiap"):
-                continue
-            meta = _fetch_aiap_metadata(name, raw_base, gh_repo, store_dir, _log)
-            meta["local_version"] = _local_version("aiap_store", name)
-            programs.append(meta)
-
-        _store_cache[cache_key] = {"data": programs, "expires": now + CACHE_TTL}
-        return programs
-
-    def _fetch_aiap_metadata(program_name: str, raw_base: str, gh_repo: str, store_dir: str, _log) -> dict:
-        """Fetch and parse AIAP.md YAML frontmatter for a program."""
-        import yaml
-
-        meta = {
-            # id = directory name (what download/install need); name below may
-            # be overwritten by the AIAP.md frontmatter display name.
-            "id": program_name,
-            "name": program_name,
-            "version": "",
-            "pattern": "",
-            "summary": "",
-            "tools": [],
-            "quality_grade": "",
-            "quality_score": 0.0,
-            "trust_level": "",
-            "module_count": 0,
-            "github_url": f"https://github.com/{gh_repo}/tree/main/{store_dir}/{program_name}",
-        }
-
-        try:
-            url = f"{raw_base}/{program_name}/AIAP.md"
-            r = urllib.request.Request(
-                url, headers={"User-Agent": "SoulBot/1.0"}
-            )
-            with urllib.request.urlopen(r, timeout=10) as resp:
-                content = resp.read().decode()
-        except (urllib.error.URLError, urllib.error.HTTPError):
-            _log.debug("No AIAP.md found for %s", program_name)
-            return meta
-
-        # Parse YAML frontmatter (between --- delimiters)
-        try:
-            if content.startswith("---"):
-                parts = content.split("---", 2)
-                if len(parts) >= 3:
-                    data = yaml.safe_load(parts[1])
-                    if isinstance(data, dict):
-                        meta["name"] = data.get("name", program_name)
-                        meta["version"] = str(data.get("version", ""))
-                        meta["pattern"] = str(data.get("pattern", ""))
-                        meta["summary"] = str(data.get("summary", ""))
-
-                        # trust_level.level → "T3"
-                        tl = data.get("trust_level")
-                        if isinstance(tl, dict) and "level" in tl:
-                            meta["trust_level"] = f"T{tl['level']}"
-                        elif isinstance(tl, (int, str)):
-                            meta["trust_level"] = f"T{tl}"
-
-                        # quality.grade / quality.weighted_score
-                        quality = data.get("quality")
-                        if isinstance(quality, dict):
-                            meta["quality_grade"] = str(quality.get("grade", ""))
-                            try:
-                                meta["quality_score"] = float(quality.get("weighted_score", 0))
-                            except (ValueError, TypeError):
-                                pass
-
-                        # tools[] → extract name from each
-                        tools = data.get("tools")
-                        if isinstance(tools, list):
-                            meta["tools"] = [
-                                t["name"] for t in tools
-                                if isinstance(t, dict) and "name" in t
-                            ]
-
-                        # modules[] → count
-                        modules = data.get("modules")
-                        if isinstance(modules, list):
-                            meta["module_count"] = len(modules)
-        except Exception as exc:
-            _log.debug("Failed to parse AIAP.md YAML for %s: %s", program_name, exc)
-
-        return meta
-
-    @app.post("/aiap-store/download")
-    async def download_from_store(req: DownloadFromStoreRequest):
-        """Download an AIAP program from GitHub to local aiap_store/ library."""
-        import logging
-        _log = logging.getLogger(__name__)
-
-        if _agents_dir is None:
-            raise HTTPException(400, "Requires agents_dir mode")
-
-        if ".." in req.program or "/" in req.program or "\\" in req.program:
-            raise HTTPException(400, "Invalid program name")
-        if not req.program.endswith("_aiap"):
-            raise HTTPException(400, "Program name must end with '_aiap'")
-
-        target_repo = req.repo or DEFAULT_REPO
-        store_api, _, _ = _github_urls(target_repo)
-
-        dest = _agents_dir / "aiap_store" / req.program
-        if dest.exists() and not req.overwrite:
-            raise HTTPException(409, {
-                "message": f"'{req.program}' already exists in local library",
-                "local_version": _local_version("aiap_store", req.program),
-            })
-
-        try:
-            files_count = _download_dir_safe(
-                f"{store_api}/{req.program}", dest, req.overwrite, _log
-            )
-        except HTTPException:
-            raise
-        except Exception as exc:
-            _log.error("Failed to download %s: %s", req.program, exc)
-            raise HTTPException(502, f"Failed to download from GitHub: {exc}")
-
-        return {
-            "program": req.program,
-            "files_downloaded": files_count,
-            "status": "updated" if req.overwrite else "downloaded",
-        }
-
-    @app.post("/aiap-store/install")
-    async def install_from_store(req: InstallFromStoreRequest):
-        """Download an AIAP program from GitHub and install to agent's aiap dir."""
-        import logging
-        _log = logging.getLogger(__name__)
-
-        if _agents_dir is None:
-            raise HTTPException(400, "Requires agents_dir mode")
-        if req.agent_name not in runners:
-            raise HTTPException(404, f"Agent '{req.agent_name}' not found")
-
-        if ".." in req.program or "/" in req.program or "\\" in req.program:
-            raise HTTPException(400, "Invalid program name")
-        if not req.program.endswith("_aiap"):
-            raise HTTPException(400, "Program name must end with '_aiap'")
-
-        target_repo = req.repo or DEFAULT_REPO
-        store_api, _, _ = _github_urls(target_repo)
-
-        dest = _agents_dir / req.agent_name / "aiap" / req.program
-        if dest.exists() and not req.overwrite:
-            raise HTTPException(409, {
-                "message": f"'{req.program}' already exists in agent '{req.agent_name}'",
-                "local_version": _local_version(f"{req.agent_name}/aiap", req.program),
-            })
-
-        try:
-            files_count = _download_dir_safe(
-                f"{store_api}/{req.program}", dest, req.overwrite, _log
-            )
-        except HTTPException:
-            raise
-        except Exception as exc:
-            _log.error("Failed to install %s: %s", req.program, exc)
-            raise HTTPException(502, f"Failed to download from GitHub: {exc}")
-
-        return {
-            "program": req.program,
-            "agent": req.agent_name,
-            "files_installed": files_count,
-            "status": "updated" if req.overwrite else "installed",
-        }
-
-    # ---- AISP Store endpoints (GitHub remote; doc 07) -------------------
-    # Mirror the aiap-store endpoints but target the repo's aisp_store/ dir
-    # and *_aisp skills. Repo list (/aiap-store/repos) is shared — one repo
-    # can host both aiap_store/ and aisp_store/.
-
-    @app.get("/aisp-store/skills")
-    async def list_store_skills(repo: str = ""):
-        """List available AISP skills from a GitHub repo's aisp_store/."""
-        import logging
-        _log = logging.getLogger(__name__)
-
-        target_repo = repo or DEFAULT_REPO
-        cache_key = f"{target_repo}:aisp"
-        store_api, raw_base, gh_repo = _github_urls(target_repo, "aisp_store")
-
-        now = time.time()
-        cached = _store_cache.get(cache_key)
-        if cached and cached["data"] is not None and now < cached["expires"]:
-            return cached["data"]
-
-        try:
-            r = urllib.request.Request(
-                store_api,
-                headers={"Accept": "application/vnd.github.v3+json",
-                         "User-Agent": "SoulBot/1.0"},
-            )
-            with urllib.request.urlopen(r, timeout=10) as resp:
-                contents = json.loads(resp.read().decode())
-        except (urllib.error.URLError, urllib.error.HTTPError) as exc:
-            _log.warning("Failed to fetch AISP Store listing: %s", exc)
-            raise HTTPException(502, f"Failed to reach GitHub API: {exc}")
-
-        skills = []
-        for item in contents:
-            if item.get("type") != "dir":
-                continue
-            name = item["name"]
-            if not name.endswith("_aisp"):
-                continue
-            meta = _fetch_aisp_metadata(name, raw_base, gh_repo, _log)
-            meta["local_version"] = _local_version("aisp_store", name)
-            skills.append(meta)
-
-        _store_cache[cache_key] = {"data": skills, "expires": now + CACHE_TTL}
-        return skills
-
-    def _fetch_aisp_metadata(skill_name: str, raw_base: str, gh_repo: str, _log) -> dict:
-        """Fetch and parse a skill's aisp.aisop.json (JSON, not YAML)."""
-        meta = {
-            "id": skill_name,
-            "name": skill_name,
-            "version": "",
-            "summary": "",
-            "protocol": "",
-            "risk_level": "",
-            "when_to_use": [],
-            "github_url": f"https://github.com/{gh_repo}/tree/main/aisp_store/{skill_name}",
-        }
-        try:
-            url = f"{raw_base}/{skill_name}/aisp.aisop.json"
-            r = urllib.request.Request(url, headers={"User-Agent": "SoulBot/1.0"})
-            with urllib.request.urlopen(r, timeout=10) as resp:
-                data = json.loads(resp.read().decode())
-        except (urllib.error.URLError, urllib.error.HTTPError, json.JSONDecodeError):
-            _log.debug("No aisp.aisop.json for %s", skill_name)
-            return meta
-
-        try:
-            sys_content = data[0]["content"] if isinstance(data, list) and data else {}
-            meta["name"] = sys_content.get("name", skill_name)
-            meta["version"] = str(sys_content.get("version", ""))
-            meta["summary"] = str(sys_content.get("summary", ""))
-            meta["protocol"] = str(sys_content.get("protocol", ""))
-            if isinstance(data, list) and len(data) > 1:
-                contract = data[1].get("content", {}).get("aisp_contract", {}) or {}
-                meta["risk_level"] = str(contract.get("risk_level", ""))
-                wtu = (contract.get("invocation", {}) or {}).get("when_to_use", [])
-                if isinstance(wtu, list):
-                    meta["when_to_use"] = wtu
-        except Exception as exc:
-            _log.debug("Failed to parse aisp.aisop.json for %s: %s", skill_name, exc)
-        return meta
-
-    @app.post("/aisp-store/download")
-    async def download_aisp_from_store(req: DownloadAispRequest):
-        """Download an AISP skill from GitHub to local aisp_store/ library."""
-        import logging
-        _log = logging.getLogger(__name__)
-
-        if _agents_dir is None:
-            raise HTTPException(400, "Requires agents_dir mode")
-        if ".." in req.skill or "/" in req.skill or "\\" in req.skill:
-            raise HTTPException(400, "Invalid skill name")
-        if not req.skill.endswith("_aisp"):
-            raise HTTPException(400, "Skill name must end with '_aisp'")
-
-        store_api, _, _ = _github_urls(req.repo or DEFAULT_REPO, "aisp_store")
-        dest = _agents_dir / "aisp_store" / req.skill
-        if dest.exists() and not req.overwrite:
-            raise HTTPException(409, {
-                "message": f"'{req.skill}' already exists in local library",
-                "local_version": _local_version("aisp_store", req.skill),
-            })
-
-        try:
-            files_count = _download_dir_safe(f"{store_api}/{req.skill}", dest, req.overwrite, _log)
-        except HTTPException:
-            raise
-        except Exception as exc:
-            _log.error("Failed to download %s: %s", req.skill, exc)
-            raise HTTPException(502, f"Failed to download from GitHub: {exc}")
-
-        return {"skill": req.skill, "files_downloaded": files_count,
-                "status": "updated" if req.overwrite else "downloaded"}
-
-    @app.post("/aisp-store/install")
-    async def install_aisp_from_store(req: InstallAispRequest):
-        """Download an AISP skill from GitHub and install to agent's aisp/ dir."""
-        import logging
-        _log = logging.getLogger(__name__)
-
-        if _agents_dir is None:
-            raise HTTPException(400, "Requires agents_dir mode")
-        if req.agent_name not in runners:
-            raise HTTPException(404, f"Agent '{req.agent_name}' not found")
-        if ".." in req.skill or "/" in req.skill or "\\" in req.skill:
-            raise HTTPException(400, "Invalid skill name")
-        if not req.skill.endswith("_aisp"):
-            raise HTTPException(400, "Skill name must end with '_aisp'")
-
-        store_api, _, _ = _github_urls(req.repo or DEFAULT_REPO, "aisp_store")
-        dest = _agents_dir / req.agent_name / "aisp" / req.skill
-        if dest.exists() and not req.overwrite:
-            raise HTTPException(409, {
-                "message": f"'{req.skill}' already exists in agent '{req.agent_name}'",
-                "local_version": _local_version(f"{req.agent_name}/aisp", req.skill),
-            })
-
-        try:
-            files_count = _download_dir_safe(f"{store_api}/{req.skill}", dest, req.overwrite, _log)
-        except HTTPException:
-            raise
-        except Exception as exc:
-            _log.error("Failed to install %s: %s", req.skill, exc)
-            raise HTTPException(502, f"Failed to download from GitHub: {exc}")
-
-        return {"skill": req.skill, "agent": req.agent_name,
-                "files_installed": files_count, "status": "updated" if req.overwrite else "installed"}
-
-    def _local_version(store_dir: str, pkg_id: str) -> str:
-        """Version of a package already in the local store library ('' if none).
-
-        AIAP: agent_card.json version (falls back to AIAP.md frontmatter).
-        AISP: aisp.aisop.json [0].content.version.
-        """
-        if _agents_dir is None:
-            return ""
-        d = _agents_dir / store_dir / pkg_id
-        if not d.is_dir():
-            return ""
-        try:
-            if pkg_id.endswith("_aisp"):
-                data = json.loads((d / "aisp.aisop.json").read_text(encoding="utf-8-sig"))
-                return str(data[0]["content"].get("version", "")) if data else ""
-            card = d / "agent_card.json"
-            if card.is_file():
-                return str(json.loads(card.read_text(encoding="utf-8-sig")).get("version", ""))
-        except (OSError, json.JSONDecodeError, KeyError, IndexError):
-            pass
-        return ""
-
-    def _download_dir_safe(api_url: str, dest: Path, overwrite: bool, _log) -> int:
-        """Download a GitHub dir to *dest*. If dest exists and overwrite=True,
-        download to a temp sibling first and atomically swap only on success —
-        so a failed download never destroys the existing local copy.
-
-        On success, invalidates the store-listing cache so the next
-        /programs or /skills call re-scans and reports the fresh
-        local_version (else the button stays 'Download' for 5 min TTL).
-        """
-        if not dest.exists():
-            count = _download_github_dir(api_url, dest, _log)
-            _store_cache.clear()
-            return count
-        # overwrite: temp-then-swap
-        tmp = dest.parent / f".{dest.name}.tmp-download"
-        if tmp.exists():
-            shutil.rmtree(tmp, ignore_errors=True)
-        try:
-            count = _download_github_dir(api_url, tmp, _log)
-        except Exception:
-            shutil.rmtree(tmp, ignore_errors=True)
-            raise
-        shutil.rmtree(dest, ignore_errors=True)
-        tmp.rename(dest)
-        _store_cache.clear()
-        return count
-
-    def _download_github_dir(api_url: str, dest: Path, _log) -> int:
-        """Recursively download a directory from GitHub API."""
-        req = urllib.request.Request(
-            api_url,
-            headers={
-                "Accept": "application/vnd.github.v3+json",
-                "User-Agent": "SoulBot/1.0",
-            },
-        )
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            items = json.loads(resp.read().decode())
-
-        dest.mkdir(parents=True, exist_ok=True)
-        count = 0
-
-        for item in items:
-            name = item["name"]
-            if item["type"] == "file":
-                download_url = item.get("download_url")
-                if not download_url:
-                    continue
-                file_req = urllib.request.Request(
-                    download_url,
-                    headers={"User-Agent": "SoulBot/1.0"},
-                )
-                with urllib.request.urlopen(file_req, timeout=15) as file_resp:
-                    file_content = file_resp.read()
-                (dest / name).write_bytes(file_content)
-                count += 1
-                _log.debug("Downloaded: %s", dest / name)
-            elif item["type"] == "dir":
-                sub_url = item.get("url", f"{api_url}/{name}")
-                count += _download_github_dir(sub_url, dest / name, _log)
-
-        return count
-
-    # ---- Session CRUD ---------------------------------------------------
-
-    @app.post("/apps/{app_name}/users/{user_id}/sessions")
-    async def create_session(app_name: str, user_id: str, req: CreateSessionRequest):
-        _get_runner(app_name)  # validate app exists
-        # Use cli_name as the real app_name for DB (Doc 21)
-        real_app = _cli_name or app_name
-        session = await svc.create_session(
-            real_app, user_id,
-            agent_name=app_name,
-            session_id=req.session_id,
-            state=req.state,
-            title=req.title,
-        )
-        return _session_summary(session)
-
-    @app.get("/apps/{app_name}/users/{user_id}/sessions")
-    async def list_sessions(app_name: str, user_id: str):
-        _get_runner(app_name)
-        real_app = _cli_name or app_name
-        sessions = await svc.list_sessions(real_app, user_id, agent_name=app_name)
-        return [_session_summary(s) for s in sessions]
-
-    @app.get("/apps/{app_name}/users/{user_id}/sessions/{session_id}")
-    async def get_session(app_name: str, user_id: str, session_id: str):
-        _get_runner(app_name)
-        real_app = _cli_name or app_name
-        session = await svc.get_session(real_app, user_id, session_id)
-        if session is None:
-            raise HTTPException(404, f"Session '{session_id}' not found")
-        return _session_detail(session)
-
-    @app.delete("/apps/{app_name}/users/{user_id}/sessions/{session_id}")
-    async def delete_session(app_name: str, user_id: str, session_id: str):
-        _get_runner(app_name)
-        real_app = _cli_name or app_name
-        await svc.delete_session(real_app, user_id, session_id)
-        return {"status": "deleted"}
-
-    # ---- Execution endpoints --------------------------------------------
-
-    @app.post("/run")
-    async def run_agent(req: RunAgentRequest):
-        runner = _get_runner(req.app_name)
-        message = _extract_message(req)
-
-        events = []
-        async for event in runner.run(
-            user_id=req.user_id,
-            session_id=req.session_id,
-            message=message,
-        ):
-            if not event.partial:
-                events.append(json.loads(event.model_dump_json()))
-        return events
-
-    @app.post("/run_sse")
-    async def run_agent_sse(req: RunAgentRequest):
-        from ..agents.invocation_context import RunConfig
-
-        runner = _get_runner(req.app_name)
-        message = _extract_message(req)
-
-        async def event_generator():
-            async for event in runner.run(
-                user_id=req.user_id,
-                session_id=req.session_id,
-                message=message,
-                run_config=RunConfig(streaming=True),
-            ):
-                yield {"data": event.model_dump_json()}
-
-        return EventSourceResponse(event_generator())
-
-    # ---- Session event stream -------------------------------------------
-    # Long-lived SSE for out-of-band AI responses (scheduled fires,
-    # heartbeat broadcasts, agent-to-agent calls). Reuses runner.run()'s
-    # existing AGENT_RESPONSE bus event — every AI reply (both user-
-    # triggered and schedule-triggered) publishes the same event type, so
-    # this endpoint delivers both through a single session-scoped channel.
-    if bus is not None:
-        from ..bus.events import AGENT_RESPONSE
-
-        @app.get("/sessions/{session_id}/events/stream")
-        async def session_events_stream(session_id: str):
-            import asyncio
-
-            queue: asyncio.Queue = asyncio.Queue()
-
-            async def on_agent_response(event):
-                # Forward out-of-band fires only:
-                #   - "scheduled" (schedule fires, heartbeat broadcasts)
-                #   - "message"   (agent-to-agent callback arrivals, Doc 08)
-                # User-triggered responses are already delivered to the
-                # browser via /run_sse on the same request — forwarding
-                # them here would cause duplicates.
-                if event.data.get("session_id") != session_id:
-                    return
-                if event.data.get("trigger_type") not in ("scheduled", "message"):
-                    return
-                await queue.put({
-                    "agent": event.data.get("agent", ""),
-                    "text": event.data.get("text", ""),
-                    "trigger_type": event.data.get("trigger_type", ""),
-                    "timestamp": event.timestamp,
-                })
-
-            bus.subscribe(AGENT_RESPONSE, on_agent_response)
-
-            async def gen():
+            if _loaded_agents[name].engine_backend == 'soulrun':
                 try:
-                    while True:
-                        try:
-                            # Wake up every 5s so cancellation (Ctrl+C,
-                            # server shutdown, client disconnect) can
-                            # unwind the coroutine. Bare `await queue.get()`
-                            # blocks indefinitely and on Windows the
-                            # ProactorEventLoop doesn't reliably propagate
-                            # SIGINT through the blocked wait.
-                            data = await asyncio.wait_for(queue.get(), timeout=5.0)
-                            yield {"data": json.dumps(data, ensure_ascii=False)}
-                        except asyncio.TimeoutError:
-                            # No event this window — loop back; the next
-                            # wait_for call is a cancellation checkpoint.
-                            continue
-                except asyncio.CancelledError:
-                    # Normal shutdown / client disconnect path. Swallow
-                    # so uvicorn doesn't log "ASGI callable returned
-                    # without completing response" — we intentionally
-                    # exit without sending a terminal frame because
-                    # sse-starlette's task_group is being torn down.
-                    pass
-                finally:
-                    bus.unsubscribe(AGENT_RESPONSE, on_agent_response)
-
-            return EventSourceResponse(gen(), ping=15)
-
-    # ---- Schedule endpoints (Doc 17.5) -----------------------------------
-
-    if schedule_service is not None:
-        @app.get("/schedule/list")
-        async def schedule_list(status: Optional[str] = None):
-            return schedule_service.list(status=status)
-
-        @app.get("/schedule/{entry_id}")
-        async def schedule_get(entry_id: str):
+                    _loaded_agents[name] = _loader.bind_engine(name, _loaded_agents[name])
+                except agent_load_errors() as exc:      # C1: left out like an agent that could not be loaded
+                    _loaded_agents.pop(name)
+                    _loader.load_errors[name] = load_error_record(exc)
+                continue
             try:
-                return schedule_service.get(id=entry_id)
-            except ValueError as exc:
-                raise HTTPException(404, str(exc))
+                engine_dir = engine_dir_of(_loader.get_agent_dir(name), backend=_loaded_agents[name].engine_backend)
+            except (OSError, ValueError):   # a name the loader would not serve from this directory
+                continue
+            if engine_dir is not None:
+                _engine_dirs[name] = engine_dir
 
-        @app.post("/schedule/{entry_id}/cancel")
-        async def schedule_cancel(entry_id: str):
-            # Heartbeat seeds are part of the agent's declared lifecycle
-            # and must not be cancellable from the web UI. Users who truly
-            # want to disable heartbeat must remove `heartbeat=` in agent.py.
-            if entry_id.startswith("hb_"):
-                raise HTTPException(
-                    403,
-                    "Heartbeat seeds cannot be cancelled via the web UI. "
-                    "To disable heartbeat, remove the `heartbeat=` parameter "
-                    "in the agent's agent.py.",
-                )
-            try:
-                return schedule_service.cancel(id=entry_id)
-            except ValueError as exc:
-                raise HTTPException(404, str(exc))
+    runtime = ServerRuntime(
+        agents_dir=_agents_dir,
+        loader=_loader,
+        session_service=svc,
+        cli_name=_cli_name,
+        loaded_agents=_loaded_agents,
+        runners=runners,
+        bus=bus,
+        cmd_executor=cmd_executor,
+        history_service=history_service,
+        run_manager=run_manager,
+        runner_factory=Runner,
+        aiqp_host=aiqp_host,
+        engine_dirs=_engine_dirs,   # doc 262 A: the loader's dict itself, so create / reload / delete keep it current
+    )
+    runtime.agent_activity = resolve_agent_activity(
+        _loaded_agents, agent_activity, schedule_service, message_service,
+    )
+    for name, agent in _loaded_agents.items():
+        runtime.prepare_agent(agent)
+        runners[name] = runtime.build_runner(name, agent)
 
-    # ---- Agent Message endpoints (Doc 08) --------------------------------
+    # Internal runtime references let other in-process entry points share the
+    # exact registry instead of loading a second, stale copy of every Agent.
+    app.state.soulbot_agents = _loaded_agents
+    app.state.soulbot_runners = runners
+    app.state.soulbot_runtime = runtime
+    app.state.soulbot_run_manager = run_manager
+    from ..engine_hooks import build_interrupted_runs_resumer, build_startup_question_poster, release_supply_waiter, scan_interrupted_runs_sync, set_supply_waiter  # noqa: PLC0415 - H3 (04 series doc 131) / alpha.105 (doc 259)
+    from ..supply_wait import SupplyWaiter  # noqa: PLC0415
 
-    if message_service is not None:
-        _MSG_VALID_STATUSES = frozenset({
-            "pending", "processing", "delivered", "failed", "cancelled",
-        })
-        import re as _re
-        _MSG_ID_RE = _re.compile(r"^[A-Za-z0-9_.\-]{1,64}$")
+    # alpha.105 (04 series doc 259 §1, doc 258 §2): the cache part of the interrupted-run scan runs HERE, synchronously, before any
+    # request can be served (create_app returns before uvicorn starts; the test suite's ASGITransport clients need no lifespan for it);
+    # it considers only caches created before this instance started. What needs the event loop is a startup handler, which uvicorn
+    # awaits before it listens: SOULBOT_RESUME_INTERRUPTED_RUNS=false posts the restart questions; =true re-enters the runs (H3 as
+    # today) and the waiter takes over the runs whose supply wait was pending. All four read runtime.engine_dirs - THIS app's engines
+    # under THIS agents directory (04 series doc 262 A + C) - never the process registry.
+    # 04 series doc 262 A2: the scan's discovery source is THIS app's session journal (run_manager.store, the one the CLI built over
+    # resolve_run_db_path(agents_dir) and handed in - or the one built above): a RUNNING cache is handled only when its session's latest
+    # host run is journal-interrupted. The scan still runs HERE, before run_manager.start() (a startup handler) initialises the schema and
+    # sweeps stale owners, so it reads the journal through the store's READ-ONLY preview (latest_session_runs_sync: the idempotent CREATE
+    # TABLE IF NOT EXISTS first, then one SELECT) with the same instance id and stale window start() will use - the preview and the
+    # sweep share one owner-liveness criterion (SQLiteRunStore._owner_row_is_dead), so what the scan handles is exactly what start()
+    # then marks INTERRUPTED. No reordering: the journal is not written by the scan, and the session routes stay closed until it is done.
+    scan_interrupted_runs_sync(runtime, log=logger)
+    app.router.add_event_handler("startup", build_startup_question_poster(runtime, log=logger))                 # mode false: post the questions
+    app.router.add_event_handler("startup", build_interrupted_runs_resumer(runtime, run_manager, log=logger))   # mode true: re-enter (H3)
+    supply_waiter = SupplyWaiter(runtime, run_manager, log=logger)
+    set_supply_waiter(supply_waiter)
+    app.router.add_event_handler("startup", supply_waiter.start)
+    on_shutdown = getattr(app.router, "on_shutdown", None)   # FastAPI's APIRouter still carries the deprecated handler lists; a plain Starlette Router does not
+    if isinstance(on_shutdown, list):
+        on_shutdown.insert(0, supply_waiter.shutdown)   # spec §2.6: before the run manager's shutdown, so no probe starts while runs are being cancelled
+    else:
+        app.router.add_event_handler("shutdown", supply_waiter.shutdown)   # registration order then (after the run manager's, as its own handler is added)
 
-        def _validate_message_id(entry_id: str) -> None:
-            if not _MSG_ID_RE.match(entry_id):
-                raise HTTPException(
-                    400,
-                    "Invalid message id: must be 1-64 chars of [A-Za-z0-9_.-]",
-                )
+    def _release_supply_waiter() -> None:
+        # 04 series doc 262 review (finding 3): engine_hooks._SUPPLY_WAITER is process-global and every create_app overwrites it; this
+        # app's shutdown clears it only while it still holds THIS waiter (last, after the run manager's shutdown: the recovery /
+        # question callbacks of the runs being cancelled see the waiter exactly as before)
+        release_supply_waiter(supply_waiter)
 
-        @app.get("/message/list")
-        async def message_list(
-            status: Optional[str] = None,
-            from_agent: Optional[str] = None,
-            to_agent: Optional[str] = None,
-            parent_id: Optional[str] = None,
-            limit: int = Query(default=100, ge=1, le=1000),
-        ):
-            if status is not None and status not in _MSG_VALID_STATUSES:
-                raise HTTPException(
-                    400,
-                    f"Invalid status '{status}'. Allowed: "
-                    f"{sorted(_MSG_VALID_STATUSES)}",
-                )
-            return message_service.list(
-                status=status,
-                from_agent=from_agent,
-                to_agent=to_agent,
-                parent_id=parent_id,
-                limit=limit,
-            )
+    app.router.add_event_handler("shutdown", _release_supply_waiter)
 
-        @app.get("/message/{entry_id}")
-        async def message_get(entry_id: str):
-            _validate_message_id(entry_id)
-            entry = message_service.get(id=entry_id)
-            if not entry:
-                raise HTTPException(404, f"Message {entry_id} not found")
-            return entry
+    app.include_router(create_system_router(runtime=runtime, version_string=__version__))
+    app.include_router(
+        create_agent_router(
+            runtime=runtime,
+            run_blocking_to_completion=run_blocking_to_completion,
+            scan_aisops=_scan_aisops,
+            scan_aisps=_scan_aisps,
+            read_managed_file_bytes=_read_managed_file_bytes,
+            read_budget_error=_ManagedFileReadBudgetExceeded,
+            atomic_write=atomic_write_text,
+            mask_env=mask_env_content,
+            merge_env=merge_redacted_env,
+            copy_package_dir=copy_local_package_dir,
+            validate_package_name=validate_package_name,
+            remove_tree=lambda *args, **kwargs: shutil.rmtree(*args, **kwargs),
+            max_scan_concurrency=MAX_BLUEPRINT_SCAN_CONCURRENCY,
+        )
+    )
+    store_routes = create_store_routes(
+        runtime=runtime,
+        limits=StoreRouteLimits(
+            cache_entries=MAX_STORE_CACHE_ENTRIES,
+            inflight_listings=MAX_STORE_INFLIGHT_LISTINGS,
+            listing_seconds=MAX_STORE_LISTING_SECONDS,
+            listing_items=MAX_STORE_LISTING_ITEMS,
+            repos=MAX_STORE_REPOS,
+            repos_file_bytes=MAX_STORE_REPOS_FILE_BYTES,
+            local_metadata_bytes=MAX_STORE_LOCAL_METADATA_BYTES,
+            name_chars=MAX_STORE_NAME_CHARS,
+            version_chars=MAX_STORE_VERSION_CHARS,
+            summary_chars=MAX_STORE_SUMMARY_CHARS,
+            tag_chars=MAX_STORE_TAG_CHARS,
+            metadata_list_items=MAX_STORE_METADATA_LIST_ITEMS,
+            metadata_list_item_chars=MAX_STORE_METADATA_LIST_ITEM_CHARS,
+        ),
+        run_blocking_to_completion=run_blocking_to_completion,
+        atomic_write=atomic_write_text,
+        fetch_json=fetch_json,
+        fetch_text=fetch_text,
+        download_store_dir=download_store_dir,
+        copy_local_package_dir=copy_local_package_dir,
+        github_urls=github_urls,
+        validate_github_repo=validate_github_repo,
+        validate_package_name=validate_package_name,
+        loads_strict=loads_strict,
+    )
+    app.include_router(store_routes.router)
+    for handler in store_routes.shutdown:
+        app.router.add_event_handler("shutdown", handler)
+    app.include_router(
+        create_session_router(
+            runtime=runtime,
+            max_message_parts=MAX_API_MESSAGE_PARTS,
+            max_message_bytes=MAX_API_MESSAGE_BYTES,
+            max_stream_queue=MAX_SESSION_STREAM_QUEUE,
+            logger=logger,
+        )
+    )
+    # Optional host-owned interaction routes remain outside model tools.
+    integration_router = getattr(aiqp_host, "http_router", None)
+    if callable(integration_router):
+        app.include_router(integration_router())
 
-        @app.post("/message/{entry_id}/cancel")
-        async def message_cancel(entry_id: str):
-            _validate_message_id(entry_id)
-            return await message_service.cancel(id=entry_id)
+    runtime_service_routes = create_runtime_service_routes(
+        schedule_service=schedule_service,
+        message_service=message_service,
+        heartbeat_store=heartbeat_store,
+        summarize_exception=public_exception_summary,
+        logger=logger,
+    )
+    app.include_router(runtime_service_routes.router)
+    for handler in runtime_service_routes.startup:
+        app.router.add_event_handler("startup", handler)
+    for handler in runtime_service_routes.shutdown:
+        app.router.add_event_handler("shutdown", handler)
 
-        @app.get("/message/health")
-        async def message_health():
-            store = getattr(message_service, "_store", None)
-            if store is None:
-                return {"status": "no_store"}
-            return {
-                "status": "ok",
-                "pending": store.count(status="pending"),
-                "processing": store.count(status="processing"),
-                "delivered": store.count(status="delivered"),
-                "failed": store.count(status="failed"),
-                "cancelled": store.count(status="cancelled"),
-                "total": store.count(),
-                "in_flight_tasks": len(getattr(message_service, "_tasks", {})),
-            }
-
-        @app.on_event("startup")
-        async def _restore_messages():
-            try:
-                count = await message_service.restore()
-                if count:
-                    import logging
-                    logging.getLogger(__name__).info(
-                        "Restored %d pending agent message(s) on startup", count
-                    )
-            except Exception as exc:
-                import logging
-                logging.getLogger(__name__).warning(
-                    "Failed to restore pending messages: %s", exc
-                )
-
-        @app.on_event("shutdown")
-        async def _close_messages():
-            try:
-                await message_service.close(timeout=5.0)
-            except Exception as exc:
-                import logging
-                logging.getLogger(__name__).warning(
-                    "Failed to close message service cleanly: %s", exc
-                )
-
-    # ---- Heartbeat endpoints (Doc 12) ------------------------------------
-
-    if heartbeat_store is not None:
-        @app.get("/heartbeat/history")
-        async def heartbeat_history(
-            agent: Optional[str] = None,
-            limit: int = Query(default=50, ge=1, le=1000),
-            offset: int = Query(default=0, ge=0),
-        ):
-            return heartbeat_store.query(agent_name=agent, limit=limit, offset=offset)
-
-        @app.get("/heartbeat/count")
-        async def heartbeat_count(agent: Optional[str] = None):
-            return {"count": heartbeat_store.count(agent_name=agent)}
-
-    # ---- Observability endpoints (Doc 12 v2.7 + Doc 16 Plan B) ---------
-    # Read OTel spans from {agents_dir}/data/_spans.jsonl (or SOULBOT_SPANS_FILE
-    # env var override). Lazily import tools.pipeline_viewer to keep startup
-    # cost zero when nobody hits these endpoints.
-
-    def _resolve_spans_file() -> Path | None:
-        spans_path = os.environ.get("SOULBOT_SPANS_FILE")
-        if spans_path:
-            return Path(spans_path)
-        if _agents_dir is not None:
-            return _agents_dir / "data" / "_spans.jsonl"
-        return None
-
-    def _parse_ts_ns(t):
-        """Span timestamp → nanoseconds. Accepts numeric ns or ISO 8601 string.
-
-        _spans.jsonl mixes two formats:
-        - Numeric ns (OTel SDK native export)
-        - ISO 8601 string with Z suffix (pipeline.node tools + SoulBot exporter)
-        """
-        if t is None:
-            return None
-        if isinstance(t, (int, float)):
-            return float(t)
-        if isinstance(t, str):
-            from datetime import datetime
-            try:
-                dt = datetime.fromisoformat(t.replace("Z", "+00:00"))
-                return dt.timestamp() * 1e9
-            except ValueError:
-                return None
-        return None
-
-    def _aggregate_traces(spans: list[dict]) -> list[dict]:
-        """Group spans by trace_id, compute summary per trace."""
-        groups: dict[str, list[dict]] = {}
-        for s in spans:
-            tid = (s.get("context") or {}).get("trace_id") or "unknown"
-            groups.setdefault(tid, []).append(s)
-
-        traces: list[dict] = []
-        for tid, group in groups.items():
-            # Root span = one without parent_id (or the earliest if all have)
-            roots = [s for s in group if not s.get("parent_id")]
-            root = roots[0] if roots else min(group, key=lambda x: x.get("start_time") or 0)
-
-            durations_ns = []
-            for s in group:
-                start = _parse_ts_ns(s.get("start_time"))
-                end = _parse_ts_ns(s.get("end_time"))
-                if start is not None and end is not None:
-                    durations_ns.append(end - start)
-
-            agents = sorted({
-                (s.get("attributes") or {}).get("gen_ai.agent.name", "")
-                for s in group
-                if (s.get("attributes") or {}).get("gen_ai.agent.name")
-            })
-            models = sorted({
-                (s.get("attributes") or {}).get("gen_ai.request.model", "")
-                for s in group
-                if (s.get("attributes") or {}).get("gen_ai.request.model")
-            })
-            has_error = any(
-                ((s.get("status") or {}).get("status_code") == "ERROR")
-                for s in group
-            )
-            traces.append({
-                "trace_id": tid,
-                "root_name": root.get("name", "?"),
-                "start_time": root.get("start_time"),
-                "duration_ms": (max(durations_ns) / 1e6) if durations_ns else 0.0,
-                "span_count": len(group),
-                "has_error": has_error,
-                "agents": agents,
-                "models": models,
-            })
-        # Sort by start_time desc (newest first)
-        traces.sort(key=lambda t: t.get("start_time") or 0, reverse=True)
-        return traces
-
-    @app.get("/observability/health")
-    async def observability_health():
-        spans_file = _resolve_spans_file()
-        if spans_file is None:
-            return {
-                "spans_file": None,
-                "exists": False,
-                "reason": "no agents_dir and no SOULBOT_SPANS_FILE env",
-            }
-        if not spans_file.exists():
-            return {
-                "spans_file": str(spans_file),
-                "exists": False,
-                "reason": "file not yet created — start chatting to generate spans",
-            }
-        size = spans_file.stat().st_size
-        try:
-            from tools.pipeline_viewer import parse_spans_jsonl
-            spans = parse_spans_jsonl(spans_file)
-            trace_ids = {(s.get("context") or {}).get("trace_id") for s in spans}
-            trace_count = len(trace_ids - {None})
-        except Exception as exc:
-            return {
-                "spans_file": str(spans_file),
-                "exists": True,
-                "size_bytes": size,
-                "trace_count": 0,
-                "parse_error": str(exc),
-            }
-        return {
-            "spans_file": str(spans_file),
-            "exists": True,
-            "size_bytes": size,
-            "span_count": len(spans),
-            "trace_count": trace_count,
-        }
-
-    @app.get("/observability/traces")
-    async def observability_traces(limit: int = 100, status: str = ""):
-        """List trace summaries (newest first).
-
-        Args:
-            limit: max number of traces to return
-            status: filter by status — "OK" / "ERROR" / "" (all)
-        """
-        spans_file = _resolve_spans_file()
-        if spans_file is None or not spans_file.exists():
-            return []
-        from tools.pipeline_viewer import parse_spans_jsonl
-        spans = parse_spans_jsonl(spans_file)
-        traces = _aggregate_traces(spans)
-        if status == "ERROR":
-            traces = [t for t in traces if t["has_error"]]
-        elif status == "OK":
-            traces = [t for t in traces if not t["has_error"]]
-        return traces[:limit]
-
-    @app.get("/observability/spans/{trace_id}")
-    async def observability_spans_by_trace(trace_id: str):
-        """Return all spans of a single trace, sorted by start_time."""
-        spans_file = _resolve_spans_file()
-        if spans_file is None or not spans_file.exists():
-            raise HTTPException(404, "spans file not available")
-        from tools.pipeline_viewer import parse_spans_jsonl
-        all_spans = parse_spans_jsonl(spans_file)
-        matched = [
-            s for s in all_spans
-            if (s.get("context") or {}).get("trace_id") == trace_id
-        ]
-        if not matched:
-            raise HTTPException(404, f"trace_id '{trace_id}' not found")
-        # Sort by start_time
-        matched.sort(key=lambda s: s.get("start_time") or 0)
-        return matched
-
-    # ---- Dev Web UI -----------------------------------------------------
+    app.include_router(
+        create_observability_router(
+            agents_dir=_agents_dir,
+            spans_file=spans_file,
+            run_manager=run_manager,
+            run_blocking_to_completion=run_blocking_to_completion,
+            read_spans=read_spans_jsonl,
+            sanitize_span=sanitize_span_for_api,
+            summarize_exception=public_exception_summary,
+            max_read_bytes=MAX_OBSERVABILITY_READ_BYTES,
+            max_spans=MAX_OBSERVABILITY_SPANS,
+        )
+    )
+    # Execute Engine B-mode view (04 series doc 01 §6.3 / doc 09 §2): read-only projection of
+    # <agent>/soulrun_aiap/.execution_cache/<N>/{_index.json,_public/} for the Web UI.
+    app.include_router(create_engine_view_router(agents_dir=_agents_dir, active_engine_dirs=_engine_dirs, runtime=runtime))
+    # alpha.104 (04 series doc 256 H5): the one write the Web UI may do on a stopped engine run - end it (by the human).
+    app.include_router(create_engine_actions_router(runtime=runtime))
 
     if dev_ui and STATIC_DIR.is_dir():
         @app.get("/")
@@ -1525,52 +556,167 @@ def create_app(
             name="dev-ui",
         )
 
-    # ---- Helpers --------------------------------------------------------
-
-    def _get_runner(app_name: str) -> Runner:
-        if app_name not in runners:
-            raise HTTPException(404, f"App '{app_name}' not found")
-        return runners[app_name]
-
+    register_acp_pool_shutdown(app)
     return app
 
 
 def _extract_message(req: RunAgentRequest) -> str:
-    """Extract plain text from the request message."""
-    if req.new_message:
-        parts = req.new_message.get("parts", [])
-        texts = [p.get("text", "") for p in parts if p.get("text")]
-        if texts:
-            return " ".join(texts)
-    return ""
+    """Compatibility wrapper for the Session router's canonical parser."""
+    return _extract_route_message(
+        req,
+        max_parts=MAX_API_MESSAGE_PARTS,
+        max_bytes=MAX_API_MESSAGE_BYTES,
+    )
 
 
-def _session_summary(session) -> dict:
-    return {
-        "id": session.id,
-        "app_name": session.app_name,
-        "user_id": session.user_id,
-        "agent_name": session.agent_name,
-        "last_agent": session.last_agent,
-        "title": session.title,
-        "created_at": session.created_at,
-        "last_update_time": session.last_update_time,
-    }
+def _stat_is_reparse_point(file_stat: os.stat_result) -> bool:
+    marker = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    attributes = getattr(file_stat, "st_file_attributes", 0)
+    return bool(marker and attributes & marker)
 
 
-def _session_detail(session) -> dict:
-    return {
-        "id": session.id,
-        "app_name": session.app_name,
-        "user_id": session.user_id,
-        "agent_name": session.agent_name,
-        "last_agent": session.last_agent,
-        "title": session.title,
-        "created_at": session.created_at,
-        "state": dict(session.state),
-        "events": [json.loads(e.model_dump_json()) for e in session.events],
-        "last_update_time": session.last_update_time,
-    }
+def _path_is_link_like(path: Path) -> bool:
+    try:
+        file_stat = path.stat(follow_symlinks=False)
+        return path.is_symlink() or _stat_is_reparse_point(file_stat)
+    except OSError:
+        return True
+
+
+def _log_blueprint_scan_truncated(root: Path, limit_name: str) -> None:
+    logger.warning(
+        "Blueprint scan for %s reached the %s; results were truncated",
+        root.name,
+        limit_name,
+    )
+
+
+class _BlueprintScanList(list):
+    """List-compatible scan result carrying non-breaking completeness metadata."""
+
+    def __init__(self, values=()) -> None:
+        super().__init__(values)
+        self.truncation_reasons: set[str] = set()
+
+    def mark_truncated(self, reason: str) -> None:
+        self.truncation_reasons.add(reason)
+
+
+class _ManagedFileReadBudgetExceeded(ValueError):
+    """A managed file crossed the active bounded-read budget."""
+
+
+def _bounded_blueprint_files(
+    root: Path,
+    *,
+    pattern: str,
+    max_depth: int | None,
+) -> _BlueprintScanList:
+    """Enumerate blueprint files with bounded, non-link traversal."""
+    if _path_is_link_like(root) or not root.is_dir():
+        return _BlueprintScanList()
+    try:
+        resolved_root = root.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return _BlueprintScanList()
+
+    files = _BlueprintScanList()
+    pending: list[tuple[Path, int]] = [(root, 0)]
+    seen_dirs: set[Path] = set()
+    entries_seen = 0
+
+    while pending:
+        current, depth = pending.pop()
+        try:
+            resolved_current = current.resolve(strict=True)
+            resolved_current.relative_to(resolved_root)
+        except (OSError, RuntimeError, ValueError):
+            continue
+        if resolved_current in seen_dirs:
+            continue
+        seen_dirs.add(resolved_current)
+
+        child_dirs: list[Path] = []
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    entries_seen += 1
+                    if entries_seen > MAX_BLUEPRINT_SCAN_ENTRIES:
+                        _log_blueprint_scan_truncated(root, "entry count limit")
+                        files.mark_truncated("entry-count-limit")
+                        files.sort(key=lambda item: item[0])
+                        return files
+                    if entry.name.startswith("."):
+                        continue
+
+                    path = Path(entry.path)
+                    try:
+                        entry_stat = entry.stat(follow_symlinks=False)
+                        if entry.is_symlink() or _stat_is_reparse_point(entry_stat):
+                            continue
+                        path.resolve(strict=True).relative_to(resolved_root)
+                    except (OSError, RuntimeError, ValueError):
+                        continue
+
+                    if stat.S_ISDIR(entry_stat.st_mode):
+                        if max_depth is None or depth < max_depth:
+                            child_dirs.append(path)
+                    elif (
+                        stat.S_ISREG(entry_stat.st_mode)
+                        and Path(entry.name).match(pattern)
+                    ):
+                        if len(files) >= MAX_BLUEPRINT_SCAN_FILES:
+                            _log_blueprint_scan_truncated(root, "file count limit")
+                            files.mark_truncated("file-count-limit")
+                            files.sort(key=lambda item: item[0])
+                            return files
+                        files.append((path, entry_stat.st_size))
+        except OSError as exc:
+            logger.warning(
+                "Skipping blueprint directory %s: %s",
+                current.name,
+                public_exception_summary(exc),
+            )
+            continue
+
+        for child in sorted(child_dirs, reverse=True):
+            pending.append((child, depth + 1))
+
+    files.sort(key=lambda item: item[0])
+    return files
+
+
+def _read_managed_file_bytes(
+    path: Path,
+    *,
+    resolved_root: Path,
+    max_bytes: int,
+) -> bytes:
+    initial_stat = path.stat(follow_symlinks=False)
+    if path.is_symlink() or _stat_is_reparse_point(initial_stat):
+        raise ValueError("Link-like managed files are not supported")
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(path, flags)
+    try:
+        opened_stat = os.fstat(descriptor)
+        current_stat = path.stat(follow_symlinks=False)
+        if (
+            _stat_is_reparse_point(current_stat)
+            or not stat.S_ISREG(opened_stat.st_mode)
+            or not stat.S_ISREG(current_stat.st_mode)
+            or not os.path.samestat(opened_stat, current_stat)
+        ):
+            raise ValueError("Managed file changed during inspection")
+        path.resolve(strict=True).relative_to(resolved_root)
+        with os.fdopen(descriptor, "rb") as handle:
+            descriptor = -1
+            data = handle.read(max_bytes + 1)
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+    if len(data) > max_bytes:
+        raise _ManagedFileReadBudgetExceeded
+    return data
 
 
 def _scan_aisps(root: Path) -> list[dict]:
@@ -1581,33 +727,81 @@ def _scan_aisps(root: Path) -> list[dict]:
     spec-normative registry generator). ``_shared/`` carries no aisp.aisop.json
     and is naturally excluded.
     """
-    import logging
-    _log = logging.getLogger(__name__)
-    results: list[dict] = []
-    for d in sorted(root.iterdir()) if root.is_dir() else []:
-        if not (d.is_dir() and d.name.endswith("_aisp")):
+    results = _BlueprintScanList()
+    if _path_is_link_like(root):
+        return results
+    try:
+        resolved_root = root.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return results
+
+    total_bytes = 0
+    candidates = _bounded_blueprint_files(
+        root,
+        pattern="aisp.aisop.json",
+        max_depth=1,
+    )
+    results.truncation_reasons.update(candidates.truncation_reasons)
+    for f, declared_size in candidates:
+        d = f.parent
+        if d.parent.resolve(strict=False) != resolved_root or not d.name.endswith("_aisp"):
             continue
-        f = d / "aisp.aisop.json"
-        if not f.is_file():
+        if declared_size > MAX_BLUEPRINT_SCAN_BYTES:
+            logger.warning("Skipping AISP %s: file exceeds scan size limit", f.name)
+            results.mark_truncated("file-size-limit")
             continue
+        remaining = MAX_BLUEPRINT_SCAN_TOTAL_BYTES - total_bytes
+        if remaining <= 0 or declared_size > remaining:
+            _log_blueprint_scan_truncated(root, "cumulative byte limit")
+            results.mark_truncated("cumulative-byte-limit")
+            break
         try:
-            data = json.loads(f.read_text(encoding="utf-8-sig"))
-            sys_content = data[0]["content"] if isinstance(data, list) and data else {}
+            raw = _read_managed_file_bytes(
+                f,
+                resolved_root=resolved_root,
+                max_bytes=min(MAX_BLUEPRINT_SCAN_BYTES, remaining),
+            )
+            total_bytes += len(raw)
+            data = loads_strict(raw.decode("utf-8-sig"))
+            if (
+                not isinstance(data, list)
+                or not data
+                or not isinstance(data[0], dict)
+                or not isinstance(data[0].get("content"), dict)
+            ):
+                raise ValueError("AISP file has an invalid document structure")
+            sys_content = data[0]["content"]
             contract = {}
             if isinstance(data, list) and len(data) > 1:
-                contract = data[1].get("content", {}).get("aisp_contract", {}) or {}
+                if not isinstance(data[1], dict) or not isinstance(data[1].get("content"), dict):
+                    raise ValueError("AISP user content must be an object")
+                contract = data[1]["content"].get("aisp_contract", {}) or {}
+                if not isinstance(contract, dict):
+                    raise ValueError("AISP contract must be an object")
+            invocation = contract.get("invocation", {}) or {}
+            if not isinstance(invocation, dict):
+                raise ValueError("AISP invocation must be an object")
+        except _ManagedFileReadBudgetExceeded:
+            _log_blueprint_scan_truncated(root, "cumulative byte limit")
+            results.mark_truncated("cumulative-byte-limit")
+            break
         except Exception as exc:
-            _log.warning("Skipping AISP %s: %s", f, exc)
+            logger.warning(
+                "Skipping AISP %s: %s",
+                f.name,
+                public_exception_summary(exc),
+            )
             continue
+        when_to_use = invocation.get("when_to_use", [])
         results.append({
             "id": d.name,
             "path": f"{root.name}/{d.name}",
-            "name": sys_content.get("name", d.name),
-            "version": sys_content.get("version", ""),
-            "summary": sys_content.get("summary", ""),
-            "protocol": sys_content.get("protocol", ""),
-            "risk_level": contract.get("risk_level", ""),
-            "when_to_use": (contract.get("invocation", {}) or {}).get("when_to_use", []),
+            "name": sys_content.get("name") if isinstance(sys_content.get("name"), str) else d.name,
+            "version": sys_content.get("version") if isinstance(sys_content.get("version"), str) else "",
+            "summary": sys_content.get("summary") if isinstance(sys_content.get("summary"), str) else "",
+            "protocol": sys_content.get("protocol") if isinstance(sys_content.get("protocol"), str) else "",
+            "risk_level": contract.get("risk_level") if isinstance(contract.get("risk_level"), str) else "",
+            "when_to_use": when_to_use if isinstance(when_to_use, list) else [],
         })
     return results
 
@@ -1622,24 +816,68 @@ def _scan_aisops(aisop_dir: Path, pattern: str = "*.aisop.json") -> list[dict]:
     ``utf-8-sig`` so BOM-prefixed files (common when AISOP is hand-edited
     on Windows) decode cleanly.
     """
-    import logging
-    _log = logging.getLogger(__name__)
-    results: list[dict] = []
+    results = _BlueprintScanList()
+    if _path_is_link_like(aisop_dir):
+        return results
+    try:
+        resolved_root = aisop_dir.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return results
 
-    for f in sorted(aisop_dir.rglob(pattern)):
-        rel = f.relative_to(aisop_dir.parent)
-        # Skip any path containing a dot-prefixed component (hidden / cache dirs)
-        if any(part.startswith(".") for part in rel.parts):
+    total_bytes = 0
+    candidates = _bounded_blueprint_files(
+        aisop_dir,
+        pattern=pattern,
+        max_depth=None,
+    )
+    results.truncation_reasons.update(candidates.truncation_reasons)
+    for f, declared_size in candidates:
+        if declared_size > MAX_BLUEPRINT_SCAN_BYTES:
+            logger.warning("Skipping AISOP %s: file exceeds scan size limit", f.name)
+            results.mark_truncated("file-size-limit")
             continue
+        remaining = MAX_BLUEPRINT_SCAN_TOTAL_BYTES - total_bytes
+        if remaining <= 0 or declared_size > remaining:
+            _log_blueprint_scan_truncated(aisop_dir, "cumulative byte limit")
+            results.mark_truncated("cumulative-byte-limit")
+            break
+        rel = f.relative_to(aisop_dir.parent)
         # Determine group: if file is nested in a subfolder under aisop/
         parts = rel.parts  # e.g. ("aiap", "sub_group", "main.aisop.json")
         group = parts[1] if len(parts) > 2 else None
 
         try:
-            data = json.loads(f.read_text(encoding="utf-8-sig"))
-            sys_content = data[0]["content"] if isinstance(data, list) and data else {}
+            raw = _read_managed_file_bytes(
+                f,
+                resolved_root=resolved_root,
+                max_bytes=min(MAX_BLUEPRINT_SCAN_BYTES, remaining),
+            )
+            total_bytes += len(raw)
+            data = loads_strict(raw.decode("utf-8-sig"))
+            if isinstance(data, list):
+                if (
+                    not data
+                    or not isinstance(data[0], dict)
+                    or not isinstance(data[0].get("content"), dict)
+                ):
+                    raise ValueError("AISOP file has an invalid document structure")
+                sys_content = data[0]["content"]
+            elif isinstance(data, dict):
+                if data.get("status") == "non_executable_example":
+                    continue
+                sys_content = data
+            else:
+                raise ValueError("AISOP root must be an object or message list")
+        except _ManagedFileReadBudgetExceeded:
+            _log_blueprint_scan_truncated(aisop_dir, "cumulative byte limit")
+            results.mark_truncated("cumulative-byte-limit")
+            break
         except Exception as exc:
-            _log.warning("Skipping AISOP %s: %s", f, exc)
+            logger.warning(
+                "Skipping AISOP %s: %s",
+                f.name,
+                public_exception_summary(exc),
+            )
             continue
 
         # Normalize tools to a flat list of names. The engine's tools
@@ -1647,18 +885,21 @@ def _scan_aisops(aisop_dir: Path, pattern: str = "*.aisop.json") -> list[dict]:
         # [{"name": "shell", "annotations": {...}}, ...] (objects); the UI
         # expects string[]. Accept BOTH shapes so the list never breaks.
         raw_tools = sys_content.get("tools", []) or []
+        if not isinstance(raw_tools, list):
+            raw_tools = []
         tools = [
-            t.get("name", "") if isinstance(t, dict) else str(t)
+            t.get("name", "") if isinstance(t, dict) else t
             for t in raw_tools
+            if isinstance(t, str) or (isinstance(t, dict) and isinstance(t.get("name"), str))
         ]
 
         results.append({
             "path": str(rel).replace("\\", "/"),
             "group": group,
-            "name": sys_content.get("name", f.stem),
-            "version": sys_content.get("version", ""),
-            "summary": sys_content.get("summary", ""),
-            "protocol": sys_content.get("protocol", ""),
+            "name": sys_content.get("name") if isinstance(sys_content.get("name"), str) else f.stem,
+            "version": sys_content.get("version") if isinstance(sys_content.get("version"), str) else "",
+            "summary": sys_content.get("summary") if isinstance(sys_content.get("summary"), str) else "",
+            "protocol": sys_content.get("protocol") if isinstance(sys_content.get("protocol"), str) else "",
             "tools": tools,
         })
 

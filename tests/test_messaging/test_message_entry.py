@@ -1,8 +1,10 @@
-"""Tests for AgentMessageEntry dataclass + error code constants (Doc 08)."""
+"""Tests for AgentMessageEntry dataclass + error code constants."""
 
 from soulbot.messaging.message_entry import (
     ALL_ERROR_CODES,
     ERR_DEPTH_EXCEEDED,
+    ERR_DUPLICATE_MESSAGE_ID,
+    ERR_INVALID_MESSAGE_ID,
     ERR_LOOP_DETECTED,
     ERR_PAYLOAD_TOO_LARGE,
     ERR_RATE_LIMITED,
@@ -23,13 +25,14 @@ from soulbot.messaging.message_entry import (
 
 class TestErrorCodes:
     def test_all_codes_listed(self):
-        # ALL_ERROR_CODES must exactly match the 7 declared constants
+        # ALL_ERROR_CODES must exactly match the declared constants.
         assert set(ALL_ERROR_CODES) == {
             ERR_SELF_LOOP, ERR_DEPTH_EXCEEDED, ERR_LOOP_DETECTED,
             ERR_RATE_LIMITED, ERR_RECEIVER_UNKNOWN, ERR_PAYLOAD_TOO_LARGE,
-            ERR_SERVICE_CLOSED,
+            ERR_SERVICE_CLOSED, ERR_DUPLICATE_MESSAGE_ID,
+            ERR_INVALID_MESSAGE_ID,
         }
-        assert len(ALL_ERROR_CODES) == 7
+        assert len(ALL_ERROR_CODES) == 9
 
     def test_codes_are_unique_strings(self):
         # Every code is a non-empty string and they are all distinct
@@ -63,6 +66,7 @@ class TestAgentMessageEntry:
         assert e.depth == 0
         assert e.parent_id is None
         assert e.aisop == []
+        assert e.otel_headers == {}
         assert e.delivered_at is None
         assert e.result is None
         assert e.error is None

@@ -34,6 +34,41 @@ def resolve_cli_name() -> str:
     return "default_cli"
 
 
+CLI_DISPLAY_NAMES = {
+    "claude_cli": "Claude Code",
+    "codex_cli": "Codex",
+    "opencode_cli": "OpenCode",
+    "gemini_cli": "Gemini CLI",
+    "openclaw_cli": "OpenClaw",
+}
+
+
+_PROVIDER_DISPLAY = {"claude-acp": "Claude Code", "codex-acp": "Codex", "opencode-acp": "OpenCode", "gemini-acp": "Gemini CLI",
+                     "openclaw-acp": "OpenClaw"}
+
+
+def cli_display_for_model(model: str | None) -> str | None:
+    """04 series doc 135 §7 C4: the product name from an agent's resolved model ("codex-acp/gpt-5.6" -> Codex). The agent's
+    .env flags are overlaid only while the agent is imported, so the process environment may not carry them; the loaded
+    agent's model string is what the turn really runs on. None for an unknown provider prefix."""
+    prefix = str(model or "").split("/", 1)[0].strip().lower()
+    return _PROVIDER_DISPLAY.get(prefix)
+
+
+def cli_display_name(cli_name: str | None = None) -> str:
+    """The CLI's human-facing name (04 series doc 133): never "default". ``cli_name`` is the session namespace from
+    resolve_cli_name(); "default_cli" / "" mean no ``*_CLI`` flag was set, in which case the effective provider is the same
+    one the agent bootstrap picks (CODEX > OPENCODE > GEMINI > OPENCLAW > CLAUDE), so the display resolves that way."""
+    name = (cli_name or "").strip()
+    if name and name != "default_cli":
+        base = name[:-4] if name.endswith("_cli") else name
+        return CLI_DISPLAY_NAMES.get(name, base.replace("_", " ").title())
+    for flag, key in (("CODEX_CLI", "codex_cli"), ("OPENCODE_CLI", "opencode_cli"), ("GEMINI_CLI", "gemini_cli"), ("OPENCLAW_CLI", "openclaw_cli")):
+        if os.getenv(flag, "").lower() in ("true", "1"):
+            return CLI_DISPLAY_NAMES[key]
+    return CLI_DISPLAY_NAMES["claude_cli"]
+
+
 def resolve_db_path(agents_dir: str | None = None) -> str:
     """Resolve the session DB path: ``agents_dir/data/soulbot_sessions.db``.
 

@@ -81,7 +81,7 @@ async def test_simple_query() -> bool:
 
     agent = LlmAgent(
         name="test_agent",
-        model="claude-acp/sonnet",
+        model="claude-acp/opus",
         instruction="You are a helpful assistant. Keep answers brief (one sentence).",
     )
 
@@ -142,7 +142,7 @@ async def test_tool_calling() -> bool:
 
     agent = LlmAgent(
         name="weather_agent",
-        model="claude-acp/sonnet",
+        model="claude-acp/opus",
         instruction=(
             "You are a weather assistant. When asked about weather, "
             "use the get_weather tool. Report the result clearly."
@@ -221,7 +221,7 @@ async def test_sequential_workflow() -> bool:
 
     step1 = LlmAgent(
         name="analyzer",
-        model="claude-acp/sonnet",
+        model="claude-acp/opus",
         instruction=(
             "Analyze the user's message and output a one-line summary. "
             "Start with 'SUMMARY:'"
@@ -231,7 +231,7 @@ async def test_sequential_workflow() -> bool:
 
     step2 = LlmAgent(
         name="responder",
-        model="claude-acp/sonnet",
+        model="claude-acp/opus",
         instruction=(
             "You received an analysis in {analysis}. "
             "Write a brief, helpful response based on it."
@@ -291,7 +291,7 @@ async def test_multi_turn() -> bool:
 
     agent = LlmAgent(
         name="chat_agent",
-        model="claude-acp/sonnet",
+        model="claude-acp/opus",
         instruction="You are a helpful assistant. Keep answers very brief.",
     )
 
@@ -356,7 +356,7 @@ TESTS = {
 async def main(test_name: str | None = None) -> int:
     print()
     info("soulbot End-to-End Verification")
-    info(f"Model: claude-acp/sonnet (Claude Code CLI)")
+    info("Model: claude-acp/opus (Claude Code CLI)")
     print()
 
     if test_name and test_name != "all":

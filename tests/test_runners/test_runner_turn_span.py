@@ -1,4 +1,4 @@
-"""Tests for Doc 22 P3 per-turn OTel span (Runner.run wraps agent loop).
+"""Tests for the per-turn OTel span (Runner.run wraps agent loop).
 
 Verifies that:
 - Every ``Runner.run()`` invocation creates exactly one ``turn {index}`` span
@@ -7,10 +7,12 @@ Verifies that:
 - Span is always closed, even on client disconnect or exception
 - turn_index increments across multiple runs on the same session
 """
+import asyncio
+
 import pytest
 
-from soulbot.agents import LlmAgent
-from soulbot.events.event import Content, Part
+from soulbot.agents import BaseAgent, LlmAgent
+from soulbot.events.event import Content, Event, Part
 from soulbot.models.base_llm import BaseLlm
 from soulbot.models.llm_request import LlmResponse
 from soulbot.models.registry import ModelRegistry
@@ -74,8 +76,11 @@ async def test_turn_span_created_per_run(captured_spans):
     assert len(turn_spans) == 1
     attrs = turn_spans[0].attributes
     assert attrs[sc.SOULBOT_TURN_INDEX] == 1
-    assert attrs[sc.SOULBOT_TURN_ID] == "s42.turn.1"
-    assert attrs[sc.GEN_AI_CONVERSATION_ID] == "s42"
+    conversation_ref = attrs[sc.GEN_AI_CONVERSATION_ID]
+    assert conversation_ref != "s42"
+    assert len(conversation_ref) == 12
+    int(conversation_ref, 16)
+    assert attrs[sc.SOULBOT_TURN_ID] == f"{conversation_ref}.turn.1"
     assert attrs[sc.GEN_AI_AGENT_NAME] == "a"
 
 
@@ -118,10 +123,68 @@ async def test_turn_index_independent_across_sessions(captured_spans):
 
 
 @pytest.mark.asyncio
+async def test_turn_index_ignores_internal_and_synthetic_user_events(
+    captured_spans,
+):
+    session_service = InMemorySessionService()
+    session = await session_service.create_session(
+        "app",
+        "u1",
+        agent_name="a",
+        session_id="s-audit",
+    )
+    await session_service.append_event(
+        session,
+        Event(
+            author="user",
+            internal=True,
+            content=Content(role="user", parts=[Part(text="audit")]),
+        ),
+    )
+    await session_service.append_event(
+        session,
+        Event(
+            author="user",
+            synthetic=True,
+            content=Content(role="user", parts=[Part(text="resume")]),
+        ),
+    )
+
+    runner = Runner(
+        agent=_mk_agent(),
+        app_name="app",
+        session_service=session_service,
+    )
+    await _run_once(runner, session_id="s-audit")
+
+    turn_spans = [
+        span
+        for span in captured_spans.get_finished_spans()
+        if span.name.startswith("turn ")
+    ]
+    assert len(turn_spans) == 1
+    assert turn_spans[0].name == "turn 1"
+    assert turn_spans[0].attributes[sc.SOULBOT_TURN_INDEX] == 1
+
+
+@pytest.mark.asyncio
 async def test_turn_span_closes_on_early_generator_close(captured_spans):
     """If the caller abandons the generator (aclose), the span must still end."""
+    agent_closed = asyncio.Event()
+
+    class CleanupAgent(BaseAgent):
+        async def _run_async_impl(self, ctx):
+            try:
+                yield Event(
+                    author=self.name,
+                    content=Content(role="model", parts=[Part(text="first")]),
+                )
+                await asyncio.Event().wait()
+            finally:
+                agent_closed.set()
+
     runner = Runner(
-        agent=_mk_agent(), app_name="app",
+        agent=CleanupAgent(name="a"), app_name="app",
         session_service=InMemorySessionService(),
     )
     gen = runner.run(user_id="u1", session_id="s99", message="hi")
@@ -133,3 +196,5 @@ async def test_turn_span_closes_on_early_generator_close(captured_spans):
         if s.name.startswith("turn ")
     ]
     assert len(turn_spans) == 1  # finally block still ran, span ended
+    assert agent_closed.is_set()
+    assert runner.session_service._session_run_locks == {}

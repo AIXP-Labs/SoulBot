@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass, field
 
+from .._json import loads_strict
+
 CMD_PREFIX = "<!--SOULBOT_CMD:"
 CMD_SUFFIX = "-->"
+MAX_COMMANDS_PER_RESPONSE = 32
+MAX_COMMAND_JSON_CHARS = 64 * 1024
+MAX_COMMAND_SCAN_CHARS = 1024 * 1024
+_COMMAND_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,63}$")
 
 
 @dataclass
@@ -18,14 +23,18 @@ class ParsedCommand:
     action: str
     params: dict
     raw: str  # original <!--SOULBOT_CMD:...--> text
-    # Doc 12 v2.3 §7.1 Fix 8/12: W3C traceparent + tracestate + baggage carrier.
+    # W3C traceparent + tracestate + baggage carrier.
     # Populated by CommandExecutor.execute() from current OTel context; services
     # that persist commands (schedule / message.send) should save this so that
     # the deferred consumer can extract it back into context.
     otel_headers: dict = field(default_factory=dict)
 
 
-def _find_json_end(text: str, start: int) -> int:
+def _find_json_end(
+    text: str,
+    start: int,
+    max_chars: int = MAX_COMMAND_JSON_CHARS,
+) -> int:
     """Find the closing brace of a JSON object starting at *start*.
 
     Uses bracket-balancing with string/escape awareness so that
@@ -38,7 +47,8 @@ def _find_json_end(text: str, start: int) -> int:
     in_string = False
     escape_next = False
 
-    for i in range(start, len(text)):
+    stop = min(len(text), start + max_chars + 1)
+    for i in range(start, stop):
         ch = text[i]
 
         if escape_next:
@@ -73,6 +83,9 @@ def parse_commands(text: str) -> tuple[list[ParsedCommand], str]:
         ``(commands, cleaned_text)`` — the list of parsed commands and
         the original text with all command markers removed.
     """
+    if len(text) > MAX_COMMAND_SCAN_CHARS:
+        return [], text
+
     commands: list[ParsedCommand] = []
     raws_to_remove: list[str] = []
 
@@ -108,14 +121,23 @@ def parse_commands(text: str) -> tuple[list[ParsedCommand], str]:
 
         # Parse JSON
         try:
-            data = json.loads(text[json_start:json_end])
-        except json.JSONDecodeError:
+            data = loads_strict(text[json_start:json_end])
+        except (ValueError, RecursionError):
+            pos = json_end
+            continue
+
+        if not isinstance(data, dict):
             pos = json_end
             continue
 
         service = data.pop("service", None)
         action = data.pop("action", None)
-        if not service or not action:
+        if (
+            not isinstance(service, str)
+            or not _COMMAND_NAME_RE.fullmatch(service)
+            or not isinstance(action, str)
+            or not _COMMAND_NAME_RE.fullmatch(action)
+        ):
             pos = json_end
             continue
 
@@ -124,6 +146,8 @@ def parse_commands(text: str) -> tuple[list[ParsedCommand], str]:
         )
         raws_to_remove.append(raw)
         pos = suffix_pos + len(CMD_SUFFIX)
+        if len(commands) >= MAX_COMMANDS_PER_RESPONSE:
+            break
 
     # Remove successfully parsed command markers
     cleaned = text

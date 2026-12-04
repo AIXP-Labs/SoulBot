@@ -1,7 +1,5 @@
 """Tests for EventBus statistics."""
 
-import pytest
-
 from soulbot.bus.events import BusEvent
 from soulbot.bus.event_bus import EventBus
 
@@ -13,6 +11,7 @@ class TestStats:
         assert stats["published"] == 0
         assert stats["delivered"] == 0
         assert stats["failed"] == 0
+        assert stats["background_dropped"] == 0
         assert stats["history_size"] == 0
         assert stats["dead_letter_size"] == 0
 
@@ -100,6 +99,20 @@ class TestStats:
 
         stats = bus.get_stats()
         assert stats["history_size"] == 5
+
+    async def test_history_is_disabled_by_default(self):
+        bus = EventBus()
+        await bus.publish(BusEvent(type="private", data={"text": "secret"}))
+
+        assert bus.get_stats()["history_size"] == 0
+
+        replayed = []
+
+        async def collector(event):
+            replayed.append(event)
+
+        assert await bus.replay(collector) == 0
+        assert replayed == []
 
     async def test_dead_letter_size_in_stats(self):
         bus = EventBus()

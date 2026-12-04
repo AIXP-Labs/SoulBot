@@ -1,11 +1,35 @@
 """Tests for Agent CRUD endpoints (GET /templates, POST /agents/create, DELETE /agents/{name})."""
 
-import pytest
+import asyncio
+import json
+import threading
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
+from httpx2 import ASGITransport, AsyncClient
 
+from soulbot.agents import LlmAgent
 from soulbot.server.api_server import create_app
+
+
+@pytest.fixture(autouse=True)
+def _soulrun_agents_bound_without_their_engine(monkeypatch):
+    """docs/05SoulRun 80 C2: agents made from the template run on SoulRun. This test process already holds the
+    directory-mode engine the other host tests load (tests/engine_root.py), so binding a SoulRun agent here would be a
+    second engine and is refused (ENGINE_NAME_CLASH), as a host must. These tests are about the agent API, so a SoulRun
+    agent is bound to its run data only; its real binding is tested in a fresh process (test_basic_alignment)."""
+    from soulbot.server import agent_loader
+
+    real = agent_loader.attach_engine_hooks
+
+    def attach(agent, agent_dir, *, register_engine=True):
+        if agent.engine_backend != "soulrun":
+            return real(agent, agent_dir, register_engine=register_engine)
+        agent._engine_data_root = Path(agent_dir).resolve() / ".soulrun_cache"
+        return agent
+
+    monkeypatch.setattr(agent_loader, "attach_engine_hooks", attach)
 
 
 @pytest.fixture
@@ -43,6 +67,127 @@ class TestGetTemplates:
             assert "description" in tpl
 
 
+class TestRuntimeRegistry:
+    def test_explicit_registry_is_enriched_from_agents_directory(
+        self,
+        agents_dir: Path,
+    ):
+        registry = {"supplied_agent": LlmAgent(name="supplied_agent", model="test")}
+
+        app = create_app(agents=registry, agents_dir=agents_dir, dev_ui=False)
+
+        assert app.state.soulbot_agents is registry
+        assert set(registry) == {"supplied_agent", "existing_agent"}
+        assert set(app.state.soulbot_runners) == set(registry)
+
+    @pytest.mark.asyncio
+    async def test_reload_import_runs_off_event_loop_and_serializes_delete(
+        self,
+        agents_dir: Path,
+        monkeypatch,
+    ):
+        from soulbot.server.agent_loader import AgentLoader
+
+        app = create_app(agents_dir=agents_dir, dev_ui=False)
+        original_load = AgentLoader.load_agent
+        load_started = threading.Event()
+        allow_load = threading.Event()
+        import_threads: list[int] = []
+
+        def blocked_load(loader, name):
+            import_threads.append(threading.get_ident())
+            load_started.set()
+            allow_load.wait(timeout=2)
+            return original_load(loader, name)
+
+        monkeypatch.setattr(AgentLoader, "load_agent", blocked_load)
+        event_loop_thread = threading.get_ident()
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            reload_task = asyncio.create_task(
+                client.post("/agents/existing_agent/reload")
+            )
+            assert await asyncio.to_thread(load_started.wait, 1)
+            delete_task = asyncio.create_task(
+                client.delete("/agents/existing_agent")
+            )
+            await asyncio.sleep(0.03)
+            assert delete_task.done() is False
+            allow_load.set()
+            reload_response, delete_response = await asyncio.gather(
+                reload_task,
+                delete_task,
+            )
+
+        assert import_threads[-1] != event_loop_thread
+        assert reload_response.status_code == 200
+        assert delete_response.status_code == 200
+        assert "existing_agent" not in app.state.soulbot_agents
+
+    @pytest.mark.asyncio
+    async def test_cancelled_reload_holds_mutation_lock_until_worker_finishes(
+        self,
+        agents_dir: Path,
+        monkeypatch,
+    ):
+        from soulbot.server.agent_loader import AgentLoader
+
+        app = create_app(agents_dir=agents_dir, dev_ui=False)
+        original_load = AgentLoader.load_agent
+        load_started = threading.Event()
+        allow_load = threading.Event()
+
+        def blocked_load(loader, name):
+            load_started.set()
+            allow_load.wait(timeout=2)
+            return original_load(loader, name)
+
+        monkeypatch.setattr(AgentLoader, "load_agent", blocked_load)
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            reload_task = asyncio.create_task(
+                client.post("/agents/existing_agent/reload")
+            )
+            assert await asyncio.to_thread(load_started.wait, 1)
+            reload_task.cancel()
+            delete_task = asyncio.create_task(
+                client.delete("/agents/existing_agent")
+            )
+            await asyncio.sleep(0.03)
+            assert delete_task.done() is False
+            allow_load.set()
+            with pytest.raises(asyncio.CancelledError):
+                await reload_task
+            delete_response = await delete_task
+
+        assert delete_response.status_code == 200
+        assert "existing_agent" not in app.state.soulbot_agents
+
+    def test_env_endpoint_rejects_symlink_agent_directory(
+        self,
+        agents_dir: Path,
+        tmp_path: Path,
+    ):
+        outside = tmp_path / "outside_agent"
+        outside.mkdir()
+        (outside / ".env").write_text("SECRET=outside\n", encoding="utf-8")
+        linked = agents_dir / "linked_agent"
+        try:
+            linked.symlink_to(outside, target_is_directory=True)
+        except OSError as exc:
+            pytest.skip(f"symlink unavailable: {exc}")
+        app = create_app(
+            agents_dir=agents_dir,
+            agents={"linked_agent": LlmAgent(name="linked_agent", model="test")},
+            dev_ui=False,
+        )
+
+        response = TestClient(app).get("/agents/linked_agent/env")
+
+        assert response.status_code == 400
+        assert "Symbolic-link" in response.json()["detail"]
+
+
 class TestCreateAgent:
     def test_create_basic(self, client: TestClient):
         resp = client.post("/agents/create", json={"name": "test_bot", "template": "basic"})
@@ -53,6 +198,77 @@ class TestCreateAgent:
         # Verify agent is now in the list
         apps = client.get("/list-apps").json()
         assert "test_bot" in apps
+
+    def test_created_runner_keeps_shared_runtime_dependencies(
+        self, agents_dir: Path, monkeypatch,
+    ):
+        from soulbot.bus import EventBus
+        from soulbot.commands import CommandExecutor
+        from soulbot.server import api_server
+
+        constructed: list[dict] = []
+        real_runner = api_server.Runner
+
+        class RecordingRunner(real_runner):
+            def __init__(self, *args, **kwargs):
+                constructed.append(dict(kwargs))
+                super().__init__(*args, **kwargs)
+
+        monkeypatch.setattr(api_server, "Runner", RecordingRunner)
+        bus = EventBus()
+        executor = CommandExecutor()
+        app = create_app(
+            agents_dir=agents_dir,
+            bus=bus,
+            cmd_executor=executor,
+        )
+
+        response = TestClient(app).post(
+            "/agents/create", json={"name": "wired_agent", "template": "basic"},
+        )
+
+        assert response.status_code == 200
+        assert constructed[-1]["bus"] is bus
+        assert constructed[-1]["cmd_executor"] is executor
+
+    def test_runner_construction_failure_does_not_publish_phantom_agent(
+        self, agents_dir: Path, monkeypatch,
+    ):
+        from soulbot.server import api_server
+        from soulbot.server.agent_loader import AgentLoader
+
+        registries: list[dict] = []
+        cleared_agents: list[str] = []
+        real_runner = api_server.Runner
+        real_clear_agent_cache = AgentLoader.clear_agent_cache
+
+        def recording_clear_agent_cache(loader, name):
+            cleared_agents.append(name)
+            real_clear_agent_cache(loader, name)
+
+        class FailingRunner(real_runner):
+            def __init__(self, *args, **kwargs):
+                registries.append(kwargs["agents_registry"])
+                if kwargs["agent"].name == "broken_agent":
+                    raise RuntimeError("controlled construction failure")
+                super().__init__(*args, **kwargs)
+
+        monkeypatch.setattr(api_server, "Runner", FailingRunner)
+        monkeypatch.setattr(
+            AgentLoader,
+            "clear_agent_cache",
+            recording_clear_agent_cache,
+        )
+        app = create_app(agents_dir=agents_dir)
+
+        response = TestClient(app).post(
+            "/agents/create", json={"name": "broken_agent", "template": "basic"},
+        )
+
+        assert response.status_code == 500
+        assert "broken_agent" not in registries[0]
+        assert not (agents_dir / "broken_agent").exists()
+        assert cleared_agents == ["broken_agent"]
 
     def test_create_invalid_template(self, client: TestClient):
         resp = client.post("/agents/create", json={"name": "my_agent", "template": "normal"})
@@ -73,6 +289,22 @@ class TestCreateAgent:
     def test_invalid_name_path_traversal(self, client: TestClient):
         resp = client.post("/agents/create", json={"name": "../hack"})
         assert resp.status_code == 400
+
+    def test_reserved_user_name(self, client: TestClient):
+        resp = client.post("/agents/create", json={"name": "user"})
+        assert resp.status_code == 400
+
+    def test_total_name_length_matches_shared_scaffold_contract(
+        self, client: TestClient,
+    ):
+        name = "A" * 50 + "_Agent"
+
+        response = client.post(
+            "/agents/create", json={"name": name, "template": "basic"},
+        )
+
+        assert len(name) == 56
+        assert response.status_code == 200
 
     def test_invalid_template(self, client: TestClient):
         resp = client.post("/agents/create", json={"name": "test_bot", "template": "nonexistent"})
@@ -110,6 +342,23 @@ class TestDeleteAgent:
         resp = client.delete("/agents/Bad-Name!")
         assert resp.status_code == 400
 
+    def test_delete_failure_keeps_runtime_registration(
+        self, client: TestClient, agents_dir: Path, monkeypatch,
+    ):
+        client.post("/agents/create", json={"name": "undeletable"})
+
+        def fail_delete(path):
+            raise OSError("private filesystem detail")
+
+        monkeypatch.setattr("soulbot.server.api_server.shutil.rmtree", fail_delete)
+        resp = client.delete("/agents/undeletable")
+
+        assert resp.status_code == 500
+        assert resp.json()["detail"].endswith("OSError")
+        assert "private filesystem detail" not in resp.text
+        assert "undeletable" in client.get("/list-apps").json()
+        assert (agents_dir / "undeletable").is_dir()
+
 
 class TestHotReload:
     def test_created_agent_accessible(self, client: TestClient):
@@ -126,6 +375,34 @@ class TestHotReload:
         client.delete("/agents/temp_agent")
         resp = client.get("/apps/temp_agent")
         assert resp.status_code == 404
+
+    def test_reload_runner_failure_preserves_old_shared_agent(
+        self, agents_dir: Path, monkeypatch,
+    ):
+        from soulbot.server import api_server
+
+        registries: list[dict] = []
+        fail_reload = False
+        real_runner = api_server.Runner
+
+        class ControlledRunner(real_runner):
+            def __init__(self, *args, **kwargs):
+                registries.append(kwargs["agents_registry"])
+                if fail_reload:
+                    raise RuntimeError("controlled reload construction failure")
+                super().__init__(*args, **kwargs)
+
+        monkeypatch.setattr(api_server, "Runner", ControlledRunner)
+        app = create_app(agents_dir=agents_dir)
+        client = TestClient(app)
+        shared_registry = registries[0]
+        old_agent = shared_registry["existing_agent"]
+        fail_reload = True
+
+        response = client.post("/agents/existing_agent/reload")
+
+        assert response.status_code == 500
+        assert shared_registry["existing_agent"] is old_agent
 
 
 class TestListAisops:
@@ -186,6 +463,72 @@ class TestListAisops:
         grouped = [a for a in resp.json() if a["group"] == "my_group"]
         assert len(grouped) == 1
         assert grouped[0]["name"] == "Detail"
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            '[{"role":"system","content":"invalid"}]',
+            '[{"role":"system","content":{"name":NaN}}]',
+            '[{"role":"system","content":{"name":"one","name":"two"}}]',
+        ],
+    )
+    def test_malformed_aisop_is_skipped_without_breaking_listing(
+        self,
+        client: TestClient,
+        agents_dir: Path,
+        payload: str,
+    ):
+        aisop_dir = agents_dir / "existing_agent" / "aiap"
+        aisop_dir.mkdir(parents=True, exist_ok=True)
+        (aisop_dir / "bad.aisop.json").write_text(payload, encoding="utf-8")
+
+        response = client.get("/agents/existing_agent/aisops")
+
+        assert response.status_code == 200
+        assert response.json() == []
+
+    def test_non_executable_example_is_not_listed(
+        self,
+        client: TestClient,
+        agents_dir: Path,
+    ):
+        aisop_dir = agents_dir / "existing_agent" / "aiap"
+        aisop_dir.mkdir(parents=True)
+        (aisop_dir / "candidate.aisop.json").write_text(
+            json.dumps({
+                "name": "candidate",
+                "status": "non_executable_example",
+            }),
+            encoding="utf-8",
+        )
+
+        response = client.get("/agents/existing_agent/aisops")
+
+        assert response.status_code == 200
+        assert response.json() == []
+
+    def test_symbolic_link_aisop_is_not_read(
+        self,
+        client: TestClient,
+        agents_dir: Path,
+        tmp_path: Path,
+    ):
+        outside = tmp_path / "outside.aisop.json"
+        outside.write_text(
+            '[{"role":"system","content":{"name":"Private Outside"}}]',
+            encoding="utf-8",
+        )
+        aisop_dir = agents_dir / "existing_agent" / "aiap"
+        aisop_dir.mkdir(parents=True)
+        try:
+            (aisop_dir / "linked.aisop.json").symlink_to(outside)
+        except OSError:
+            pytest.skip("symbolic-link creation is unavailable")
+
+        response = client.get("/agents/existing_agent/aisops")
+
+        assert response.status_code == 200
+        assert response.json() == []
 
 
 class TestDeleteAisop:
@@ -264,6 +607,27 @@ class TestDeleteAisop:
         resp = client.post("/agents/nonexistent/aisops/delete",
                            json={"path": "aiap/detail.aisop.json"})
         assert resp.status_code == 404
+
+    def test_delete_rejects_symbolic_link_group(
+        self, client: TestClient, agents_dir: Path,
+    ):
+        aiap_dir = agents_dir / "existing_agent" / "aiap"
+        real_group = aiap_dir / "real_group"
+        real_group.mkdir(parents=True)
+        (real_group / "main.aisop.json").write_text("[]", encoding="utf-8")
+        link = aiap_dir / "linked_group"
+        try:
+            link.symlink_to(real_group, target_is_directory=True)
+        except (NotImplementedError, OSError):
+            pytest.skip("symbolic-link creation is unavailable")
+
+        resp = client.post(
+            "/agents/existing_agent/aisops/delete",
+            json={"path": "aiap/linked_group"},
+        )
+
+        assert resp.status_code == 400
+        assert real_group.is_dir()
 
 
 class TestAisopLibrary:
@@ -372,7 +736,7 @@ class TestAddFromLibrary:
         assert resp.status_code == 400
 
 
-# --- AISP skills (doc 06) --------------------------------------------------
+# --- AISP skills -----------------------------------------------------------
 
 def _write_aisp_skill(root: Path, skill_id: str = "demo_aisp",
                       risk: str = "low", wtu=None):
@@ -429,6 +793,23 @@ class TestListAisps:
         ids = {s["id"] for s in resp.json()}
         assert ids == {"real_aisp"}  # _shared / aisp_list.py never listed
 
+    def test_malformed_skill_is_skipped_without_breaking_listing(
+        self,
+        client: TestClient,
+        agents_dir: Path,
+    ):
+        skill = agents_dir / "existing_agent" / "aisp" / "broken_aisp"
+        skill.mkdir(parents=True)
+        (skill / "aisp.aisop.json").write_text(
+            '[{"role":"system","content":"invalid"}]',
+            encoding="utf-8",
+        )
+
+        response = client.get("/agents/existing_agent/aisps")
+
+        assert response.status_code == 200
+        assert response.json() == []
+
 
 class TestDeleteAisp:
     def test_delete_success(self, client: TestClient, agents_dir: Path):
@@ -458,6 +839,25 @@ class TestDeleteAisp:
         resp = client.post("/agents/existing_agent/aisps/delete",
                            json={"path": "aisp/missing_aisp"})
         assert resp.status_code == 404
+
+    def test_delete_rejects_symbolic_link_skill(
+        self, client: TestClient, agents_dir: Path,
+    ):
+        aisp_dir = agents_dir / "existing_agent" / "aisp"
+        real_skill = _write_aisp_skill(aisp_dir, "real_aisp")
+        link = aisp_dir / "linked_aisp"
+        try:
+            link.symlink_to(real_skill, target_is_directory=True)
+        except (NotImplementedError, OSError):
+            pytest.skip("symbolic-link creation is unavailable")
+
+        resp = client.post(
+            "/agents/existing_agent/aisps/delete",
+            json={"path": "aisp/linked_aisp"},
+        )
+
+        assert resp.status_code == 400
+        assert real_skill.is_dir()
 
 
 class TestAddAispFromLibrary:

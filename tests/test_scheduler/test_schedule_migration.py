@@ -1,9 +1,8 @@
-"""Tests for JSON-to-SQLite migration (Doc 23)."""
+"""Tests for JSON-to-SQLite migration."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
-
-import pytest
 
 from soulbot.scheduler.sqlite_store import SqliteScheduleStore
 
@@ -80,6 +79,27 @@ class TestMigrateFromJson:
         store2 = SqliteScheduleStore(db_path, migrate_json=json_path)
         assert len(store2.list_entries()) == 2
 
+    def test_failed_backup_rename_cannot_overwrite_newer_database_state(
+        self, tmp_path, monkeypatch,
+    ):
+        json_path = _write_json(tmp_path / "schedules.json", SAMPLE_ENTRIES)
+        db_path = str(tmp_path / "sched.db")
+
+        def fail_backup(*args, **kwargs):
+            raise OSError("controlled rename failure")
+
+        monkeypatch.setattr("soulbot.scheduler.sqlite_store.os.replace", fail_backup)
+        store = SqliteScheduleStore(db_path, migrate_json=json_path)
+        current = store.get_entry("daily_report")
+        store.save_entry(replace(current, status="paused", run_count=9))
+
+        reloaded = SqliteScheduleStore(db_path, migrate_json=json_path)
+        preserved = reloaded.get_entry("daily_report")
+
+        assert preserved.status == "paused"
+        assert preserved.run_count == 9
+        assert Path(json_path).exists()
+
     def test_migrate_preserves_data(self, tmp_path):
         json_path = _write_json(tmp_path / "schedules.json", SAMPLE_ENTRIES)
         db_path = str(tmp_path / "sched.db")
@@ -115,3 +135,51 @@ class TestMigrateFromJson:
         entry = store.get_entry("old_entry")
         assert entry.from_agent == "legacy_agent"
         assert entry.to_agent == "legacy_agent"
+
+    def test_invalid_entry_aborts_without_renaming_source(self, tmp_path):
+        json_file = tmp_path / "schedules.json"
+        json_path = _write_json(json_file, [SAMPLE_ENTRIES[0], "invalid"])
+
+        store = SqliteScheduleStore(
+            str(tmp_path / "sched.db"), migrate_json=json_path,
+        )
+
+        assert store.list_entries() == []
+        assert json_file.exists()
+        assert not (tmp_path / "schedules.json.bak").exists()
+
+    def test_non_list_document_is_preserved(self, tmp_path):
+        json_file = tmp_path / "schedules.json"
+        json_file.write_text('{"id": "not-a-list"}', encoding="utf-8")
+
+        store = SqliteScheduleStore(
+            str(tmp_path / "sched.db"), migrate_json=str(json_file),
+        )
+
+        assert store.list_entries() == []
+        assert json_file.exists()
+
+    def test_non_finite_json_is_preserved_and_not_migrated(self, tmp_path):
+        json_file = tmp_path / "schedules.json"
+        payload = json.dumps(SAMPLE_ENTRIES[0]).replace('"delay": 30', '"delay": NaN')
+        json_file.write_text(f"[{payload}]", encoding="utf-8")
+
+        store = SqliteScheduleStore(
+            str(tmp_path / "sched.db"), migrate_json=str(json_file),
+        )
+
+        assert store.list_entries() == []
+        assert json_file.exists()
+        assert not (tmp_path / "schedules.json.bak").exists()
+
+    def test_invalid_payload_shape_aborts_migration(self, tmp_path):
+        json_file = tmp_path / "schedules.json"
+        invalid = {**SAMPLE_ENTRIES[0], "aisop": {"role": "system"}}
+        json_path = _write_json(json_file, [invalid])
+
+        store = SqliteScheduleStore(
+            str(tmp_path / "sched.db"), migrate_json=json_path,
+        )
+
+        assert store.list_entries() == []
+        assert json_file.exists()

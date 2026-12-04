@@ -37,7 +37,7 @@ class TestProcessingQueue:
         assert _is_in_processing(memory_db, "uid999") is False
 
     def test_timeout_releases_lock(self, memory_db):
-        from email_inbox import _add_to_processing, _is_in_processing, _PROCESSING_TIMEOUT
+        from email_inbox import _is_in_processing, _PROCESSING_TIMEOUT
         # Insert an expired record
         memory_db.execute(
             "INSERT INTO processing_queue (uid, message_id, from_address, started_at) VALUES (?, ?, ?, ?)",

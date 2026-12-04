@@ -19,28 +19,10 @@ from __future__ import annotations
 
 import argparse
 import html
-import json
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Iterable
 
-
-def parse_spans_jsonl(path: Path) -> list[dict]:
-    """Parse a JSONL file into a list of span dicts.
-
-    Malformed lines are skipped (logged) so a partial write doesn't break the
-    viewer. Returns spans in file order.
-    """
-    spans: list[dict] = []
-    with open(path, "r", encoding="utf-8") as f:
-        for raw in f:
-            raw = raw.strip()
-            if not raw:
-                continue
-            try:
-                spans.append(json.loads(raw))
-            except json.JSONDecodeError:
-                continue  # skip partial lines
-    return spans
+from soulbot.observability.span_reader import parse_spans_jsonl
 
 
 def _duration_ms(span: dict) -> float:

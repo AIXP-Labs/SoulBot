@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from unittest.mock import patch, MagicMock
 from datetime import datetime, timezone, timedelta
 
@@ -20,7 +19,7 @@ class TestTokenManagement:
             assert _load_token(mock_config) is None
 
     def test_save_and_load_roundtrip(self, mock_config, tmp_path):
-        from email_auth import _save_token, _token_path
+        from email_auth import _save_token
 
         mock_creds = MagicMock()
         mock_creds.to_json.return_value = '{"token": "fake", "refresh_token": "fake_refresh"}'
@@ -54,6 +53,7 @@ class TestTokenManagement:
 
         with patch("email_auth._TOOLS_DIR", tmp_path):
             result = _refresh_if_needed(mock_config, mock_creds)
+            assert result is mock_creds
             mock_creds.refresh.assert_called_once()
 
 
@@ -79,6 +79,7 @@ class TestGetGmailService:
             with patch("googleapiclient.discovery.build") as mock_build:
                 mock_build.return_value = MagicMock()
                 service = get_gmail_service(mock_config)
+                assert service is mock_build.return_value
                 mock_build.assert_called_once_with(
                     "gmail", "v1", credentials=mock_creds, cache_discovery=False
                 )
@@ -197,15 +198,18 @@ class TestRevokeAuth:
         mock_creds.token = "old_token"
 
         mock_resp = MagicMock()
-        mock_resp.status = 200
-        mock_resp.__enter__ = lambda s: mock_resp
-        mock_resp.__exit__ = MagicMock(return_value=False)
+        mock_resp.status_code = 200
 
         with patch("email_auth._TOOLS_DIR", tmp_path):
             with patch("email_auth._load_token", return_value=mock_creds):
-                with patch("urllib.request.urlopen", return_value=mock_resp):
+                with patch("requests.post", return_value=mock_resp) as mock_post:
                     result = revoke_auth(mock_config)
 
+        mock_post.assert_called_once_with(
+            "https://oauth2.googleapis.com/revoke",
+            data={"token": "old_token"},
+            timeout=10,
+        )
         assert result["status"] == "ok"
         assert result["revoked"] is True
         assert result["file_deleted"] is True

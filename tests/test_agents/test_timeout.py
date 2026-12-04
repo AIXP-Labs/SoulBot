@@ -1,18 +1,18 @@
 """Tests for timeout mechanism on tool / CMD / LLM execution paths."""
 
 import asyncio
+import threading
 
 import pytest
 
-from soulbot.agents import LlmAgent, InvocationContext, RunConfig
+from soulbot.agents import LlmAgent, RunConfig
 from soulbot.commands.executor import CommandExecutor
-from soulbot.events.event import Content, Event, Part
+from soulbot.events.event import Content, Part
 from soulbot.models.base_llm import BaseLlm
 from soulbot.models.llm_request import LlmResponse
 from soulbot.models.registry import ModelRegistry
 from soulbot.runners import Runner
 from soulbot.sessions import InMemorySessionService
-from soulbot.tools.base_tool import BaseTool
 from soulbot.tools.function_tool import FunctionTool
 
 
@@ -126,6 +126,87 @@ class TestToolTimeout:
         assert len(fr_events) == 1
         fr = fr_events[0].get_function_responses()[0]
         assert "timed out" in fr.response.get("error", "")
+        assert fr.response.get("outcome_unknown") is True
+
+    @pytest.mark.parametrize("configured_timeout", [None, 1.0])
+    async def test_tool_raised_timeout_is_not_framework_deadline(
+        self,
+        configured_timeout,
+    ):
+        async def self_timing_tool() -> str:
+            """Report an operation-specific timeout."""
+            raise TimeoutError("private provider detail")
+
+        from soulbot.events.event import FunctionCall
+
+        TimeoutMockLlm.set_responses([
+            LlmResponse(content=Content(role="model", parts=[
+                Part(function_call=FunctionCall(name="self_timing_tool")),
+            ])),
+            LlmResponse(content=Content(role="model", parts=[Part(text="failed")])),
+        ])
+        runner = Runner(
+            agent=_make_agent(tools=[self_timing_tool]),
+            app_name="test",
+            session_service=InMemorySessionService(),
+        )
+
+        events = await _collect_events(
+            runner,
+            run_config=RunConfig(tool_timeout=configured_timeout),
+        )
+        response = next(
+            event.get_function_responses()[0].response
+            for event in events
+            if event.get_function_responses()
+        )
+
+        assert response == {"error": "TimeoutError"}
+
+    async def test_timed_out_sync_tool_cannot_mutate_live_state_late(self):
+        started = threading.Event()
+        release = threading.Event()
+        finished = threading.Event()
+
+        def slow_state_tool(tool_context) -> str:
+            """Attempt a late state write after the caller times out."""
+            started.set()
+            release.wait(2)
+            tool_context.state["late"] = "must stay isolated"
+            finished.set()
+            return "done"
+
+        from soulbot.events.event import FunctionCall
+
+        TimeoutMockLlm.set_responses([
+            LlmResponse(content=Content(role="model", parts=[
+                Part(function_call=FunctionCall(name="slow_state_tool", id="late")),
+            ])),
+            LlmResponse(content=Content(role="model", parts=[Part(text="timed out")])),
+        ])
+        service = InMemorySessionService()
+        agent = _make_agent(tools=[slow_state_tool])
+        runner = Runner(agent=agent, app_name="test", session_service=service)
+
+        try:
+            events = await _collect_events(
+                runner,
+                run_config=RunConfig(tool_timeout=0.05),
+            )
+            assert started.is_set()
+            response = next(
+                event.get_function_responses()[0].response
+                for event in events
+                if event.get_function_responses()
+            )
+            assert "timed out" in response["error"]
+            assert response["outcome_unknown"] is True
+        finally:
+            release.set()
+
+        assert await asyncio.to_thread(finished.wait, 2)
+        session = await service.get_session("test", "u1", "s1")
+        assert "late" not in session.state
 
     async def test_tool_no_timeout_default(self):
         """Without tool_timeout, tools execute normally."""
@@ -231,6 +312,7 @@ class TestCmdTimeout:
         assert len(fr_events) == 1
         fr = fr_events[0].get_function_responses()[0]
         assert "Timed out" in fr.response.get("error", "")
+        assert fr.response.get("outcome_unknown") is True
 
     async def test_cmd_per_cmd_timeout_in_payload(self):
         """timeout field inside CMD JSON triggers per-command timeout."""
@@ -265,6 +347,7 @@ class TestCmdTimeout:
         assert len(fr_events) == 1
         fr = fr_events[0].get_function_responses()[0]
         assert "Timed out" in fr.response.get("error", "")
+        assert fr.response.get("outcome_unknown") is True
 
     async def test_cmd_no_timeout_default(self):
         """Without cmd_timeout, CMD executes normally."""

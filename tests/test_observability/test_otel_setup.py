@@ -11,11 +11,15 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
+import subprocess
+import sys
+import textwrap
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from opentelemetry import trace
-from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
+from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 
 from soulbot.observability import semconv as sc
@@ -53,6 +57,37 @@ class TestFileSpanExporter:
             obj = json.loads(line)  # valid JSON each
             assert "name" in obj
 
+    def test_retention_is_disabled_by_default(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("SOULBOT_OTEL_RETENTION_ENABLED", raising=False)
+        out = tmp_path / "spans.jsonl"
+        out.write_text('{"name":"existing"}\n', encoding="utf-8")
+        tracer = self._make_tracer(FileSpanExporter(out))
+
+        with tracer.start_as_current_span("new"):
+            pass
+
+        assert len(out.read_text(encoding="utf-8").splitlines()) == 2
+        assert list(tmp_path.glob(".soulbot-otel-retention-*.done")) == []
+
+    def test_explicit_retention_rotates_before_append(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("SOULBOT_OTEL_RETENTION_ENABLED", "true")
+        monkeypatch.setenv("SOULBOT_OTEL_COMPRESS_AFTER_DAYS", "7")
+        monkeypatch.setenv("SOULBOT_OTEL_RETENTION_DAYS", "30")
+        monkeypatch.setenv("SOULBOT_OTEL_RETENTION_MAX_BYTES", "1000000")
+        out = tmp_path / "spans.jsonl"
+        out.write_text('{"name":"existing"}\n', encoding="utf-8")
+        tracer = self._make_tracer(FileSpanExporter(out))
+
+        with tracer.start_as_current_span("new"):
+            pass
+
+        archives = list(tmp_path.glob("spans-*.jsonl"))
+        assert len(archives) == 1
+        assert json.loads(archives[0].read_text(encoding="utf-8"))["name"] == (
+            "existing"
+        )
+        assert json.loads(out.read_text(encoding="utf-8"))["name"] == "new"
+
     def test_b9_pii_stripped_by_default(self, tmp_path, monkeypatch):
         """B9: gen_ai.input.messages absent when capture-content flag off (default)."""
         monkeypatch.setenv("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "false")
@@ -82,6 +117,79 @@ class TestFileSpanExporter:
         obj = json.loads(out.read_text(encoding="utf-8").strip())
         assert obj["attributes"][sc.GEN_AI_INPUT_MESSAGES] == "keep me"
 
+    def test_exception_text_and_stack_are_never_persisted(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "true")
+        out = tmp_path / "spans.jsonl"
+        tracer = self._make_tracer(FileSpanExporter(out))
+        secret = "private-provider-message"
+
+        with pytest.raises(RuntimeError, match=secret):
+            with tracer.start_as_current_span("call"):
+                raise RuntimeError(secret)
+
+        raw = out.read_text(encoding="utf-8")
+        obj = json.loads(raw)
+        assert secret not in raw
+        assert obj["status"]["description"] == ""
+        exception_event = next(event for event in obj["events"] if event["name"] == "exception")
+        assert "exception.message" not in exception_event["attributes"]
+        assert "exception.stacktrace" not in exception_event["attributes"]
+
+    def test_concurrent_exports_do_not_overlap_file_writes(
+        self,
+        tmp_path,
+        monkeypatch,
+    ):
+        exporter = FileSpanExporter(tmp_path / "spans.jsonl")
+        write_started = threading.Event()
+        release_write = threading.Event()
+        state_lock = threading.Lock()
+        active_writes = 0
+        overlap_detected = False
+
+        class FakeSpan:
+            @staticmethod
+            def to_json(indent=None):
+                return json.dumps({
+                    "name": "concurrent",
+                    "attributes": {},
+                    "status": {},
+                    "events": [],
+                })
+
+        class BlockingFile:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def write(self, value):
+                nonlocal active_writes, overlap_detected
+                with state_lock:
+                    active_writes += 1
+                    overlap_detected = overlap_detected or active_writes > 1
+                    write_started.set()
+                try:
+                    assert release_write.wait(timeout=1)
+                finally:
+                    with state_lock:
+                        active_writes -= 1
+                return len(value)
+
+        monkeypatch.setattr("builtins.open", lambda *args, **kwargs: BlockingFile())
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(exporter.export, (FakeSpan(),))
+            assert write_started.wait(timeout=1)
+            second = pool.submit(exporter.export, (FakeSpan(),))
+            time.sleep(0.05)
+            release_write.set()
+            assert first.result(timeout=1).name == "SUCCESS"
+            assert second.result(timeout=1).name == "SUCCESS"
+
+        assert overlap_detected is False
+
 
 class TestBuildResource:
     def test_b8_required_resource_attrs(self, monkeypatch):
@@ -96,11 +204,160 @@ class TestBuildResource:
         assert attrs.get("service.version") == "9.9.9"
         assert attrs.get("deployment.environment.name") == "ci"
         assert "service.instance.id" in attrs
-        # ProcessResourceDetector should inject these
-        assert "process.pid" in attrs
+        assert attrs["service.instance.id"].startswith("soulbot-")
+        assert "process.pid" not in attrs
+
+    def test_explicit_instance_id_is_supported(self, monkeypatch):
+        monkeypatch.setenv("OTEL_SERVICE_INSTANCE_ID", "deployment-instance-1")
+
+        attrs = dict(_build_resource().attributes)
+
+        assert attrs["service.instance.id"] == "deployment-instance-1"
+
+    def test_init_shares_one_resource_between_metrics_and_traces(
+        self,
+        monkeypatch,
+    ):
+        from soulbot.observability import otel_setup as setup_mod
+
+        captured = {}
+
+        def install_metrics(*, resource):
+            captured["metrics"] = resource
+
+        def install_traces(spans_file=None, *, resource, settings):
+            captured["traces"] = resource
+
+        monkeypatch.setattr(setup_mod, "_INITIALIZED", False)
+        monkeypatch.setattr(setup_mod, "_install_metric_provider", install_metrics)
+        monkeypatch.setattr(setup_mod, "_install_trace_provider", install_traces)
+
+        setup_mod.init_otel()
+
+        assert captured["metrics"] is captured["traces"]
+        assert (
+            captured["metrics"].attributes["service.instance.id"]
+            == captured["traces"].attributes["service.instance.id"]
+        )
+        setup_mod._INITIALIZED = False
+
+
+class TestTraceExportSettings:
+    _ENV_NAMES = (
+        "SOULBOT_SAMPLE_RATE",
+        "OTEL_BSP_MAX_QUEUE_SIZE",
+        "OTEL_BSP_SCHEDULE_DELAY",
+        "OTEL_BSP_MAX_EXPORT_BATCH_SIZE",
+        "OTEL_BSP_EXPORT_TIMEOUT",
+    )
+
+    def _clear(self, monkeypatch):
+        for name in self._ENV_NAMES:
+            monkeypatch.delenv(name, raising=False)
+
+    def test_defaults_match_documented_runtime(self, monkeypatch):
+        from soulbot.observability import otel_setup as setup_mod
+
+        self._clear(monkeypatch)
+        settings = setup_mod._load_trace_export_settings()
+
+        assert settings.sample_rate == 1.0
+        assert settings.max_queue_size == 16_384
+        assert settings.schedule_delay_millis == 2_000
+        assert settings.max_export_batch_size == 2_048
+        assert settings.export_timeout_millis == 30_000
+
+    @pytest.mark.parametrize(
+        ("name", "value"),
+        [
+            ("SOULBOT_SAMPLE_RATE", "nan"),
+            ("SOULBOT_SAMPLE_RATE", "-0.1"),
+            ("SOULBOT_SAMPLE_RATE", "1.1"),
+            ("SOULBOT_SAMPLE_RATE", "not-a-number"),
+            ("OTEL_BSP_MAX_QUEUE_SIZE", "0"),
+            ("OTEL_BSP_MAX_QUEUE_SIZE", "100001"),
+            ("OTEL_BSP_SCHEDULE_DELAY", "0"),
+            ("OTEL_BSP_SCHEDULE_DELAY", "3600001"),
+            ("OTEL_BSP_MAX_EXPORT_BATCH_SIZE", "0"),
+            ("OTEL_BSP_EXPORT_TIMEOUT", "0"),
+            ("OTEL_BSP_EXPORT_TIMEOUT", "600001"),
+        ],
+    )
+    def test_rejects_invalid_or_unsafe_values(self, monkeypatch, name, value):
+        from soulbot.observability import otel_setup as setup_mod
+
+        self._clear(monkeypatch)
+        monkeypatch.setenv(name, value)
+
+        with pytest.raises(ValueError, match=name):
+            setup_mod._load_trace_export_settings()
+
+    def test_export_batch_cannot_exceed_queue(self, monkeypatch):
+        from soulbot.observability import otel_setup as setup_mod
+
+        self._clear(monkeypatch)
+        monkeypatch.setenv("OTEL_BSP_MAX_QUEUE_SIZE", "100")
+        monkeypatch.setenv("OTEL_BSP_MAX_EXPORT_BATCH_SIZE", "101")
+
+        with pytest.raises(ValueError, match="MAX_EXPORT_BATCH_SIZE"):
+            setup_mod._load_trace_export_settings()
+
+    def test_accepts_bounded_custom_values(self, monkeypatch):
+        from soulbot.observability import otel_setup as setup_mod
+
+        self._clear(monkeypatch)
+        monkeypatch.setenv("SOULBOT_SAMPLE_RATE", "0.25")
+        monkeypatch.setenv("OTEL_BSP_MAX_QUEUE_SIZE", "100")
+        monkeypatch.setenv("OTEL_BSP_SCHEDULE_DELAY", "250")
+        monkeypatch.setenv("OTEL_BSP_MAX_EXPORT_BATCH_SIZE", "50")
+        monkeypatch.setenv("OTEL_BSP_EXPORT_TIMEOUT", "1000")
+
+        settings = setup_mod._load_trace_export_settings()
+
+        assert settings.sample_rate == 0.25
+        assert settings.max_queue_size == 100
+        assert settings.schedule_delay_millis == 250
+        assert settings.max_export_batch_size == 50
+        assert settings.export_timeout_millis == 1_000
 
 
 class TestInitOtel:
+    def test_concurrent_initialization_installs_providers_once(self, monkeypatch):
+        from soulbot.observability import otel_setup as setup_mod
+
+        metric_started = threading.Event()
+        release_metric = threading.Event()
+        metric_calls = []
+        trace_calls = []
+
+        def install_metrics(*, resource):
+            metric_calls.append(resource)
+            metric_started.set()
+            assert release_metric.wait(timeout=1)
+
+        def install_traces(spans_file=None, *, resource, settings):
+            trace_calls.append(resource)
+
+        monkeypatch.setattr(setup_mod, "_INITIALIZED", False)
+        monkeypatch.setattr(setup_mod, "_install_metric_provider", install_metrics)
+        monkeypatch.setattr(setup_mod, "_install_trace_provider", install_traces)
+
+        try:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(setup_mod.init_otel)
+                assert metric_started.wait(timeout=1)
+                second = pool.submit(setup_mod.init_otel)
+                time.sleep(0.05)
+                release_metric.set()
+                first.result(timeout=1)
+                second.result(timeout=1)
+
+            assert len(metric_calls) == 1
+            assert len(trace_calls) == 1
+        finally:
+            release_metric.set()
+            setup_mod._INITIALIZED = False
+
     def test_idempotent(self, monkeypatch, tmp_path):
         """B15: calling init_otel twice does not produce dupe providers or error."""
         monkeypatch.setenv("SOULBOT_SPANS_FILE", str(tmp_path / "spans.jsonl"))
@@ -118,43 +375,35 @@ class TestInitOtel:
             shutdown_otel(timeout_millis=2000)
             setup_mod._INITIALIZED = False
 
-    @pytest.mark.skipif(
-        "HAS_SET_GLOBAL_TRACER_PROVIDER" in os.environ,
-        reason=(
-            "init_otel() uses global trace.set_tracer_provider() which is"
-            " once-only per process; skip if an earlier test already set it."
-            " Integration coverage via subprocess-based tests (see test_b3_fork)."
-        ),
-    )
-    def test_writes_spans_file(self, monkeypatch, tmp_path):
-        """Smoke test: init_otel writes spans to configured file.
+    def test_writes_spans_file(self, tmp_path):
+        """Smoke test file export in a fresh process with an unset provider."""
+        spans_file = tmp_path / "spans.jsonl"
+        env = os.environ.copy()
+        env["SOULBOT_SPANS_FILE"] = str(spans_file)
+        script = textwrap.dedent(
+            """
+            from opentelemetry import trace
+            from soulbot.observability.otel_setup import init_otel, shutdown_otel
 
-        NOTE: OTel global TracerProvider is once-only. This test only passes
-        when run in isolation or first in the module. For CI, rely on
-        test_b3_fork.py (subprocess) for integration coverage.
-        """
-        monkeypatch.setenv("SOULBOT_SPANS_FILE", str(tmp_path / "spans.jsonl"))
-        from soulbot.observability import otel_setup as setup_mod
-
-        setup_mod._INITIALIZED = False
-        # Skip if global provider already set to a real one (another test ran)
-        provider_name = trace.get_tracer_provider().__class__.__name__
-        if provider_name not in ("ProxyTracerProvider", "NoOpTracerProvider"):
-            pytest.skip(
-                f"global provider already set ({provider_name}); run in isolation"
-            )
-
-        try:
             tracer, _ = init_otel()
-            os.environ["HAS_SET_GLOBAL_TRACER_PROVIDER"] = "1"
             with tracer.start_as_current_span("test_init_span"):
                 pass
             trace.get_tracer_provider().force_flush(timeout_millis=5000)
-            content = (tmp_path / "spans.jsonl").read_text(encoding="utf-8")
-            assert "test_init_span" in content
-        finally:
             shutdown_otel(timeout_millis=2000)
-            setup_mod._INITIALIZED = False
+            """
+        )
+
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+
+        assert result.returncode == 0, result.stderr
+        assert "test_init_span" in spans_file.read_text(encoding="utf-8")
 
 
 class TestShutdown:

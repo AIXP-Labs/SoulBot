@@ -25,7 +25,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from _config import load_config, get_logger
+from _config import get_logger
 from _schemas import ErrorResult, ErrorCode
 
 log = get_logger("thread_manager")

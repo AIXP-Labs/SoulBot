@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "case_id": "cache8_skipped_missing",
+  "source_cache_number": 8,
+  "loading_mode": "normal",
+  "business_nodes": [
+    "Start",
+    "NLU",
+    "CastHexagram",
+    "InterpretHexagram",
+    "GiveAdvice",
+    "SaveRecord"
+  ],
+  "skipped_nodes": [
+    "AnalyzeChange"
+  ],
+  "executor_claims": {
+    "claimed_nodes": 6,
+    "all_claimed_rendered": true,
+    "old_audit_severity": "WARN",
+    "old_audit_warning_node": "AnalyzeChange"
+  },
+  "l2a_capture": {
+    "terminal": "complete",
+    "chunks": [
+      "The sanitized public capture contains the final cultural-learning answer but no executed business-node blocks."
+    ]
+  },
+  "l2b_final_present": true,
+  "expected": {
+    "claim_consistency": "INCONSISTENT",
+    "delivery_status": "FAIL",
+    "observed_node_blocks": 0,
+    "skipped_nodes_are_exempt": true
+  }
+}

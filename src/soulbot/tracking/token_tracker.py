@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-import json
 import logging
+import math
 import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from .._json import loads_strict
+from ..privacy import public_exception_summary
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +26,39 @@ _DEFAULT_PRICING: dict[str, dict[str, float]] = {
     "gemini-1.5-pro": {"prompt": 0.00125, "completion": 0.005},
     "gemini-2.5-flash": {"prompt": 0.00015, "completion": 0.0006},
 }
+MAX_TOKEN_COUNT = 2 ** 63 - 1
+
+
+def _default_pricing_copy() -> dict[str, dict[str, float]]:
+    return {model: dict(prices) for model, prices in _DEFAULT_PRICING.items()}
+
+
+def _validate_pricing_table(value: object) -> dict[str, dict[str, float]]:
+    """Validate user pricing atomically before it can affect accounting."""
+    if not isinstance(value, dict):
+        raise ValueError("pricing configuration must be an object")
+    validated: dict[str, dict[str, float]] = {}
+    for model, prices in value.items():
+        if not isinstance(model, str) or not model.strip():
+            raise ValueError("pricing model names must be non-empty strings")
+        if not isinstance(prices, dict):
+            raise ValueError("each pricing model must map to an object")
+        normalized: dict[str, float] = {}
+        for field_name in ("prompt", "completion"):
+            raw_price = prices.get(field_name)
+            if isinstance(raw_price, bool) or not isinstance(raw_price, (int, float)):
+                raise ValueError("pricing values must be finite non-negative numbers")
+            try:
+                price = float(raw_price)
+            except (OverflowError, TypeError, ValueError):
+                raise ValueError(
+                    "pricing values must be finite non-negative numbers"
+                ) from None
+            if not math.isfinite(price) or price < 0:
+                raise ValueError("pricing values must be finite non-negative numbers")
+            normalized[field_name] = price
+        validated[model.strip()] = normalized
+    return validated
 
 
 def _load_pricing() -> dict[str, dict[str, float]]:
@@ -33,16 +69,22 @@ def _load_pricing() -> dict[str, dict[str, float]]:
     """
     config_path = Path.home() / ".soulbot" / "pricing.json"
     if not config_path.exists():
-        return dict(_DEFAULT_PRICING)
+        return _default_pricing_copy()
     try:
-        user_pricing = json.loads(config_path.read_text(encoding="utf-8"))
-        merged = dict(_DEFAULT_PRICING)
+        user_pricing = _validate_pricing_table(
+            loads_strict(config_path.read_text(encoding="utf-8"))
+        )
+        merged = _default_pricing_copy()
         merged.update(user_pricing)
-        logger.info("Loaded pricing overrides from %s", config_path)
+        logger.info("Loaded pricing overrides from %s", config_path.name)
         return merged
-    except (json.JSONDecodeError, OSError) as exc:
-        logger.warning("Failed to load %s: %s — using defaults", config_path, exc)
-        return dict(_DEFAULT_PRICING)
+    except (ValueError, OSError, UnicodeDecodeError, RecursionError) as exc:
+        logger.warning(
+            "Failed to load %s: %s; using defaults",
+            config_path.name,
+            public_exception_summary(exc),
+        )
+        return _default_pricing_copy()
 
 
 MODEL_PRICING: dict[str, dict[str, float]] = _load_pricing()
@@ -85,6 +127,21 @@ class TokenTracker:
         completion_tokens: int,
     ) -> None:
         """Record a single request's token usage (thread-safe)."""
+        if not isinstance(model, str) or not model.strip():
+            raise ValueError("model must be a non-empty string")
+        model = model.strip()
+        for field_name, value in (
+            ("prompt_tokens", prompt_tokens),
+            ("completion_tokens", completion_tokens),
+        ):
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or not 0 <= value <= MAX_TOKEN_COUNT
+            ):
+                raise ValueError(
+                    f"{field_name} must be an integer between 0 and {MAX_TOKEN_COUNT}"
+                )
         cost = self._estimate_cost(model, prompt_tokens, completion_tokens)
         with self._lock:
             self._stats.total_prompt_tokens += prompt_tokens
@@ -120,7 +177,10 @@ class TokenTracker:
                 "total_completion_tokens": self._stats.total_completion_tokens,
                 "total_cost_usd": round(self._stats.total_cost_usd, 6),
                 "request_count": self._stats.request_count,
-                "by_model": dict(self._stats.by_model),
+                "by_model": {
+                    model: dict(stats)
+                    for model, stats in self._stats.by_model.items()
+                },
                 "uptime_seconds": round(time.time() - self._stats.start_time, 1),
             }
 

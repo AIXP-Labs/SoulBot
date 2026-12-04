@@ -4,8 +4,6 @@ All LLM / ACP call sites (acp_llm, future tool instrumenters) MUST go through
 get_llm_histograms() to ensure a single instrument per name. Without the
 singleton, separate calls to meter.create_histogram() spawn independent
 instruments and metric data gets split across series.
-
-Reference: Doc 12 v2.3 §6.0 (C6 singleton)
 """
 from __future__ import annotations
 

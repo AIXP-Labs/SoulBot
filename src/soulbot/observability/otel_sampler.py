@@ -1,4 +1,4 @@
-"""AlwaysKeepCriticalSampler — Fix 11 head sampler wrapper.
+"""AlwaysKeepCriticalSampler — head sampler wrapper.
 
 Wraps a fallback sampler (typically ``ParentBased(TraceIdRatioBased(r))``);
 forces RECORD_AND_SAMPLE when the span looks critical:
@@ -23,9 +23,7 @@ mid-span via ``set_attribute``. For those, the sampler cannot see the
 final value. This is fine for the head-sampling use case because critical
 events are typically known at start (by name prefix or operation.name);
 late-breaking criticality (e.g. slow call, error) is left to tail sampling
-(a future ``on_end`` SpanProcessor filter — not in Phase 4 scope).
-
-Reference: Doc 12 v2.3 §8.1 Fix 11.
+(a future ``on_end`` SpanProcessor filter — out of scope here).
 """
 from __future__ import annotations
 

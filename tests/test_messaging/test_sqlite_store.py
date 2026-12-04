@@ -1,5 +1,8 @@
-"""Tests for SqliteMessageStore (Doc 08)."""
+"""Tests for SqliteMessageStore."""
 
+import sqlite3
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -12,7 +15,7 @@ from soulbot.messaging.message_entry import (
     STATUS_PENDING,
     AgentMessageEntry,
 )
-from soulbot.messaging.sqlite_store import SqliteMessageStore
+from soulbot.messaging.sqlite_store import SqliteMessageStore, _pid_is_alive
 
 
 @pytest.fixture
@@ -32,7 +35,15 @@ def _entry(id: str = "m1", **overrides) -> AgentMessageEntry:
 
 class TestSaveAndGet:
     def test_save_and_get_roundtrip(self, store):
-        e = _entry()
+        carrier = {
+            "traceparent": "00-11111111111111111111111111111111-2222222222222222-01",
+            "baggage": "user_id=u-42",
+        }
+        e = _entry(
+            origin_channel="telegram",
+            origin_user="telegram:42",
+            otel_headers=carrier,
+        )
         store.save_entry(e)
         got = store.get_entry("m1")
         assert got is not None
@@ -41,16 +52,26 @@ class TestSaveAndGet:
         assert got.to_agent == "bob"
         assert got.aisop == [{"role": "system", "content": {"x": 1}}]
         assert got.status == STATUS_PENDING
+        assert got.origin_channel == "telegram"
+        assert got.origin_user == "telegram:42"
+        assert got.otel_headers == carrier
 
-    def test_save_overwrites(self, store):
+    def test_save_rejects_duplicate_id_without_overwrite(self, store):
         store.save_entry(_entry())
-        store.save_entry(_entry(status=STATUS_DELIVERED, result="done"))
+        with pytest.raises(sqlite3.IntegrityError):
+            store.save_entry(_entry(status=STATUS_DELIVERED, result="done"))
         got = store.get_entry("m1")
-        assert got.status == STATUS_DELIVERED
-        assert got.result == "done"
+        assert got.status == STATUS_PENDING
+        assert got.result is None
 
     def test_get_missing(self, store):
         assert store.get_entry("nope") is None
+
+    def test_save_rejects_non_finite_json(self, store):
+        with pytest.raises(ValueError, match="JSON"):
+            store.save_entry(
+                _entry(aisop=[{"role": "user", "value": float("nan")}])
+            )
 
 
 class TestUpdate:
@@ -65,6 +86,57 @@ class TestUpdate:
         assert got.status == STATUS_DELIVERED
         assert got.result == "ok"
         assert got.delivered_at == "2026-04-13T10:00:05"
+
+    def test_update_missing_entry_fails(self, store):
+        with pytest.raises(KeyError, match="Message entry not found"):
+            store.update_entry(_entry("missing"))
+
+
+class TestSchemaMigration:
+    def test_legacy_database_gains_origin_columns(self, tmp_path):
+        db_path = tmp_path / "legacy.db"
+        conn = sqlite3.connect(db_path)
+        try:
+            conn.execute(
+                """CREATE TABLE agent_messages (
+                    id TEXT PRIMARY KEY,
+                    from_agent TEXT NOT NULL,
+                    to_agent TEXT NOT NULL,
+                    aisop TEXT NOT NULL DEFAULT '[]',
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    reply_mode TEXT NOT NULL DEFAULT 'none',
+                    parent_id TEXT,
+                    depth INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    delivered_at TEXT,
+                    result TEXT,
+                    error TEXT
+                )"""
+            )
+            conn.execute(
+                """INSERT INTO agent_messages
+                   (id, from_agent, to_agent, created_at)
+                   VALUES ('old', 'alice', 'bob', '2026-04-13T10:00:00')"""
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        migrated = SqliteMessageStore(str(db_path))
+
+        entry = migrated.get_entry("old")
+        assert entry is not None
+        assert entry.origin_channel == ""
+        assert entry.origin_user == ""
+        assert entry.otel_headers == {}
+        migrated.save_entry(
+            _entry(
+                "new",
+                origin_channel="web",
+                origin_user="web-user",
+            )
+        )
+        assert migrated.get_entry("new").origin_user == "web-user"
 
 
 class TestList:
@@ -99,6 +171,34 @@ class TestList:
         for i in range(10):
             store.save_entry(_entry(f"m{i}"))
         assert len(store.list_entries(limit=3)) == 3
+
+    def test_list_clamps_non_positive_and_oversized_limits(self, store):
+        for i in range(3):
+            store.save_entry(_entry(f"m{i}"))
+
+        assert len(store.list_entries(limit=-1)) == 1
+        assert len(store.list_entries(limit=0)) == 1
+        assert len(store.list_entries(limit=10_000)) == 3
+
+    def test_list_rejects_non_integer_limit(self, store):
+        with pytest.raises(ValueError, match="limit must be an integer"):
+            store.list_entries(limit="many")
+
+    def test_list_skips_corrupt_row_and_keeps_valid_rows(self, store):
+        store.save_entry(_entry("valid"))
+        conn = store._connect()
+        try:
+            conn.execute(
+                "INSERT INTO agent_messages "
+                "(id, from_agent, to_agent, aisop, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                ("corrupt", "alice", "bob", "{", "2026-04-13T10:00:01"),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        assert [entry.id for entry in store.list_entries()] == ["valid"]
 
 
 class TestDelete:
@@ -136,6 +236,19 @@ class TestCleanup:
 
 class TestRestoreLock:
     """Multi-process restore lock (F1 audit fix, v1.9)."""
+
+    def test_pid_liveness_rejects_exited_process_with_retained_handle(self):
+        process = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(30)"],
+        )
+        try:
+            assert _pid_is_alive(process.pid) is True
+        finally:
+            if process.poll() is None:
+                process.terminate()
+            process.wait(timeout=10)
+
+        assert _pid_is_alive(process.pid) is False
 
     def test_acquire_when_no_existing_lock(self, store):
         assert store.try_acquire_restore_lock() is True
@@ -177,9 +290,13 @@ class TestRestoreLock:
         s1.release_restore_lock()
         assert s2.try_acquire_restore_lock() is True
 
-    def test_stale_lock_is_reclaimed(self, store):
+    def test_stale_lock_is_reclaimed(self, store, monkeypatch):
         # Plant a stale lock record by hand (acquired_at < now - STALE_LOCK_SECONDS)
         import time
+        monkeypatch.setattr(
+            "soulbot.messaging.sqlite_store._pid_is_alive",
+            lambda _pid: False,
+        )
         conn = store._connect()
         try:
             conn.execute(
@@ -200,6 +317,36 @@ class TestRestoreLock:
                 "SELECT holder_pid FROM agent_messages_locks WHERE name='restore'"
             ).fetchone()
             assert row[0] == os.getpid()
+        finally:
+            conn.close()
+
+    def test_stale_lock_is_not_reclaimed_while_holder_is_alive(
+        self, store, monkeypatch,
+    ):
+        import time
+
+        monkeypatch.setattr(
+            "soulbot.messaging.sqlite_store._pid_is_alive",
+            lambda _pid: True,
+        )
+        conn = store._connect()
+        try:
+            conn.execute(
+                "INSERT INTO agent_messages_locks (name, holder_pid, acquired_at) "
+                "VALUES (?, ?, ?)",
+                ("restore", 12345, time.time() - 700),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        assert store.try_acquire_restore_lock() is False
+        conn = store._connect()
+        try:
+            row = conn.execute(
+                "SELECT holder_pid FROM agent_messages_locks WHERE name='restore'"
+            ).fetchone()
+            assert row[0] == 12345
         finally:
             conn.close()
 
@@ -226,3 +373,18 @@ class TestCount:
         assert store.count() == 3
         assert store.count(status=STATUS_PENDING) == 2
         assert store.count(status=STATUS_DELIVERED) == 1
+
+    def test_status_counts_uses_one_consistent_snapshot(self, store):
+        store.save_entry(_entry("m1", status=STATUS_PENDING))
+        store.save_entry(_entry("m2", status=STATUS_DELIVERED))
+        store.save_entry(_entry("m3", status=STATUS_FAILED))
+        store.save_entry(_entry("m4", status=STATUS_CANCELLED))
+
+        assert store.status_counts() == {
+            "pending": 1,
+            "processing": 0,
+            "delivered": 1,
+            "failed": 1,
+            "cancelled": 1,
+            "total": 4,
+        }

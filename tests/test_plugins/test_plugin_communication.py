@@ -1,5 +1,7 @@
 """Tests for cross-plugin communication and circular call detection."""
 
+import asyncio
+
 import pytest
 
 from soulbot.plugins.interface import PluginInterface
@@ -47,17 +49,20 @@ class TestCrossPluginCall:
 class TestCircularCallDetection:
     async def test_circular_call_detected(self):
         """A calls B which calls A → circular detection."""
+        calls = {"a": 0, "b": 0}
 
         class CircularA(PluginInterface):
             name = "circ_a"
 
             async def execute(self, params):
+                calls["a"] += 1
                 return await self.call("circ_b", {"depth": 1})
 
         class CircularB(PluginInterface):
             name = "circ_b"
 
             async def execute(self, params):
+                calls["b"] += 1
                 return await self.call("circ_a", {"depth": 2})
 
         registry = PluginRegistry()
@@ -65,8 +70,13 @@ class TestCircularCallDetection:
         registry.add_plugin(CircularB())
         await registry.start_all()
 
-        with pytest.raises(RuntimeError, match="Circular plugin call"):
+        with pytest.raises(
+            RuntimeError,
+            match="Circular plugin call: circ_a -> circ_b -> circ_a",
+        ):
             await registry.execute("circ_a", {})
+
+        assert calls == {"a": 1, "b": 1}
 
     async def test_non_circular_same_plugin_called_separately(self):
         """Two separate calls to the same plugin are fine."""
@@ -88,3 +98,36 @@ class TestCircularCallDetection:
         r2 = await registry.execute("counter", {})
         assert r1["count"] == 1
         assert r2["count"] == 2
+
+    async def test_concurrent_calls_have_independent_call_stacks(self):
+        entered = 0
+        both_entered = asyncio.Event()
+
+        class SlowTarget(PluginInterface):
+            name = "slow_target"
+
+            async def execute(self, params):
+                nonlocal entered
+                entered += 1
+                if entered == 2:
+                    both_entered.set()
+                await asyncio.wait_for(both_entered.wait(), timeout=1)
+                return params["value"]
+
+        class Caller(PluginInterface):
+            name = "caller"
+
+            async def execute(self, params):
+                return await self.call("slow_target", params)
+
+        registry = PluginRegistry()
+        registry.add_plugin(SlowTarget())
+        registry.add_plugin(Caller())
+        await registry.start_all()
+
+        results = await asyncio.gather(
+            registry.execute("caller", {"value": 1}),
+            registry.execute("caller", {"value": 2}),
+        )
+
+        assert results == [1, 2]

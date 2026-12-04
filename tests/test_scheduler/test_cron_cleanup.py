@@ -2,7 +2,6 @@
 
 import asyncio
 
-import pytest
 
 from soulbot.scheduler.cron import CronScheduler
 from soulbot.scheduler.triggers import IntervalTrigger, OnceTrigger

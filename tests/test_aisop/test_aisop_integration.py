@@ -1,13 +1,12 @@
 """Tests for AISOP integration with LlmAgent."""
 
 import json
-import pytest
 
 from soulbot.aisop.schema import AisopBlueprint
 from soulbot.aisop.loader import AisopLoader
 from soulbot.aisop.prompt_builder import AisopPromptBuilder
 from soulbot.agents.llm_agent import LlmAgent
-from soulbot.agents.invocation_context import InvocationContext, RunConfig
+from soulbot.agents.invocation_context import InvocationContext
 from soulbot.events.event import Content, Part
 from soulbot.models.llm_request import LlmResponse
 from soulbot.sessions.session import Session
