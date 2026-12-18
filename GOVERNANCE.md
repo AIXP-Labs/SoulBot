@@ -133,4 +133,4 @@ scope; contributor discussion is not operational authorization.
 
 ---
 
-Align Axiom 0: Human Sovereignty and Wellbeing. Version: SoulBot V1.0.0. www.soulbot.dev
+Align Axiom 0: Human Sovereignty and Wellbeing. www.soulbot.dev

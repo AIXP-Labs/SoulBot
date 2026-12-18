@@ -4,16 +4,15 @@ from types import SimpleNamespace as NS
 
 import pytest
 from tests.test_server.test_supply_wait import supply_flow
+from tests.helpers.engine_run_fixture import write_recovery_index
 from lib import engine_core as ec, stop_flow
 from soulbot import engine_hooks as eh
 from soulbot.supply_wait import SupplyWaiter
 
 
 def make_gate(tmp_path, *, resolved=False):
-    cache=tmp_path/'cache'
-    (cache/'_public').mkdir(parents=True)
-    index=dict(engine_version=ec.ENGINE_VERSION,session_id='s1',trace_id='t1',user_language='zh',run_state='RUNNING')
-    (cache/'_index.json').write_text(json.dumps(index),encoding='utf-8')
+    cache=tmp_path/'.execution_cache'/'1'
+    write_recovery_index(cache, session='s1', trace_id='t1', started_at='2026-09-16T08:28:39.171Z')
     stop=dict(stop_id='stop-1',state='GATED',gate=dict(question_id='q1',state='ANSWERED' if resolved else 'WAITING',source='execution_doubt'))
     life=dict(session_id='s1',trace_id='t1',user_id='u1',stop=None if resolved else stop,stops=[stop] if resolved else [])
     if resolved:
@@ -32,7 +31,7 @@ async def test_real_engine_failure_never_becomes_new_model_task(tmp_path,monkeyp
     monkeypatch.setattr(supply_flow,'host_answer',lambda *a,**k:(_ for _ in ()).throw(PermissionError('held')))
     monkeypatch.setattr(eh,'_last_user_text',lambda *a:'1')
     assert not hasattr(supply_flow,'QUESTION_SOURCES')
-    ctx=NS(session=NS(id='s1'),run_config=NS(context={}),invocation_id='i1',agent=NS(model='fixture'))
+    ctx=NS(session=NS(id='s1',user_id='u1'),run_config=NS(context={}),invocation_id='i1',agent=NS(model='fixture'),human_turn=True)
     result=await eh.build_engine_question_callback(tmp_path,'Soul_Agent')(ctx)
     assert result and '普通新任务' in result.parts[0].text
     assert ('已经保存' if resolved else '仍暂停') in result.parts[0].text

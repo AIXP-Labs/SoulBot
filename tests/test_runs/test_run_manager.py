@@ -100,6 +100,25 @@ async def manager(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_registration_notification_failure_keeps_run_and_redacts_error(manager, caplog):
+    async def fail_publish(_event):
+        raise RuntimeError("SYNTHETIC_PRIVATE_EVENT")
+
+    runner = BlockingRunner()
+    runner.bus = SimpleNamespace(publish=fail_publish)
+    key = SessionKey("app", "user", "session")
+    run = await manager.start_run(
+        runner=runner, key=key, message="hello", source_channel="web", run_config=RunConfig(streaming=True),
+    )
+    runner.release.set()
+    completed = await wait_for_status(manager, run.run_id, key, RunStatus.COMPLETED)
+    assert completed.last_seq == 2
+    records = [r for r in caplog.records if "Run registration notification failed" in r.getMessage()]
+    assert len(records) == 1 and records[0].exc_info is None
+    assert "SYNTHETIC_PRIVATE_EVENT" not in caplog.text
+
+
+@pytest.mark.asyncio
 async def test_detaching_subscriber_does_not_cancel_runner(manager):
     runner = BlockingRunner()
     key = SessionKey("app", "user", "session")

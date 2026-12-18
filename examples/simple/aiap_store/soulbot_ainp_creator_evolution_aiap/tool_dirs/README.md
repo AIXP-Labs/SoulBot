@@ -9,20 +9,24 @@ provide the reference material used by this package.
 
 ## Bundled release checks
 
+Run the package checks without running the example programs or their tests.
+
 ```bash
-python -B tool_dirs/ainp.py doctor --include-tests --json
+python -B tool_dirs/ainp.py doctor --json
+```
+
+To inspect individual results, run the corresponding checks separately.
+
+```bash
 python -B tool_dirs/ainp_validate.py examples/file_family/whitepaper.generation.json
 python -B tool_dirs/ainp_validate.py examples/file_family/high_risk_likeness.generation.json --mode release
 python -B tool_dirs/ainp_validate.py examples/aikp_navigator_aiap_ainp/ainp/references/reference_manifest.json
 python -B tool_dirs/ainp_report_check.py examples/file_family/whitepaper.generationreport.json
 python -B tool_dirs/ainp_release_check.py examples/whitepaper_ainp/ainp/whitepaper.generation.json --report examples/whitepaper_ainp/ainp/whitepaper.generationreport.json --project-root examples/whitepaper_ainp
 python -B tool_dirs/ainp_project_check.py examples/whitepaper_ainp
-python -B examples/slugify_cli_ainp/slugify_cli/tests/test_slugify_cli.py
-python -B examples/aikp_navigator_aiap_ainp/aikp_navigator_aiap/tests/test_resolve_topic.py
 python -B tool_dirs/ainp_rehash.py examples/slugify_cli_ainp --check
 python -B tool_dirs/ainp_project_check.py examples/slugify_cli_ainp
 python -B tool_dirs/ainp_project_check.py examples/aikp_navigator_aiap_ainp
-python -B tool_dirs/ainp_validate.py --previous old.generation.json --current new.generation.json
 ```
 
 ## ainp.py — unified CLI + doctor
@@ -36,9 +40,20 @@ python -B tool_dirs/ainp.py project-check examples/slugify_cli_ainp
 `ainp.py` forwards subcommands to the tools next to it. Relative inputs passed
 to a subcommand use the caller's working directory. `ainp doctor` checks the
 installed package's required files, bundled examples, reports, release gates,
-hashes and local Markdown links. Add `--include-tests` to run the bundled unit
-tests with the standard library. `--include-pytest` runs pytest in `examples/`
-if pytest is already installed. These checks cover local structure and integrity.
+hashes and local Markdown links. These checks cover local structure and integrity.
+
+### Optional example tests
+
+Only run tests in a trusted copy. They execute example code with your account's
+permissions. Add `--include-tests` to the doctor command to run both bundled
+unit tests, or run either test directly.
+
+```bash
+python -B examples/slugify_cli_ainp/slugify_cli/tests/test_slugify_cli.py
+python -B examples/aikp_navigator_aiap_ainp/aikp_navigator_aiap/tests/test_resolve_topic.py
+```
+
+With pytest installed, `--include-pytest` runs pytest in `examples/`.
 
 ## ainp_validate.py — file-family rules (G1–G16, FB1, SP1, SP2, P11 manifest)
 
@@ -48,6 +63,9 @@ python -B tool_dirs/ainp_validate.py --previous old.generation.json --current ne
 python -B tool_dirs/ainp_validate.py plan.generation.json --high-risk-types path/to/high_risk_types.v1.0.0.json
 python -B tool_dirs/ainp_validate.py project/ainp/references/reference_manifest.json
 ```
+
+For G12, replace `old.generation.json` and `new.generation.json` with the
+previous and current versions of your plan. These files are not bundled.
 
 The validator can check a standalone `ainp.v1.0.0.reference_manifest` file:
 bundled JSON Schema/profile shape, reference ids, local `ainp/references/`

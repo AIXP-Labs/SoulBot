@@ -8,7 +8,13 @@ Examples are split by package style:
 - `slugify_cli_ainp/` contains a complete program-generation project package with source, tests, README, report and feedback.
 - `aikp_navigator_aiap_ainp/` contains a complete AIAP-package generation example governed by AINP.
 
-All file-family examples pass `tools/ainp_validate.py` (default mode) and their JSON Schemas (`additionalProperties: false`). Intentional WARNs are part of the demonstration:
+Run the bundled [validator](../tool_dirs/ainp_validate.py) from the Creator package root. For example, check the standalone whitepaper plan with:
+
+```bash
+python -B tool_dirs/ainp_validate.py examples/file_family/whitepaper.generation.json
+```
+
+The examples below include intentional warnings. A successful default check does not imply release approval.
 
 | File | Demonstrates |
 |---|---|

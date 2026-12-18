@@ -70,8 +70,8 @@ _VERIFY_ENVIRONMENT_CODE = (
 
 # LLM CLI tools and their check commands
 LLM_TOOLS = [
-    ("Claude ACP", "claude-agent-acp", 'npm install -g "@agentclientprotocol/claude-agent-acp@>=0.109.0"'),
-    ("Codex ACP", "codex-acp", 'npm install -g "@agentclientprotocol/codex-acp@>=2.8.0"'),
+    ("Claude ACP", "claude-agent-acp", 'npm install -g "@agentclientprotocol/claude-agent-acp@>=0.118.1"'),
+    ("Codex ACP", "codex-acp", 'npm install -g "@agentclientprotocol/codex-acp@>=2.16.1"'),
     ("OpenCode", "opencode", "npm install -g opencode-ai"),
     ("Gemini CLI", "gemini", "npm install -g @google/gemini-cli"),
 ]

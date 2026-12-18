@@ -241,18 +241,15 @@ Total: 12 (main) + 8 + 11 + 9 + 9 + 8 + 5 + 9 = 71 nodes across 8 modules.
 
 ### Tool Directories (Pattern E)
 
-```
-tool_dirs/
-  README.md              -- Tool directory overview, interface description, security constraints
-  mcp_server.json        -- Declarative MCP server manifest (static; mirrors the discovery card)
-.well-known/
-  mcp/
-    server-card.json     -- Static MCP Server Card (SEP-2127), served at /.well-known/mcp/server-card.json
-```
+This Store copy contains [the tool directory guide](tool_dirs/README.md)
+and [the static MCP manifest](tool_dirs/mcp_server.json). The manifest
+declares four tools (`start_cognitive_cycle`, `inspect_state`, `trigger_sleep`
+and `inject_stimulus`) and the memory resources.
 
-Tool directories provide MCP Server Card discovery for external tooling integration. Each tool_dirs/ entry follows AIAP Protocol Pattern E conventions for package-level tool declarations. The tool_dirs directory enables automated discovery of the tool surface by MCP-compatible runtimes.
-
-**v2.36.0 (A1) — claim made real (closes Y1).** The `tool_dirs/` directory and the MCP Server Card are now materialized on disk, reconciling the prior `agent_card.json` `tool_dirs` declaration with a backing artifact. The discovery card follows **SEP-2127** at the canonical path `/.well-known/mcp/server-card.json` (NOT the stale SEP-1649 `/.well-known/mcp.json`) and advertises 4 tools (start_cognitive_cycle, inspect_state, trigger_sleep, inject_stimulus) plus the memory resources. **Honest scope:** this is **static discovery metadata only** — no live MCP JSON-RPC/SSE runtime is bundled, and the card carries a `_freshness` annotation because SEP-2127 is still draft/RC as of 2026-06-14 (RC target mid-2026). The card MUST be read as discovery metadata, not as proof of a reachable MCP server.
+The v2.36.0 (A1) metadata names `/.well-known/mcp/server-card.json` as the
+discovery path. Its `_freshness` entry records the SEP-2127 review on
+2026-06-14. This Store copy includes neither a separate discovery card
+nor a live MCP service.
 
 ### Memory Architecture (Pattern E)
 

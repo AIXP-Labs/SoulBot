@@ -12,6 +12,7 @@ from sse_starlette.sse import EventSourceResponse
 
 from ...agents.invocation_context import RunConfig
 from ...engine_identity import EngineOwnershipError, EngineOwnerStorageError, claim_context, engine_session_lock, host_cache_path_safe
+from ...input_origin import _interactive_run_config
 from ...runs import (
     ActiveRunError, RunDeletionCapacityError, RunDeletionReconciliationPendingError, RunNotFoundError,
     RunOwnershipError, TerminalReconciliationPendingError,
@@ -186,7 +187,10 @@ def create_session_router(
                         key=key,
                         message=message,
                         source_channel="web",
-                        run_config=RunConfig(
+                        run_config=_interactive_run_config(
+                            runner,
+                            user_id=key.user_id,
+                            session_id=key.session_id,
                             streaming=streaming,
                             context={
                                 "channel": "web",

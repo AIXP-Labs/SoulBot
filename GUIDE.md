@@ -2,10 +2,24 @@
 
 > Python 3.11+ | 通过 ACP CLI 子进程接入 LLM | 由 SoulRun 执行 AISOP、AIAP、AISP
 
+本指南对应 1.0.1 源码候选。软件源提供该版本后，在 Python 3.11+ 独立环境中安装并创建代理。
+
 ```bash
-python -m pip install -e ".[sqlite]"
-soulbot web --agents-dir examples/simple
+python -m pip install "soulbot[sqlite]>=1.0.1"
+mkdir soulbot-agents
+cd soulbot-agents
+soulbot create my_agent
+python -B my_agent/aiap/aiap_list.py --check
+python -B my_agent/aisp/aisp_list.py --check
 ```
+
+按[安装说明](INSTALL.md)安装并登录选定的 ACP 后端，在 `my_agent/.env` 中选择模型并核对 `ACP_AUTO_APPROVE=false`。从 `soulbot-agents` 目录启动网页。
+
+```bash
+soulbot web --agents-dir . --no-telegram
+```
+
+下文涉及 `start.py`、`examples/`、`frontend/` 或 `tools/` 的命令需在独立源码副本中执行。
 
 ---
 
@@ -24,7 +38,7 @@ SoulBot 是一个 Python AI Agent 框架。它既可以运行普通 `LlmAgent`�
 - **工具系统**：将带类型标注的 Python 函数自动包装为 LLM 工具
 - **多通道接入**：终端 CLI、Web Dev UI、API Server 和 Telegram Bot
 - **流式输出**：Web 使用 SSE，Telegram 使用增量消息更新
-- **持久化与可观测性**：SQLite 会话、定时任务、消息和历史存储，可选 OpenTelemetry
+- **持久化与可观测性**：SQLite 会话、定时任务、消息和历史存储，可选 OpenTelemetry 导出
 
 AISOP 让控制流与治理约束更明确、更可审计，并提高可复现性；LLM 输出本身仍取决于 CLI、模型、provider 和会话状态，不应描述为完全确定性。
 
@@ -75,6 +89,7 @@ SoulBot/
 │   ├── Soul_Agent/           # 完整示例 Agent
 │   ├── aiap_store/           # 本地 AIAP 库
 │   ├── aisp_store/           # 本地 AISP 库
+│   ├── ainp_store/           # 本地 AINP 库
 │   └── data/                 # 运行时 SQLite 与 span 数据
 ├── tests/                    # SoulBot 核心回归测试
 ├── tools/                    # 维护与运维工具
@@ -92,9 +107,11 @@ ACP provider 客户端与连接池由独立上游库 `soulacp` 提供，SoulBot 
 
 ### 3.1 基础安装
 
-先确认批准来源可解析 `soulacp>=0.2.7` 和 `soulrun>=1.0.1`。任一必需发行包不可用时应停止安装。公开索引的可用性和本地 wheel 的资格分别核实。
+先确认批准来源可解析 `soulacp>=0.2.7` 和 `soulrun>=1.0.4`。任一必需发行包不可用时应停止安装。公开索引的可用性和本地 wheel 的资格分别核实。
 
-仓库根 `uv.lock` 用于开发和测试，解析公开的 SoulACP 0.2.7 与 SoulRun 1.0.1。pip 源码安装按 `pyproject.toml` 解析。归档锁保留对应历史快照。生产维护依据正式发行证明、对应恢复工件及运维记录。 见[依赖及锁政策](DEPENDENCIES_CN.md)。
+仓库根 `uv.lock` 用于开发和测试，解析公开的 SoulACP 0.2.7 与 SoulRun 1.0.4。pip 源码安装按 `pyproject.toml` 解析。归档锁保留对应历史快照。生产维护依据正式发行证明、对应恢复工件及运维记录。见[依赖及锁政策](DEPENDENCIES_CN.md)。
+
+以下两个安装命令按用途选一个。仅用于开发和测试时再装开发依赖。
 
 ```bash
 git clone https://github.com/AIXP-Labs/SoulBot.git
@@ -142,12 +159,12 @@ python -m pip check
 | 工具 | 安装命令 | 认证方式 |
 |---|---|---|
 | [Claude Code](https://docs.anthropic.com/en/docs/claude-code/getting-started)（可选覆盖） | 使用 `CLAUDE_CODE_EXECUTABLE` 指定兼容 CLI | 为实际选中的 CLI 登录 |
-| [Claude Agent ACP](https://www.npmjs.com/package/@agentclientprotocol/claude-agent-acp)（Claude 后端必需） | `npm install -g "@agentclientprotocol/claude-agent-acp@>=0.114.0"` | `claude-agent-acp --cli auth login` |
-| [Codex ACP](https://www.npmjs.com/package/@agentclientprotocol/codex-acp) | `npm install -g "@agentclientprotocol/codex-acp@>=2.13.0"` | `codex-acp cli login` |
+| [Claude Agent ACP](https://www.npmjs.com/package/@agentclientprotocol/claude-agent-acp)（Claude 后端必需） | `npm install -g "@agentclientprotocol/claude-agent-acp@>=0.118.1"` | `claude-agent-acp --cli auth login` |
+| [Codex ACP](https://www.npmjs.com/package/@agentclientprotocol/codex-acp) | `npm install -g "@agentclientprotocol/codex-acp@>=2.16.1"` | `codex-acp cli login` |
 | [OpenCode](https://opencode.ai/docs/) | `npm install -g opencode-ai` | `opencode auth login`，取决于 provider |
 | [Gemini CLI](https://geminicli.com/docs/get-started/installation/) | `npm install -g @google/gemini-cli` | [个人 Gemini CLI 访问](https://developers.google.com/gemini-code-assist/docs/deprecations/code-assist-individuals)已退役，使用受支持的 [Gemini API Key](https://geminicli.com/docs/get-started/authentication/#use-gemini-api-key)或 [Vertex AI](https://geminicli.com/docs/get-started/authentication/#use-vertex-ai)凭据 |
 
-Claude 和 Codex 的安装命令沿用 SoulACP 0.2.7 的建议。两种适配器各自内嵌 CLI，只升级全局 `claude` 或 `codex` 不会升级适配器；详见 [DEPENDENCIES_CN.md](DEPENDENCIES_CN.md)。
+Claude 和 Codex 的适配器经 SoulACP 启动，各自内嵌 CLI。只升级全局 `claude` 或 `codex` 不会升级适配器；详见 [DEPENDENCIES_CN.md](DEPENDENCIES_CN.md)。
 
 启动器使用 SoulACP 公共 Provider 探测函数确认连接器入口；Claude 的 `claude-agent-acp` / `claude-code-acp` 别名规则由 SoulACP 维护，SoulBot 不另建一份规则。
 
@@ -169,7 +186,6 @@ if (-not (Test-Path -LiteralPath $envFile)) {
     Copy-Item -LiteralPath examples\simple\Soul_Agent\.env.example -Destination $envFile -ErrorAction Stop
 }
 python start.py --check
-python start.py
 ```
 
 macOS/Linux：
@@ -179,26 +195,23 @@ if [ ! -e examples/simple/Soul_Agent/.env ]; then
   cp examples/simple/Soul_Agent/.env.example examples/simple/Soul_Agent/.env
 fi
 python start.py --check
-python start.py
 ```
 
-`--check` 验证当前仓库包来源、核心运行时、CLI 与 Agent 发现，并以进程退出码表达结果。默认 Web 地址为 <http://127.0.0.1:2026>。
+`--check` 验证当前仓库包来源、核心运行时、CLI 与 Agent 发现，并以进程退出码表达结果。默认 Web 地址为 <http://127.0.0.1:2026>。 检查不发模型请求，不能验证登录、用量或真实任务。确认配置和检查结果后再启动；打开既有 Agent 可能恢复定时任务、心跳或已有状态。仅关闭 Telegram 不会禁用这些后台行为。
 
 默认端口被占用时，交互式 `start.py` 会显示占用者分类并提供三项选择：建议空闲端口、
-替换受管理 SoulBot、安全退出（默认）。后台、CI 或重定向 stdin 不显示菜单，应显式使用：
+替换受管理 SoulBot、安全退出（默认）。只试用网页时，不接管或自动换用端口；检查通过后执行：
 
 ```bash
-python start.py --on-port-conflict next
-python start.py --on-port-conflict replace
-python start.py --on-port-conflict replace --force-replace
-python start.py --on-port-conflict exit
+python start.py --no-telegram --on-port-conflict exit
 ```
 
 `replace` 只接受由同一启动器登记、带随机实例令牌的 SoulBot Web 进程，并先通过控制文件
 请求 Uvicorn 优雅退出。`--force-replace` 也不会放宽身份校验；PID、端口、命令或令牌变化
-都会拒绝强杀。未知端口占用者必须由操作者在系统层另行核验。选择建议端口启动第二个
-SoulBot 时仍会共享 `agents-dir` 下的 Session、调度与运行数据，不构成运行时隔离；启动器
-会默认关闭第二个 Telegram polling，除非显式传入 `--telegram`。
+都会拒绝强杀。未知端口占用者必须由操作者在系统层另行核验。
+`--on-port-conflict next` 只换端口；使用同一 `agents-dir` 仍会共享 Session、调度和运行数据。
+只有占用方已核实是受管 SoulBot、选择下一端口且未显式指定 `--telegram` 时，启动器才自动关闭第二个 Telegram 轮询。
+并行验证要另用独立的 Agent 目录、配置和存储。
 
 ### 4.2 创建 Agent
 
@@ -210,6 +223,7 @@ soulbot create my_agent
 
 ```text
 my_agent/
+├── __init__.py                      # Python 包入口
 ├── agent.py                         # 普通轮委托 SoulRun；Host heartbeat 独立分支
 ├── .env                             # 本地运行配置，不应提交密钥
 ├── .env.example                     # 可跟踪的配置模板
@@ -233,7 +247,7 @@ my_agent/
 
 ### 4.3 选择 LLM 后端
 
-生成的 `.env` 默认启用 Claude，公开模板的 Claude 和 Codex 模型分别为 `claude-acp/claude-opus-5-5` 和 `codex-acp/gpt-6.2-sol`。下面示例切换到 Codex：
+生成的 `.env` 默认启用 Claude，公开模板的 Claude 和 Codex 模型分别为 `claude-acp/claude-opus-5-5` 和 `codex-acp/gpt-6.2-sol`。当前入口在所选后端的模型变量缺失、为空或只含空白时使用对应的模板默认值。显式指定的模型 ID 优先。更新模板不会改写既有 Agent 配置。下例将后端切换到 Codex。
 
 ```env
 # 仅允许一个后端为 true
@@ -253,16 +267,18 @@ OPENCODE_MODEL=opencode-acp/opencode/claude-opus-5
 GEMINI_MODEL=gemini-acp/gemini-3-flash-preview
 ```
 
-模型别名是否有效由 CLI 与账号决定。完整的 Codex reasoning、sandbox、approval、network 配置见生成的 `.env.example`。
+模型是否可用由实际 CLI 与账号决定。公开模板不预设 Codex 沙箱、审批和网络权限。配置前请阅读第 10.2 节，并核对连接器实际接受的设置。
 
 ### 4.4 运行 Agent
+
+以下入口按需选一个。Telegram 另需相应依赖、凭据与访问限制。
 
 ```bash
 # 终端交互
 soulbot run my_agent
 
 # Web Dev UI；父目录中可放置多个 Agent
-soulbot web --agents-dir .
+soulbot web --agents-dir . --no-telegram
 
 # Telegram Bot
 soulbot telegram my_agent
@@ -290,14 +306,14 @@ soulbot create --help
 本机自定义端口：
 
 ```bash
-soulbot web --agents-dir examples/simple --host 127.0.0.1 --port 8080
+soulbot web --agents-dir examples/simple --host 127.0.0.1 --port 8080 --no-telegram
 ```
 
 普通 `soulbot web` 默认提供已构建的静态 UI，且不会安装 npm 依赖。仅在独立开发副本中启用 `--frontend-watch` 或 `SOULBOT_FRONTEND_WATCH`。在独立 Python 环境中为该副本做 editable 安装，并使用独立的 Agent 目录、运行数据和端口。先运行 `npm --prefix frontend ci`，watcher 会使用本地 Vite，重建该副本的 `src/soulbot/server/static/`。需要显式关闭时使用 `--no-frontend-watch`。 以下以隔离副本自己的 `examples/simple` 为例，先确认端口 8081 空闲。
 
 ```bash
 npm --prefix frontend ci
-soulbot web --agents-dir examples/simple --port 8081 --frontend-watch
+soulbot web --agents-dir examples/simple --port 8081 --frontend-watch --no-telegram
 ```
 
 缺少前端依赖时 CLI 会提示，继续提供现有静态 UI。
@@ -316,7 +332,7 @@ soulbot web --agents-dir examples/simple --telegram
 soulbot web --agents-dir examples/simple --no-telegram
 ```
 
-绑定非回环地址前必须设置至少 32 个字符的 `SOULBOT_API_KEY`，否则 CLI 会拒绝启动。远程绑定示例见第九节。
+绑定非回环地址前须先配置 `SOULBOT_API_KEY`。限制和示例见第九节。
 
 `web` 与 `api-server` 使用同一套后端装配：Agent registry、SQLite Session/History、Schedule、Message、Heartbeat、EventBus、CommandExecutor 和 provider Session store。`api-server` 不是功能削减版，只是不挂载 Dev UI，也不会自动启动 Telegram。
 
@@ -331,7 +347,7 @@ from soulbot.agents import LlmAgent
 
 root_agent = LlmAgent(
     name="my_agent",
-    model="codex-acp/gpt-5.6",
+    model="codex-acp/gpt-6.2-sol",
     instruction="你是一个友好的助手。",
     include_contents="current_turn",
 )
@@ -342,6 +358,13 @@ ACP CLI 通常维护自身会话记忆，因此推荐 `include_contents="current
 ### 6.2 带工具的 Agent
 
 工具参数的 nullable、required 和严格类型校验是三个独立概念；Pydantic 输入不承诺自动转换字符串数字。同步 worker 未结束时，非并发安全工具进入 `TOOL_EXECUTION_PENDING` 会停止 invocation，不继续调用模型、重试业务或宣称线程已被杀死。完整合同见[工具指南](docs/guide/01-function-call-guide.md#超时行为)。
+
+下面的 Python 工具示例选用 Claude。Codex 的 AISP Host 路径还要求 `prompt_format="aisp_host"`、已核验的策略资产及工具声明，并由适配器报告所需的 HTTP MCP 和 `systemPrompt` 支持。切换前请核对[原生工具桥合同](docs/guide/03-acp-native-tool-bridge.md)。
+
+还有一条独立的 [Codex 受限 SoulRun 调用路径](docs/guide/03-acp-native-tool-bridge.md#codex-soulrun-command)。
+它要求网页请求已进入 SoulRun 执行流程，且最终没有工具声明。请先核对运行时注入的
+`search_history` 和 Agent 转移工具。仅看 Agent 源码中有没有传 `tools` 无法判断走哪条路径。
+不要为了切换路径而移除工具或放宽权限。
 
 ```python
 from soulbot.agents import LlmAgent
@@ -359,7 +382,7 @@ def add(left: float, right: float) -> dict:
 
 root_agent = LlmAgent(
     name="tool_agent",
-    model="codex-acp/gpt-5.6",
+    model="claude-acp/claude-opus-5-5",
     instruction="你可以查询天气和执行加法。",
     tools=[get_weather, add],
     include_contents="current_turn",
@@ -421,16 +444,16 @@ Session保存。动态instruction不
 | `aisp/*_aisp/aisp.aisop.json` | AISP 技能入口与 `aisp_contract` |
 | `heartbeat.aisp.aisop.json` | Host 内部 Heartbeat 程序；默认 `recurring_tasks` 为空 |
 
-`aiap/aiap_list.py` 与 `aisp/aisp_list.py` 默认扫描并输出清单，`--check` 只读核验生成文件，`--json` 写入索引。SoulRun 加载对应 Agent 的注册表且目录可写时会尝试刷新缺失的索引。安装包或技能时请复制完整目录。
+`aiap/aiap_list.py` 与 `aisp/aisp_list.py` 默认扫描并输出清单，`--check` 只读核验生成文件，`--json` 写入索引。扫描跳过缺少入口文件的目录。现有入口的 JSON 若含重复键、非有限数值或语法错误，扫描会报错并保留已有索引。索引一致只说明发现信息匹配，请另行核对技能声明的资源。SoulRun 加载对应 Agent 的注册表且目录可写时会尝试刷新缺失的索引。安装包或技能时请复制完整目录。
 
-执行器对 `enforced_by` 绑定的契约红线执行硬门校验，违约会产生 `HARD_FAIL`。多个专用候选同时匹配且用户未明确指定时，路由会列出候选并询问用户，而不是静默代选。
+SoulRun 执行 AISOP，并按已安装执行器的合同校验流程状态、节点转换和已绑定的人类待答门。只有执行器实际支持并绑定的机制才能执行相应的门或红线。请依据运行回执确认实际执行的检查、停止和人类处置结果，并单独核对原生工具的系统权限。多个专用候选同时匹配且用户未明确指定时，路由会列出候选并询问用户。
 
 ### 6.4 多 Agent 路由
 
 ```python
 from soulbot.agents import LlmAgent
 
-MODEL = "codex-acp/gpt-5.6"
+MODEL = "claude-acp/claude-opus-5-5"
 
 billing = LlmAgent(
     name="billing",
@@ -470,7 +493,7 @@ root_agent = LlmAgent(
 ```python
 from soulbot.agents import LlmAgent, SequentialAgent
 
-MODEL = "codex-acp/gpt-5.6"
+MODEL = "codex-acp/gpt-6.2-sol"
 
 analyzer = LlmAgent(
     name="analyzer",
@@ -526,7 +549,7 @@ def after_model(ctx, response):
 
 root_agent = LlmAgent(
     name="agent",
-    model="codex-acp/gpt-5.6",
+    model="codex-acp/gpt-6.2-sol",
     instruction="你是一个助手。",
     before_model_callback=before_model,
     after_model_callback=after_model,
@@ -563,7 +586,7 @@ def remember_preference(value: str, tool_context: ToolContext) -> dict:
 
 root_agent = LlmAgent(
     name="memory_agent",
-    model="codex-acp/gpt-5.6",
+    model="claude-acp/claude-opus-5-5",
     instruction="用户偏好：{preference}",
     tools=[remember_preference],
 )
@@ -640,7 +663,7 @@ python -m pip install -e ".[telegram,sqlite]"
 
 1. 在 Telegram 中打开 `@BotFather`。
 2. 发送 `/newbot` 并创建 Bot。
-3. 将 Token 和允许使用 Bot 的用户 ID 写入私有 `.env`。
+3. 将 Token 和允许使用 Bot 的用户 ID 写入该代理的私有 `.env`。单独运行 `soulbot telegram` 时，启动检查从进程环境或该代理目录读取 Token。若已单独轮询同一 Bot，启动 Web 时加 `--no-telegram`，避免两个进程争用。
 
 ```env
 TELEGRAM_BOT_TOKEN=your-token
@@ -675,16 +698,16 @@ soulbot web --agents-dir examples/simple
 | `/help` | 显示当前模式下的全部可用命令 |
 | `/clear` | 保留旧 Session 并开始新 Session |
 | `/history` | 查看当前 Session 历史 |
-| `/sessions` | 列出当前 CLI 下的 Session |
+| `/sessions [page]` | 列出当前 Agent 的会话，每页 20 条 |
 | `/new` | 创建新 Session |
 | `/session <number>` | 切换 Session |
 | `/load_history` | 将近期历史导入当前 Session |
-| `/agents` | 显示 Agent 选择按钮 |
-| `/agent <name>` | 切换到指定 Agent |
+| `/agents` | 多 Agent 模式下显示选择按钮 |
+| `/agent <name>` | 多 Agent 模式下切换到指定 Agent |
 
 ### 7.4 行为说明
 
-- 使用长轮询接收消息，通过 `Runner.run(stream=True)` 执行
+- 使用长轮询接收消息，由 `SessionRunManager` 以 `RunConfig(streaming=True)` 发起流式运行。
 - ACP 内容按原始顺序增量投递，不过滤、不重排；命令与管理回复使用 Telegram HTML
 - 使用编辑消息实现约 5 秒粒度的增量输出，遇到 Telegram rate limit 时按服务端完整 `retry_after` 退避，不截短后提前重试
 - 长内容按保守阈值切分，避免超过 Telegram 的 4096 字符限制
@@ -702,13 +725,13 @@ soulbot web --agents-dir examples/simple
 
 ## 八、定时任务与 Heartbeat
 
-SoulBot 通过回复中的 `<!--SOULBOT_CMD:-->` 指令创建和管理任务。
+SoulBot 解析模型输出中的调度指令，如 `<!--SOULBOT_CMD:{"service":"schedule","action":"list"}-->`。指令仍属于消息文本，不要写入密钥。详见 [CMD 指南](docs/guide/02-soulbot-cmd-guide.md)。
 
-命令体必须是严格 JSON：重复 object key、`NaN`、`Infinity` 和 `-Infinity` 都会被拒绝，不能依赖 Python JSON 解析器的宽松扩展。只有显式注册在 CommandExecutor allowlist 中的 service/action 可以执行。`timeout` 只接受大于零的有限数字，且在创建 action coroutine 之前完成校验。同步 action 会在线程池中运行，异步 action 直接 await，二者受同一调用超时约束；但线程超时不能强制终止已经运行的同步函数，因此 deadline 超时结果包含 `outcome_unknown: true`，调用方不得自动重试非幂等 action。同步 action 的迟到异常和 awaitable 使用与 FunctionTool 相同的观察、脱敏和处置路径；action 自身抛出的 `TimeoutError` 保留为普通 action 失败，不与 CommandExecutor deadline 混淆。具有外部副作用的 action 仍应自行设置 I/O 超时并设计幂等键或可核验的完成状态。
+命令体必须是严格 JSON：重复 object key、`NaN`、`Infinity` 和 `-Infinity` 都会被拒绝，不能依赖 Python JSON 解析器的宽松扩展。标准入口为内置服务限制可调用的 action。注册自定义服务时应显式传入最小 `actions` 集合，省略时兼容路径可调用服务的公开方法。`timeout` 只接受大于零的有限数字，且在创建 action coroutine 之前完成校验。同步 action 会在线程池中运行，异步 action 直接 await，二者受同一调用超时约束；但线程超时不能强制终止已经运行的同步函数，因此 deadline 超时结果包含 `outcome_unknown: true`，调用方不得自动重试非幂等 action。同步 action 的迟到异常和 awaitable 使用与 FunctionTool 相同的观察、脱敏和处置路径；action 自身抛出的 `TimeoutError` 保留为普通 action 失败，不与 CommandExecutor deadline 混淆。具有外部副作用的 action 仍应自行设置 I/O 超时并设计幂等键或可核验的完成状态。
 
 - `OnceTrigger`：执行一次
 - `IntervalTrigger`：注册后首次立即执行，之后按 `seconds`/`minutes`/`hours` 间隔执行
-- `CronTrigger`：按 server local time 的 `minute`、`hour`、`day_of_week` 字段执行；不是任意 crontab 表达式
+- `CronTrigger` 支持 `minute`、`hour`、`day_of_week` 字段。默认或指定 `timezone="local"` 时按服务器本地时间执行。需固定业务时区时，显式设置 IANA 名称，如 `timezone="America/New_York"`。不接受任意 crontab 表达式。
 - 支持 `from_agent` 与 `to_agent` 跨 Agent 调度
 - 调度结果通过 `schedule.executed` EventBus 事件回传
 - `heartbeat.aisp.aisop.json` 定义 Agent 的 Heartbeat 蓝图
@@ -742,7 +765,7 @@ Schedule 与 Agent Message 会在创建时提取并持久化一个内部 W3C tra
 ## 九、Web Dev UI 与 API
 
 ```bash
-soulbot web --agents-dir examples/simple
+soulbot web --agents-dir examples/simple --no-telegram
 # 浏览器打开 http://127.0.0.1:2026
 ```
 
@@ -756,23 +779,23 @@ soulbot web --agents-dir examples/simple
 
 ### 9.1 远程绑定
 
-本机回环地址默认开放。绑定 `0.0.0.0` 或其他非回环地址时，必须设置至少 32 个字符的 `SOULBOT_API_KEY`。
+默认只在本机试用。绑定 `0.0.0.0` 或其他非回环地址须先设置 `SOULBOT_API_KEY`（32 至 4096 个字符，不含空白或控制字符）。下例只为当前终端生成临时密钥，不在已配置的服务终端执行。远程访问还需限制来源并保护传输，不要在 URL 或日志中传递密钥。
 
 PowerShell：
 
 ```powershell
-$env:SOULBOT_API_KEY = "replace-with-a-long-random-secret"
-soulbot web --agents-dir examples/simple --host 0.0.0.0
+$env:SOULBOT_API_KEY = (& python -c "import secrets; print(secrets.token_urlsafe(32))")
+soulbot web --agents-dir examples/simple --host 0.0.0.0 --no-telegram
 ```
 
 macOS/Linux：
 
 ```bash
-export SOULBOT_API_KEY="replace-with-a-long-random-secret"
-soulbot web --agents-dir examples/simple --host 0.0.0.0
+export SOULBOT_API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+soulbot web --agents-dir examples/simple --host 0.0.0.0 --no-telegram
 ```
 
-浏览器 HTTP Basic 用户名为 `soulbot`，密码为该密钥。API 客户端可发送：
+在本机生成随机密钥，将需要留存的值保存在私有密钥管理位置。请勿把实际值写入公开示例或版本控制。浏览器 HTTP Basic 用户名为 `soulbot`，密码为该密钥。API 客户端可发送以下请求头。
 
 ```text
 Authorization: Bearer <key>
@@ -787,7 +810,9 @@ API Key、Basic和Bearer是认证方式，不是传输加密。跨不可信网�
 
 ### 9.2 主要 API 端点
 
-API Server 启动后访问 `/docs` 查看完整、交互式 OpenAPI 文档。以下只是常用入口：
+启用鉴权时，请用已授权的客户端读取 `/openapi.json`，不要把密钥写进地址。
+`/docs` 的交互界面依赖脚本，可能被默认的内容安全策略拦截。遇到空白页面时先检查
+`/openapi.json` 的响应和浏览器控制台。下面列出常用入口。
 
 | 路由 | 方法 | 说明 |
 |---|---|---|
@@ -803,6 +828,8 @@ API Server 启动后访问 `/docs` 查看完整、交互式 OpenAPI 文档。以
 | `/apps/{app}/users/{user}/sessions/{session}/runs/{run}/events` | GET | 按游标重放/跟随 Run Event |
 | `/apps/{app}/users/{user}/sessions/{session}/runs/{run}/cancel` | POST | 显式取消 Run |
 | `/apps/{app}/users/{user}/sessions/{session}/events/stream` | GET | 按完整会话身份订阅事件流 |
+| `/apps/{app}/users/{user}/sessions/{session}/engine/runs` | GET | 查看该会话的引擎记录 |
+| `/apps/{app}/users/{user}/sessions/{session}/engine/runs/{cache}/view` | GET | 按所选记录查看引擎进度 |
 | `/aiap-store/programs` | GET | 远程 AIAP 清单与本地版本 |
 | `/aisp-store/skills` | GET | 远程 AISP 清单与本地版本 |
 | `/agents/{name}/aisops` | GET | Agent 本地 AISOP 清单 |
@@ -815,6 +842,15 @@ API Server 启动后访问 `/docs` 查看完整、交互式 OpenAPI 文档。以
 | `/observability/traces` | GET | 隐私过滤后的 trace 摘要 |
 | `/observability/acp-pools` | GET | 白名单过滤后的 ACP 池状态与策略 |
 | `/observability/session-runs` | GET | 不含 Session 身份或内容的 Run Journal 指标 |
+
+<a id="engine-history"></a>
+
+**网页上看不到执行进度时**
+
+1. 先查 `/health` 和 `/version`，再核对 `/list-apps` 和 `/agents/load-errors`。服务能响应不等于 Agent 已加载，也不能证明模型已登录。
+2. 聊天请求是否完成，看对应的 Session Run 快照和事件。查看程序执行步骤才用 `engine/runs`。两套标识不能互换，一条聊天也不一定运行程序。
+3. 引擎列表默认返回最近 20 条。已核实归属的新会话尚无引擎目录时，返回 `200` 和 `[]` 是正常结果，查询不会替它创建目录。空列表不能说明任务成功或失败。
+4. 用所选行的 `cache_name` 填写路径，随查询带上该行提供的 `source_id` 和 `trace_id`。详情 `404` 表示没有匹配项，`409` 表示不能唯一确定记录。回到原会话刷新列表；不要猜目录、改用其他用户或重发原业务。
 
 Store 内容、Python 工具和 Plugin 可能以 SoulBot 进程权限执行本地代码，只应安装经过审查的可信内容。
 
@@ -868,11 +904,22 @@ Web `.env` 编辑接口最多读取或写入 10,000 bytes，只接受 UTF-8 普�
 
 ## 十、环境变量参考
 
-Web/API 宿主先读取进程环境，再由 `--agents-dir` 下的共享 `.env` 和可验证的 SoulBot 仓库根 `.env` 依次补齐。Telegram、会话 Run 保留和遥测设置属于宿主配置。Agent 加载器合并共享配置和该 Agent 的 `.env`，在导入 Agent 时应用覆盖，完成后恢复宿主环境。后端选择、模型及 Agent 构造时读取的配置可放在 Agent 目录。终端单 Agent 入口先读取 Agent 目录再读取其父目录的 `.env`，保留已有进程环境值。敏感值放在未提交的 `.env` 或进程环境，公开模板使用 `.env.example`。
+Web/API 宿主保留进程环境中已有的值，再从 `--agents-dir` 下的共享 `.env` 和可验证的
+SoulBot 仓库根 `.env` 依次补齐。会话 Run 保留和遥测按宿主设置。Agent 加载器合并共享配置与
+各自的 `.env`，导入时应用覆盖，完成后恢复宿主环境。后端和模型放在 Agent 目录。
+终端单 Agent 入口先读取 Agent 目录再读取父目录的 `.env`，保留已有进程环境值。
+
+Telegram 令牌的查找顺序取决于入口。
+
+- `soulbot web` 从共享及各 Agent 的 `.env` 发现令牌和策略。Agent 的同名字段会覆盖共享值，
+  包括留空的 `TELEGRAM_ALLOWED_USER_IDS`。共用令牌时，合并后的访问策略、代理和超时设置须一致。
+- `soulbot telegram` 在加载父目录配置前就检查令牌。请在进程环境或该 Agent 的私有 `.env` 中设置
+  `TELEGRAM_BOT_TOKEN`。不要把凭据写入公开的 `.env.example`。
 
 ### 10.1 最小配置
 
-宿主进程环境或共享 `.env`：
+Web 集成 Telegram 时，在共享或 Agent 自己的 `.env` 中配置下列字段。只给指定用户开放时，
+填写他们的数值 ID 并保持 `TELEGRAM_ALLOW_ALL_USERS=false`。
 
 ```env
 # Telegram（可选）
@@ -881,8 +928,11 @@ TELEGRAM_ALLOWED_USER_IDS=
 TELEGRAM_ALLOW_ALL_USERS=false
 SOULBOT_TELEGRAM_SHARED_USER=false
 SOULBOT_TELEGRAM_MAX_TRACKED_USERS=10000
+```
 
-# Host 会话 Run 保留策略
+宿主进程环境或共享 `.env` 中的会话 Run 保留策略。
+
+```env
 SOULBOT_RUN_RETENTION_DAYS=30
 ```
 
@@ -895,7 +945,7 @@ CODEX_CLI=false
 OPENCODE_CLI=false
 GEMINI_CLI=false
 
-# Claude 和 Codex 模板默认值，其他 provider 为示例
+# 各后端默认模型 ID，请确认账号可用
 CLAUDE_MODEL=claude-acp/claude-opus-5-5
 CODEX_MODEL=codex-acp/gpt-6.2-sol
 OPENCODE_MODEL=opencode-acp/opencode/claude-opus-5
@@ -909,7 +959,16 @@ SHOW_THOUGHTS=true
 
 `SOULBOT_RUN_RETENTION_DAYS` 控制 `COMPLETED/FAILED/CANCELLED` 的按龄清理，默认30天，`0`关闭按龄清理。`RUNNING/INTERRUPTED` 不因此删除；显式删 Session 会级联删其 Run/Event。完成历史直接展示，活跃 Run 使用快照和实时流，特定不完整历史才恢复 Journal；这是显示恢复而非业务重执。中断/失败/取消状态独立呈报，不拼进 ACP 原文。`GET /observability/session-runs` 只含数量、总字节数、耗时及订阅者计数，不含路径、Session身份或 Event 内容。
 
-`ACP_ENABLE_FALLBACK=false`关闭连接器回退请求；设为true也不能绕过Host对已开始请求、工具或可信策略的重放限制。新生成的配置以 `ACP_AUTO_APPROVE=false` 关闭原生自动批准。显式设置 `ACP_AUTO_APPROVE=true` 会自动批准连接器收到的 permission 请求，不替代CLI自身sandbox/approval配置或操作系统隔离。旧写法`ENABLE_FALLBACK`、`AUTO_APPROVE_PERMISSIONS`不是当前`ACPConfig.from_env()`读取的键，不应依赖它们生效。`SHOW_THOUGHTS=true`是默认值，只适用于接受Provider公开reasoning summary的环境；需要最小披露时设为false并重载Agent，SoulBot会在唯一后端边界隐藏未来新请求中的标准typed thought，同时原样保留全部message。它不控制reasoning effort、费用或执行器语义；旧Session已混入普通Content的thought不做不可靠的追溯清洗。
+`ACP_ENABLE_FALLBACK=false` 关闭连接器回退请求。设为 `true` 时，Host 对已开始请求、原生工具和可信策略的重放限制仍生效。旧写法 `ENABLE_FALLBACK`、`AUTO_APPROVE_PERMISSIONS` 不是当前 `ACPConfig.from_env()` 读取的键。
+
+当前检出源码中，生效的 `ACP_AUTO_APPROVE` 缺失或为空字符串时，SoulBot 将原生自动批准设为 `false`。显式设置仍按原配置优先级，由 SoulACP 解析。使用已发布的 1.0.0 时，请显式设置 `ACP_AUTO_APPROVE=false`。未配置显式权限处理器时，设置为 `true` 允许 SoulACP 自动选择兼容的批准选项。显式权限处理器、原生权限校验、CLI 的沙箱和操作系统权限仍各自生效。
+
+保持 `ACP_AUTO_APPROVE=false` 仍允许已绑定的权限处理器逐次核对精确调用。受限的
+`soulrun_command` 只在满足接入条件时启用。它不授予通用命令执行权限，也不能代替用户确认。
+
+当前源码从受管 ACP 子进程环境移除 `SOULBOT_API_KEY` 和 `TELEGRAM_BOT_TOKEN` 两个宿主凭据，包括通过继承或显式配置传入的值。提供方凭据继续按原配置规则处理。
+
+`SHOW_THOUGHTS=true`是默认值，只适用于接受Provider公开reasoning summary的环境；需要最小披露时设为false并重载Agent，SoulBot会在唯一后端边界隐藏未来新请求中的标准typed thought，同时原样保留全部message。它不控制reasoning effort、费用或执行器语义；旧Session已混入普通Content的thought不做不可靠的追溯清洗。
 
 ### 10.2 Codex 控制项
 
@@ -936,7 +995,7 @@ SHOW_THOUGHTS=true
 
 | 变量 | 说明 |
 |---|---|
-| `SOULBOT_API_KEY` | 非回环绑定必需，至少 32 个字符 |
+| `SOULBOT_API_KEY` | 非回环绑定必需，32 至 4096 个字符，不含空白或控制字符 |
 | `SOULBOT_CORS_ORIGINS` | 显式可信的跨域来源 |
 | `SOULBOT_ALLOWED_HOSTS` | 可选精确 HTTP Host authority 列表；回环默认校验本机绑定与端口，代理部署显式列出公开主机；无通配符 |
 | `SOULBOT_SPANS_FILE` | 本地 JSONL span 路径 |
@@ -1011,40 +1070,52 @@ python -m ruff check src tests tools start.py
 # 文档相对链接、锚点、本机路径和高风险凭据形态
 python -m tools.check_docs
 
-# 只读仓库体积分类；--check 应用于 tracked source 与相对基线增长
+# 检查已提交的 Git 树，不含未提交改动
+python -B -m tools.check_release_privacy --tree HEAD
+
+# 可选的本地体积报告，不属于 CI
 python -m tools.repo_size_report --tracked-only --check
 
 # 指定模块
 python -m pytest tests/test_agents/ -q
 python -m pytest tests/test_connect/ -q
-
-# 仅 Codex live；双标记中的细分授权入口
-python -m pytest -m live_codex tests/e2e/test_e2e_codex_live.py -v --timeout=300
-
-# 所有真实 CLI provider；必须由运行者明确授权并完成 CLI 认证
-python -m pytest -m live tests/e2e/ -v --timeout=300
 ```
 
-仅在独立的开发或打包副本中运行前端构建。Vite 会清空并重建该副本的 `src/soulbot/server/static/`。生产维护按已签发的静态清单交付资源。
+以下命令会向真实服务发送请求。取得授权、完成登录并确认额度后，在独立环境中按范围选一条。
+Codex Runner 测试和 Host 工具授权测试都可用 `SOULBOT_CODEX_LIVE_MODEL` 选模，
+各自默认值为 `codex-acp/gpt-5.6` 和 `codex-acp/default`。后者还要求 pytest 进程显式设置
+`ACP_AUTO_APPROVE=false`。Claude 通用测试使用 `claude-acp/opus`。以上选择独立于 Agent 模板。
+要确认网页会话实际使用的模型及工具，还须核对对应会话的请求和结果。
+
+```bash
+# 仅 Codex live
+python -m pytest -m live_codex tests/e2e/test_e2e_codex_live.py -v --timeout=300
+
+# 全部真实用例，包含上面的 Codex 测试。以下为 Bash 写法。
+ACP_AUTO_APPROVE=false python -m pytest -m live tests/e2e/ -v --timeout=300
+```
+
+仅在独立开发副本中运行前端构建。Vite 会清空输出目录。请为下列命令预留可覆盖的
+`build/web-ui-check/`。省略 `--outDir` 会重建 `src/soulbot/server/static/` 并清掉旧页仍可能需要的兼容资源。
 
 ```bash
 cd frontend
 npm ci
 npm audit --audit-level=moderate
 npm test
-npm run build
+npm run build -- --outDir ../build/web-ui-check
+cd ..
 ```
 
 仓库根 `tests/` 是 SoulBot 核心套件，不代表 `examples/` 下所有独立工具测试。GitHub [CI 工作流](https://github.com/AIXP-Labs/SoulBot/actions/workflows/ci.yml) 还验证：
 
-- Ubuntu Python 套件、Windows smoke 和独立的 Windows 原生符号链接检查均使用 Python 3.11–3.15
+- Ubuntu 和 Windows 都运行完整的非 live 测试套件，另设 Windows 原生符号链接检查。三项均使用 Python 3.11–3.15。
 - Ubuntu 前端验证使用 Node.js 22.23.1、24.18.0 和 26.5.0
 - AIBP 示例工具的独立依赖与测试
 - Bandit、pip-audit、前端 npm audit
 - Markdown 文档链接、锚点和发布隐私形态
 - wheel/sdist 构建、路径安全和隐私模式检查
-- tracked source、generated mirror、snapshot 与本地 build/cache 的体积分类和增长门禁
-- 前端源码构建结果与已提交 `src/soulbot/server/static/` bundle 完全一致
+- 核对新构建产物与已提交的当前静态文件。`frontend/static-compatibility.sha256` 所列的历史资源另按摘要验证。
 
 工作流支持 `workflow_dispatch`，维护者可在 GitHub Actions 页面手动启动。普通
 PR CI 明确排除 `live`；`live_codex` 同时带 `live`，不得因细分 marker 而绕过隔离。
@@ -1138,7 +1209,7 @@ Legacy AISIP inputs are rejected with migration guidance; existing records are n
 
 ### 14.1 OpenTelemetry
 
-安装可观测性 extra 后，Web 模式默认写入：
+核心依赖包含 `opentelemetry-api>=1.45.2,<2`。SDK 和 OTLP exporter 由可选的 `observability` extra 提供。安装该扩展后，Web 模式默认使用以下本地文件。
 
 ```text
 <agents-dir>/data/_spans.jsonl
@@ -1185,9 +1256,13 @@ SOULBOT_QUOTA_CAPTURE_FILE=quota-capture.json
 
 ### 14.4 依赖与发布
 
-多数依赖采用上限约束及受测矩阵；明确例外是 `soulacp>=0.2.7`、`soulrun>=1.0.1`，保持仅下限。支持目标不是每次修订都已重验的证明。发布前至少运行 CI、构建 `wheel`/`sdist`、`twine check` 和隐私扫描；保留旧产物，使用专属新输出目录。见 [SECURITY.md](SECURITY.md)、[DEPENDENCIES.md](DEPENDENCIES.md) 和 [INSTALL.md](INSTALL.md)。
+依赖范围见 `pyproject.toml`。其中 `soulacp>=0.2.7` 和 `soulrun>=1.0.4` 仅设下限。支持目标不是每次修订都已重验的证明。发布前至少运行 CI、构建 `wheel`/`sdist`、`twine check` 和隐私扫描；保留旧产物，使用专属新输出目录。见 [SECURITY.md](SECURITY.md)、[DEPENDENCIES.md](DEPENDENCIES.md) 和 [INSTALL.md](INSTALL.md)。
 
 ### 14.5 AIAP/AISP Store 目录合同
+
+从本地 Store 安装时，框架检查源包并复核暂存副本。发现私有路径或已识别的凭据内容时整包拒绝，例如 `.env`、AIBP 的 `python_tools/token.json`、`data/aibp.db` 或改名后的 OAuth 凭据。请保留私有原件，在独立发布副本中剔除这些文件。普通业务数据和只含占位符的公开模板仍可随包交付。
+
+准备网页验收副本时，`tools/web_acceptance_workspace.py` 先排除私有路径，再检查保留文件的内容。`--include-evolution-state` 只允许纳入 `.evolution_snapshot` 和 `.version_history`，仍需通过内容检查。将验收目录建在源码树外，含本地路径的 `web-acceptance-workspace.json` 仅留在隔离场。
 
 Store 列表是远端不可信输入，不只是普通页面数据。安装时固定解析出的 commit，并核验实际 blob SHA；展开 Git LFS 时还须匹配已核验指针的 SHA-256 和大小，不能把指针当成程序正文或跳过校验。字节一致不证明代码可信。详见 [SECURITY.md](SECURITY.md)。服务端对 GitHub host、仓库名、包名、响应字节、目录项、并发和缓存同时设限：
 

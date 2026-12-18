@@ -1,6 +1,6 @@
 {
   "scoring_scale": "1-5",
-  "version": "1.24.4",
+  "version": "1.24.5",
   "trust_level": 3,
   "snapshot_date": "2026-08-25",
   "pipeline_run_id": "e850c1ff-7b3f-4128-aa92-f5fd5a913ce4",
@@ -155,7 +155,7 @@
   "modules": 1,
   "nodes": 11,
   "pattern": "A",
-  "governance_hash": "fbd1cea5b6d29bb41e3997e102c71a796883b40e9e09706a45adee0139d57ff6",
+  "governance_hash": "f19eb525a2a6a40118b02313fd8a65067b25eed1a670958599e08a366d50166f",
   "governance_hash_verified": true,
   "evolution_history": {
     "v1.21.1": {
@@ -1043,9 +1043,30 @@
       },
       "preserved_baseline_sha256": "775e329e9d3567400f445bdc3ee633dc1ba8fcebf52d3cbf726f26770dc46ba7",
       "attested_by": "attestation_advance.py (MAINTENANCE AUTHORITY)"
+    },
+    "v1.24.5": {
+      "version": "v1.24.5",
+      "from": "v1.24.4",
+      "kind": "maintenance",
+      "verification_scope": "governance_metadata_alignment",
+      "governance_hash": "f19eb525a2a6a40118b02313fd8a65067b25eed1a670958599e08a366d50166f",
+      "governance_hash_canonical_version": "1.0",
+      "all_pass": false,
+      "pipeline_run_id": null,
+      "full_evaluation": "NOT_PERFORMED",
+      "full_pipeline_completed": false,
+      "quality_claim": "NOT_REASSESSED",
+      "maintenance_run_id": "maintenance-b61706593ff64f0f819b8b8e549077ab",
+      "recorded_at": "2026-12-12T20:31:25.874270+00:00",
+      "evidence": {
+        "path": ".maintenance_evidence/maintenance-b61706593ff64f0f819b8b8e549077ab/evidence.json",
+        "sha256": "ac2976f26d81fa9765a017aefff12a1c5920ad1782c8c59393784a2312588d4b"
+      },
+      "preserved_baseline_sha256": "e640da808da4fdde96e366becb3bd61287de1a114810ca655e31a2a5cf1cca38",
+      "attested_by": "attestation_advance.py (MAINTENANCE AUTHORITY)"
     }
   },
-  "attestation_chain_length": 12,
+  "attestation_chain_length": 13,
   "evolution_history_corrections": [
     {
       "sequence": 1,
@@ -1200,9 +1221,8 @@
       "sha256": "d6fd57ad688ca797d0454f06e1c9950259a851e3e1a733b2b6ce8371409136ef"
     },
     "actual_regression_receipt_sha256": "6382523bf5cb56c2a8d0f2044b675a98fe51a1fe2d8f0c8d404ef64362dac059"
-  }
   },
-  "current_version_maintenance": {
+    "v1.24.4": {
     "version": "1.24.4",
     "kind": "maintenance",
     "status": "SCOPED_LOCAL_CHECKS_PASSED",
@@ -1220,5 +1240,25 @@
       "sha256": "66ddddcb972212ff75bec6410dc8c18e5486c1d187a7a75d5504c05fbaea8c6f"
     },
     "actual_regression_receipt_sha256": "5a14a03ebe7624f8079cf7add98611f0c1d9cced3611d11cd324e53705b9ebf7"
+  }
+  },
+  "current_version_maintenance": {
+    "version": "1.24.5",
+    "kind": "maintenance",
+    "status": "SCOPED_LOCAL_CHECKS_PASSED",
+    "scope": "governance_metadata_alignment",
+    "all_pass": false,
+    "pipeline_run_id": null,
+    "full_evaluation": "NOT_PERFORMED",
+    "full_pipeline_completed": false,
+    "quality_claim": "NOT_REASSESSED",
+    "inherited_from_baseline_version": "1.24.4",
+    "note": "Initialize the coordination byte after lock acquisition. This scoped maintenance does not reassess historical scores.",
+    "maintenance_run_id": "maintenance-b61706593ff64f0f819b8b8e549077ab",
+    "evidence": {
+      "path": ".maintenance_evidence/maintenance-b61706593ff64f0f819b8b8e549077ab/evidence.json",
+      "sha256": "ac2976f26d81fa9765a017aefff12a1c5920ad1782c8c59393784a2312588d4b"
+    },
+    "actual_regression_receipt_sha256": "7cf98ee61d4836a4b8259edbb7dbd99b4ae4d9e508e81aace8d377adc5de1872"
   }
 }

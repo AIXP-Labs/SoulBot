@@ -4,11 +4,11 @@
 Scans <this_dir>/*_aisp/aisp.aisop.json, reads each skill's
 user.content.aisp_contract, prints a human/AI-readable list, and (with --json)
 writes aisp_list.json. Zero deps (stdlib). Side effect: only --json writes
-aisp_list.json; --check is read-only and fails on drift. Any malformed
-*_aisp package is a hard index error, not a silent skip.
+aisp_list.json; --check is read-only and fails on drift. Missing entry files are skipped. An existing entry with
+invalid JSON, duplicate keys, or non-finite numbers stops the scan.
   python -B aisp_list.py          # print the list
   python -B aisp_list.py --json   # also (re)generate aisp_list.json
-  python -B aisp_list.py --check  # verify committed aisp_list.json
+  python -B aisp_list.py --check  # verify generated aisp_list.json
   python -B aisp_list.py --help   # print usage
 
 Security guarantees (SE5 / ST1). This script MUST be zero-dependency (standard
@@ -21,6 +21,7 @@ meets all of these: it imports only the standard library, checks plain in-root p
 `aisp_list.json`.
 """
 import json
+import math
 import os
 import stat
 import sys
@@ -37,6 +38,23 @@ Options:
   --check  verify aisp_list.json is current without writing
   --help   show this help
 """
+
+# Keep this standalone scanner usable without SoulBot installed.
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON object key")
+        result[key] = value
+    return result
+
+
+def _finite_float(raw):
+    value = float(raw)
+    if not math.isfinite(value):
+        raise ValueError("Non-finite JSON number")
+    return value
+
 
 def _plain(path, *, directory=False, output=False):
     """Reject aliases and special files before catalog I/O, including Windows junctions."""
@@ -116,7 +134,10 @@ def discover():
                 text = _read_scoped(f)
             except FileNotFoundError:
                 continue  # Preserve discovery of installed entry files only.
-            data = json.loads(text)
+            data = json.loads(
+                text, object_pairs_hook=_unique_object,
+                parse_constant=_finite_float, parse_float=_finite_float,
+            )
             sc = data[0]["content"]                  # system: id/name/summary metadata
             uc = data[1]["content"]                  # user: instruction/aisop/functions + aisp_contract
         except Exception as e:
@@ -155,7 +176,7 @@ def discover():
 
 def render_index(skills):
     return json.dumps({"aisp_list_version": "1.0", "skills": skills},
-                      ensure_ascii=False, indent=2) + "\n"
+                      ensure_ascii=False, indent=2, allow_nan=False) + "\n"
 
 def normalized(text):
     return text.replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff").rstrip("\n")

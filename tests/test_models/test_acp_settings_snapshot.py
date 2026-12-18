@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import os
+from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
@@ -9,6 +11,7 @@ from pydantic import ValidationError
 from soulbot.agents.llm_agent import LlmAgent
 from soulbot.models.acp_llm import ACPLlm, ACPSettingsSnapshot
 from soulbot.models.llm_request import LlmRequest
+from soulbot.server.agent_loader import AgentLoader
 
 
 def _capture() -> ACPSettingsSnapshot:
@@ -18,6 +21,87 @@ def _capture() -> ACPSettingsSnapshot:
         extra_env=ACPLlm._build_extra_env(),
         config_source="test",
     )
+
+
+@pytest.fixture
+def fake_acp_client(monkeypatch):
+    class Pool:
+        def __init__(self, config, factory):
+            self.client = factory(config)
+
+        def start_keepalive(self):
+            pass
+
+    monkeypatch.setattr("soulbot.models.acp_llm.ACPConnectionPool", Pool)
+    for name in ("_pools", "_pool_loops", "_pool_descriptors", "_retiring_pools"):
+        monkeypatch.setattr(ACPLlm, name, {})
+
+    def client_for(snapshot=None):
+        return ACPLlm._get_pool_for(
+            "claude",
+            "claude-acp/sonnet",
+            client_factory=lambda config: SimpleNamespace(config=config),
+            settings_snapshot=snapshot,
+        ).client
+
+    return client_for
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(None, False), ("", False), ("true", True), ("false", False), (" YES ", True)],
+)
+def test_auto_approve_default_and_explicit_values_reach_fake_connector(
+    monkeypatch, fake_acp_client, value, expected,
+):
+    monkeypatch.setenv("AUTO_APPROVE_PERMISSIONS", "true")
+    if value is None:
+        monkeypatch.delenv("ACP_AUTO_APPROVE", raising=False)
+    else:
+        monkeypatch.setenv("ACP_AUTO_APPROVE", value)
+
+    assert fake_acp_client().config.auto_approve_permissions is expected
+
+
+@pytest.mark.parametrize("value", ["sometimes", " "])
+def test_auto_approve_rejects_invalid_values(monkeypatch, value):
+    monkeypatch.setenv("ACP_AUTO_APPROVE", value)
+    with pytest.raises(ValueError, match="ACP_AUTO_APPROVE must be one of"):
+        _capture()
+
+
+def test_auto_approve_preserves_agent_overlay_on_reload(tmp_path, monkeypatch, fake_acp_client):
+    monkeypatch.setenv("ACP_AUTO_APPROVE", "false")
+    (tmp_path / ".env").write_text("ACP_AUTO_APPROVE=true\n", encoding="utf-8")
+    for name in ("inherited_agent", "own_agent"):
+        directory = tmp_path / name
+        directory.mkdir()
+        (directory / "agent.py").write_text(
+            "from soulbot.agents import LlmAgent\n"
+            f"root_agent = LlmAgent(name={name!r}, model='claude-acp/sonnet')\n",
+            encoding="utf-8",
+        )
+
+    own_env = tmp_path / "own_agent" / ".env"
+    own_env.write_text("ACP_AUTO_APPROVE=false\n", encoding="utf-8")
+    loader = AgentLoader(tmp_path)
+    inherited = loader.load_agent("inherited_agent")
+    own = loader.load_agent("own_agent")
+    inherited_snapshot = inherited._runtime_model_settings
+    own_snapshot = own._runtime_model_settings
+    assert fake_acp_client(inherited_snapshot).config.auto_approve_permissions is True
+    assert fake_acp_client(own_snapshot).config.auto_approve_permissions is False
+
+    own_env.write_text("ACP_AUTO_APPROVE=\n", encoding="utf-8")
+    reload = loader.begin_reload("own_agent")
+    replacement = reload.load()
+    reload.commit()
+
+    replacement_config = fake_acp_client(replacement._runtime_model_settings).config
+    assert replacement_config.auto_approve_permissions is False
+    assert fake_acp_client(inherited_snapshot).config.auto_approve_permissions is True
+    assert fake_acp_client(own_snapshot).config.auto_approve_permissions is False
+    assert os.environ["ACP_AUTO_APPROVE"] == "false"
 
 
 def test_snapshot_is_stable_after_environment_changes(monkeypatch):

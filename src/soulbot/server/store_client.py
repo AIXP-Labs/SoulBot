@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .. import _private_files
 from .._json import loads_strict
 
 MAX_JSON_BYTES = 2 * 1024 * 1024
@@ -446,7 +447,7 @@ def _is_reparse_point(file_stat: os.stat_result) -> bool:
     return bool(marker and attributes & marker)
 
 
-def _validate_local_package_tree(root: Path) -> _DownloadState:
+def _validate_local_package_tree(root: Path, *, local_package: str | None = None) -> _DownloadState:
     """Validate one local package tree without following link-like entries."""
     try:
         root_stat = root.stat(follow_symlinks=False)
@@ -509,6 +510,8 @@ def _validate_local_package_tree(root: Path) -> _DownloadState:
                             raise StoreClientError(
                                 "Local package exceeded total size limit"
                             )
+                        if local_package is not None:
+                            _check_local_privacy(item, root, local_package)
                     elif stat.S_ISDIR(item_stat.st_mode):
                         pending.append((item, depth + 1))
                     else:
@@ -520,6 +523,22 @@ def _validate_local_package_tree(root: Path) -> _DownloadState:
         except OSError as exc:
             raise StoreClientError("Local package directory could not be read") from exc
     return state
+
+
+def _check_local_privacy(item: Path, root: Path, package_name: str) -> None:
+    """Refuse the whole local import, keeping the source and package inventory intact."""
+    parts = (package_name.casefold(), *(p.casefold() for p in item.relative_to(root).parts))
+    if _private_files.has_private_package_state(parts):
+        raise StoreClientError("Local package contains private runtime state")
+    if _private_files.credential_path_category(parts):
+        raise StoreClientError("Local package contains private credentials")
+    if _private_files.may_contain_credentials(parts[-1]):
+        with item.open("rb") as stream:
+            payload = stream.read(MAX_FILE_BYTES + 1)
+        if len(payload) > MAX_FILE_BYTES:
+            raise StoreClientError("Local package file exceeded size limit")
+        if any(_private_files.credential_findings(parts[-1], payload)):
+            raise StoreClientError("Local package contains private credentials")
 
 
 def copy_local_package_dir(
@@ -552,7 +571,7 @@ def copy_local_package_dir(
     if resolved_dest.exists():
         raise FileExistsError(resolved_dest.name)
 
-    _validate_local_package_tree(resolved_source)
+    _validate_local_package_tree(resolved_source, local_package=resolved_source.name)
 
     resolved_dest.parent.mkdir(parents=True, exist_ok=True)
     temp = Path(
@@ -563,7 +582,7 @@ def copy_local_package_dir(
     )
     try:
         shutil.copytree(resolved_source, temp, symlinks=True, dirs_exist_ok=True)
-        copied_state = _validate_local_package_tree(temp)
+        copied_state = _validate_local_package_tree(temp, local_package=resolved_source.name)
         _validate_downloaded_package(temp, resolved_dest.name)
         temp.rename(resolved_dest)
     except Exception:

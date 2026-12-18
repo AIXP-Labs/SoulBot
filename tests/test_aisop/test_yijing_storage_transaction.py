@@ -268,6 +268,26 @@ def test_version_capacity_and_receipt_contract(writer):
     assert all(row['ai_generated'] and row['ai_provider'] == 'soulbot' for row in memory(program)[0])
 
 
+def test_busy_first_lock_does_not_write_before_acquisition(writer, monkeypatch):
+    module, program, _ = writer
+    history = program / "yijing_history"
+    history.mkdir()
+    path = history / ".save_record.lock"
+
+    def occupied(*_):
+        raise PermissionError("busy synthetic lock")
+
+    if module.os.name == "nt":
+        monkeypatch.setattr("msvcrt.locking", occupied)
+    else:
+        monkeypatch.setattr("fcntl.flock", occupied)
+    monkeypatch.setattr(module, "LOCK_TIMEOUT_SECONDS", 0)
+    with pytest.raises(RuntimeError, match="SAVE_RECORD_BUSY"):
+        with module._package_lock(history):
+            pytest.fail("busy lock admitted")
+    assert path.stat().st_size == 0
+
+
 def test_concurrent_retries_of_one_request_commit_once(writer):
     _, program, tool = writer
     path = payload(program)
@@ -282,6 +302,7 @@ def test_concurrent_retries_of_one_request_commit_once(writer):
         results = list(pool.map(retry, range(6)))
     assert len({row['record_path'] for row in results}) == len(history(program)) == len(memory(program)[0]) == 1
     assert sum(not row['idempotent_replay'] for row in results) == 1
+    assert (program / "yijing_history" / ".save_record.lock").read_bytes() == b"\0"
 
 
 def test_retention_delete_failure_restores_all_old_files(writer, monkeypatch):

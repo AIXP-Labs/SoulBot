@@ -10,7 +10,7 @@
 >
 > 此政策未来会重新审视。
 
-> **阶段状态（v1.0.0）**
+> **当前治理方式**
 >
 > SoulBot 处于早期开发阶段。下方流程描述的是**目标**开发模型。初期决策由 AIXP Labs 核心维护者做出；社区讨论窗口将随贡献者基数增长而扩大。
 
@@ -58,13 +58,18 @@
 必须先从经过审查的包来源取得满足声明的 SoulRun 版本，见[安装前提](INSTALL.md)。
 使用独立开发环境，不接入 live Agent 配置或生产数据库。
 
-维护者应执行与 CI 相同的边界：
+在独立源码检出的仓库根目录运行以下检查。源码发行包不含仓库工具、前端源码和测试套件。
+CI 会在 Ubuntu 和 Windows 上运行非 live 测试。Windows 上的 Python 3.15 作业在安装依赖时
+设置 `PYYAML_FORCE_LIBYAML=0`，构建方式见[依赖指南](DEPENDENCIES_CN.md)。
+下面的定向测试检查包元数据、文档和发行隐私。
 
 ```bash
 python -m pip install -e ".[dev,sqlite,telegram,observability]"
 python -m pip check
 python -m ruff check src tests tools start.py
 python -m tools.check_docs
+python -m pytest -q -m "not live" tests/test_project_metadata.py tests/test_ops_tools/test_documented_contracts.py tests/test_ops_tools/test_release_privacy.py
+soulrun --verify-engine
 python -m pytest -q -m "not live"
 ```
 
@@ -74,7 +79,10 @@ python -m pytest -q -m "not live"
 非 live 测试选择不等于允许调用真实已认证模型或变更外部/生产服务；
 依赖获取与审计本身是单独明确请求的联网步骤。
 
-请在独立开发或打包副本中执行以下前端检查。Vite 会清空并重建该副本的 `src/soulbot/server/static/`。开发和发行审查见[前端指南](frontend/README.md)。
+请在独立开发或打包副本中执行以下前端检查。Vite 默认清空并重建
+`src/soulbot/server/static/`。下列命令通过 `--outDir` 将构建输出定向到
+`build/web-ui-check/`。Vite 构建前会清空该目录，请勿在其中存放需要保留的文件。
+开发和发行审查见[前端指南](frontend/README.md)。
 
 前端变更还必须执行：
 
@@ -84,15 +92,25 @@ npm ci
 npm audit --audit-level=moderate
 npm test
 npm run build -- --outDir ../build/web-ui-check
+cd ..
 ```
 
-上述构建写入隔离检出的 `build/web-ui-check/`。前端源码和对应的内容哈希资源应一起审查。
+前端源码和对应的内容哈希资源应一起审查。
 打包前按[前端验证指南](frontend/README.md#verification)核对活动构建和已提交的兼容资源。
 
 带 `live` 或 `live_codex` 标记的测试会调用已认证的外部 CLI，必须由运行者明确授权，
 不得加入普通 Pull Request CI。
 
 ### 打包与隐私审查
+
+从未提交的文档变更开始检查时，`python -m tools.check_docs` 只按 Git 清单扫描。新增文件还要在干净副本中用 `python -m tools.check_docs .` 检查，并核对源码包文档白名单。提交示例仅使用合成数据；请勿提交由本机安装生成的 Agent、配置、数据库、网页截图或验收回执。
+
+从已审提交构建前，运行 `python -B -m tools.check_release_privacy --tree HEAD`。
+它读取已提交的 Git 对象。另行审查暂存改动和未跟踪文件，再从同一提交的干净检出构建，
+避免本地文件混入发行包。
+
+用合成凭据、地址和邮件正文验证日志，同时检查控制台和文件输出。验证本地 Store 安装时，
+确认宿主在复制前拒绝已知凭据文件和包内私有状态，同时允许普通业务资源和空配置模板。
 
 打包变更应遵循 [INSTALL.md](INSTALL.md)，在隔离 checkout 构建真实 wheel/sdist，
 核查两者成员名和字节；合成 archive 测试不能代替真实发布构建。显式 Hatch 排除在
@@ -142,4 +160,4 @@ Copyright 2026 AIXP Labs AIXP.dev | SoulBot.dev
 
 ---
 
-Align Axiom 0: Human Sovereignty and Wellbeing. Version: SoulBot V1.0.0. www.soulbot.dev
+Align Axiom 0: Human Sovereignty and Wellbeing. www.soulbot.dev

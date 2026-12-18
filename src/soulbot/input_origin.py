@@ -1,4 +1,4 @@
-"""Host-owned display provenance; never inferred from text or public context keys.
+"""Host-owned ingress evidence, separate from public context keys and text.
 
 The typed carrier is an in-process framework handoff, not a capability against
 arbitrary Python code. A third-party ``dict(context)`` wrapper intentionally
@@ -65,4 +65,22 @@ def run_config_from_host_context(context: Mapping[str, object] | None = None, **
     config = RunConfig(context=dict(context) if context is not None else {}, **kwargs)
     if type(context) is _ScheduledInputContext:
         config._input_origin = context.input_origin
+    return config
+
+
+def _interactive_run_config(runner, *, user_id: str, session_id: str, **kwargs) -> RunConfig:
+    """Called by admitted interactive routes. The Runner spends it on one input event."""
+    from .agents.invocation_context import RunConfig
+
+    config = RunConfig(**kwargs)
+    config._human_reply_scope = (runner.app_name, user_id, session_id, runner.agent.name)
+    return config
+
+
+def _engine_reentry_run_config(source: Literal["supply_probe", "engine_recovery"], *, user_id: str) -> RunConfig:
+    """Pass an already-authorized recovery prompt from the Host's own producer."""
+    from .agents.invocation_context import RunConfig
+
+    config = RunConfig(streaming=True, context={"channel": "web", "user_id": user_id, "type": source})
+    config._engine_reentry_source = source
     return config

@@ -13,7 +13,7 @@ for AINP v1.0.0.
 ## Boundary
 
 - These files are reference data for documentation, dashboards and tooling.
-- They are not JSON Schema mirrors. Canonical schemas remain in `../../schemas/`.
+- The [canonical JSON Schemas](../schemas/) live alongside this directory.
 - They are not AISOP flows, AIAP programs, runtime extensions, registry trust
   roots, legal certificates or safety certificates.
 - Do not add `*.aisop.json` files to this directory.

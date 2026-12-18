@@ -247,7 +247,7 @@ async def test_saved_permission_projection_notice_wins_over_file_error(supply_en
     monkeypatch.setattr(checkpoint_recovery, 'find_cache_dir', lambda *a, **k: cache)
     monkeypatch.setattr(supply_engine.supply_flow, 'host_answer', lambda *a, **k: (_ for _ in ()).throw(OSError('isolated projection failure')))
     monkeypatch.setattr(eh, '_last_user_text', lambda *a: '1')
-    ctx = SimpleNamespace(session=SimpleNamespace(id='s1'), run_config=SimpleNamespace(context={}),
-                          invocation_id='answer', agent=SimpleNamespace(model='fixture'))
+    ctx = SimpleNamespace(session=SimpleNamespace(id='s1', user_id='u1'), run_config=SimpleNamespace(context={}),
+                          invocation_id='answer', agent=SimpleNamespace(model='fixture'), human_turn=True)
     result = await eh.build_engine_question_callback(tmp_path, 'demo')(ctx)
     assert '已经保存' in _text(result) and '题面文件' not in _text(result)

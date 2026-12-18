@@ -28,6 +28,7 @@ from pathlib import Path
 import click
 
 from .privacy import public_exception_summary
+from .input_origin import _interactive_run_config
 from .server.config import load_dotenv
 from .server.middleware import validate_api_key_config
 
@@ -357,6 +358,13 @@ def run(agent_path: str):
                     user_id=user_id,
                     session_id=session_id,
                     message=user_input,
+                    run_config=(
+                        _interactive_run_config(
+                            runner, user_id=user_id, session_id=session_id,
+                            context={"channel": "cli", "user_id": user_id},
+                        )
+                        if sys.stdin is not None and sys.stdin.isatty() else None
+                    ),
                 ):
                     if event.partial:
                         # Streaming: print chunks without newline

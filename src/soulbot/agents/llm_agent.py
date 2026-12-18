@@ -765,8 +765,13 @@ class LlmAgent(BaseAgent):
         ``SOULBOT_CMD service='message'`` — no need to hardcode names.
         """
         if callable(self.instruction):
+            detached = ctx._isolated_for_extension(share_state=False)
+            if self.engine_backend == "soulrun" and self._engine_data_root is not None:
+                # An already-copied template may still infer human_turn from type.
+                # Only this instruction snapshot needs the compatibility projection.
+                detached.run_config.context["type"] = ctx.soulrun_origin_type
             instruction_ctx = ReadonlyContext(
-                ctx._isolated_for_extension(share_state=False),
+                detached,
                 agent_name=self.name,
             )
             raw = await _maybe_await(self.instruction(instruction_ctx))

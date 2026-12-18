@@ -6,6 +6,9 @@ discovery cache `aisp_list.json` from those directories.
 
 ## Skills available from the public Store
 
+These are two examples. Check the current Store catalog for the full selection.
+A Store listing does not mean the skill is installed for this Agent.
+
 | Skill | Risk | Purpose |
 |---|:---:|---|
 | [AISP Creator](../../aisp_store/aisp_creator_evolution_aisp/README.md) | medium | Create, convert, evolve, validate, and review native AISP packages with bundled schemas, reference tools, tests, and runtime evidence |
@@ -13,6 +16,18 @@ discovery cache `aisp_list.json` from those directories.
 
 `_shared/` is reserved for resources explicitly declared with
 `scope: "shared"`. It is not a skill and is ignored by discovery.
+
+## What the index verifies
+
+The scanner skips directories without `aisp.aisop.json`. If an entry contains
+invalid JSON, duplicate keys, or non-finite numbers, the scan fails and the
+existing index stays intact. A current index confirms discovery only.
+Check each declared resource separately.
+
+The AISP Creator validator checks
+the skill contract separately. Its M7 check requires a `SKILL.md` file next
+to `aisp.aisop.json`. A successful index check does not validate that file
+or authorize any tool.
 
 ## Discover and refresh
 
@@ -22,11 +37,11 @@ Run from `examples/simple/Soul_Agent/aisp`:
 # Scan skill directories and print the discovered skills
 python -B aisp_list.py
 
-# Check whether aisp_list.json matches the skill directories
-python -B aisp_list.py --check
-
-# Rebuild aisp_list.json from the skill directories
+# Rebuild a missing or stale aisp_list.json after reviewing the directories
 python -B aisp_list.py --json
+
+# Check the existing index without writing
+python -B aisp_list.py --check
 ```
 
 Skill directories are authoritative. Regenerate `aisp_list.json` rather than
@@ -60,9 +75,9 @@ skill from an untrusted source.
 
 ## Add or install another skill
 
-Copy the complete `<id>_aisp/` directory, not only its entry JSON. Confirm the
-directory name matches the contract `id`, review every declared resource and
-`enforced_by` binding, then regenerate and inspect the discovery cache.
+Copy the complete `<id>_aisp/` directory. Confirm that `system.content.id`
+matches the directory name, including the `_aisp` suffix. Review every declared
+resource and `enforced_by` binding, then regenerate and inspect the discovery cache.
 
 ---
 

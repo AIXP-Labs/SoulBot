@@ -33,10 +33,10 @@ metadata:
         "executor": "soulrun",
         "executor_version": "soulrun --version",
         "executor_command": "soulrun --aisp \"<the folder of this SKILL.md>\" --soulrun-cache-dir \"<your working folder>/.soulrun_cache\" --user-message-file \"<a file holding the user message>\" --host-tool \"agent=<true if you can start a sub-agent, otherwise false>\"",
-        "executor_install": "python -m pip install --upgrade \"soulrun>=1.0.1\"",
+        "executor_install": "python -m pip install --upgrade \"soulrun>=1.0.4\"",
         "executor_help": "soulrun",
         "executor_version_policy": {
-          "requirement": ">=1.0.1",
+          "requirement": ">=1.0.4",
           "source": "latest_stable"
         }
       },

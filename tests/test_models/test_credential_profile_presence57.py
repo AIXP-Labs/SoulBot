@@ -125,6 +125,33 @@ class InterceptedBeforeSpawn(RuntimeError):
     pass
 
 
+async def capture_final_sdk_environment(client, monkeypatch):
+    captured = []
+
+    async def no_services():
+        pass
+
+    async def intercept(_self, command, environment, *_args):
+        captured.append(acp._PrivateSubprocessEnvironment(environment))
+        raise InterceptedBeforeSpawn
+
+    monkeypatch.setattr(client, '_prepare_host_services', no_services)
+    if client.config.provider == 'codex':
+        from soulacp.adapters.codex_client import CodexACPClient
+        monkeypatch.setattr('soulacp.adapters.codex_client.find_codex_binary', lambda: 'SYNTHETIC_NOT_EXECUTED')
+        monkeypatch.setattr(CodexACPClient, '_spawn_async_subprocess', intercept)
+        with pytest.raises(InterceptedBeforeSpawn):
+            await ACPClientBase._connect(client)
+    else:
+        from soulacp.adapters.opencode_client import OpenCodeACPClient
+        monkeypatch.setattr('soulacp.adapters.opencode_client.find_opencode_binary', lambda: 'SYNTHETIC_NOT_EXECUTED')
+        monkeypatch.setattr(OpenCodeACPClient, '_spawn_popen', intercept)
+        with pytest.raises(InterceptedBeforeSpawn):
+            await client._start_and_initialize()
+    assert len(captured) == 1
+    return captured[0]
+
+
 @pytest.mark.parametrize('provider', ['codex', 'opencode'])
 @pytest.mark.parametrize('key', ['CODEX_HOME', 'XDG_CONFIG_HOME', 'USERPROFILE', 'HOME'])
 @pytest.mark.parametrize('state', ['absent', 'empty', 'value'])
@@ -142,32 +169,81 @@ async def test_original_sdk_final_environment_keeps_profile_presence(neutral, mo
     client = pool.factory(pool._config)
     # The SDK minimal environment is built again after factory construction.
     monkeypatch.setenv(key, str(tmp_path / 'other-profile-before-spawn'))
-    captured = []
-
-    async def no_services():
-        pass
-
-    async def intercept(_self, command, environment, *_args):
-        captured.append(acp._PrivateSubprocessEnvironment(environment))
-        raise InterceptedBeforeSpawn
-
-    monkeypatch.setattr(client, '_prepare_host_services', no_services)
-    if provider == 'codex':
-        from soulacp.adapters.codex_client import CodexACPClient
-        monkeypatch.setattr('soulacp.adapters.codex_client.find_codex_binary', lambda: 'SYNTHETIC_NOT_EXECUTED')
-        monkeypatch.setattr(CodexACPClient, '_spawn_async_subprocess', intercept)
-        with pytest.raises(InterceptedBeforeSpawn):
-            await ACPClientBase._connect(client)
-    else:
-        from soulacp.adapters.opencode_client import OpenCodeACPClient
-        monkeypatch.setattr('soulacp.adapters.opencode_client.find_opencode_binary', lambda: 'SYNTHETIC_NOT_EXECUTED')
-        monkeypatch.setattr(OpenCodeACPClient, '_spawn_popen', intercept)
-        with pytest.raises(InterceptedBeforeSpawn):
-            await client._start_and_initialize()
-    assert len(captured) == 1
-    assert (key in captured[0]) is (state != 'absent')
+    captured = await capture_final_sdk_environment(client, monkeypatch)
+    assert (key in captured) is (state != 'absent')
     if state != 'absent':
-        assert captured[0][key] == ('' if state == 'empty' else original)
+        assert captured[key] == ('' if state == 'empty' else original)
+
+
+@pytest.mark.parametrize('provider', ['codex', 'opencode'])
+@pytest.mark.parametrize('inherit_parent', [True, False], ids=['inherit', 'minimal'])
+@pytest.mark.parametrize('source', ['parent', 'explicit'])
+async def test_managed_acp_launch_keeps_host_credentials_private(
+    neutral, monkeypatch, tmp_path, provider, inherit_parent, source,
+):
+    host_keys = ('SOULBOT_API_KEY', 'TELEGRAM_BOT_TOKEN')
+    model = MODEL if provider == 'codex' else 'opencode-acp/synthetic/model'
+    provider_key = 'OPENAI_API_KEY' if provider == 'codex' else 'OPENCODE_API_KEY'
+    expected_profile = str(tmp_path / 'own-profile')
+    public_env = {
+        'AUDIT1017_OVERLAY': 'synthetic-explicit',
+        'XDG_CONFIG_HOME': expected_profile,
+        provider_key: 'synthetic-provider-key',
+    }
+    monkeypatch.setenv('ACP_INHERIT_PARENT_ENV', str(inherit_parent).lower())
+    monkeypatch.setenv('ACP_AUTO_APPROVE', '')
+    monkeypatch.setenv('AUDIT1017_OVERLAY', 'synthetic-parent')
+    monkeypatch.setenv('XDG_CONFIG_HOME', str(tmp_path / 'other-profile'))
+    monkeypatch.setenv(provider_key, 'synthetic-parent-provider-key')
+    parent_values = {key: 'synthetic-host-parent' for key in host_keys} if source == 'parent' else {}
+    monkeypatch.setenv('AUDIT1017_PARENT_ONLY', 'synthetic-parent-only')
+    for key in host_keys:
+        monkeypatch.delenv(key, raising=False)
+        if os.name != 'nt':
+            monkeypatch.delenv(key.lower(), raising=False)
+        if key in parent_values:
+            monkeypatch.setenv(key, parent_values[key])
+    explicit = dict(public_env)
+    if source == 'explicit':
+        explicit.update({key: 'synthetic-host-explicit' for key in host_keys})
+        explicit.update({key.lower(): 'synthetic-lowercase' for key in host_keys})
+    explicit_before = dict(explicit)
+    value = acp.ACPSettingsSnapshot.capture(provider=provider, model=model, extra_env=explicit)
+    serialized_before = value.model_dump()
+    monkeypatch.setattr(acp, 'ACPConnectionPool', CapturedPool)
+    pool = acp.ACPLlm._get_pool_for(provider, model, settings_snapshot=value)
+    pool_before = dict(pool._config.extra_env)
+
+    for _ in range(2):
+        client = pool.factory(pool._config)
+        with monkeypatch.context() as materialized:
+            for key in host_keys:
+                materialized.setenv(key, 'synthetic-host-late')
+            final_env = await capture_final_sdk_environment(client, materialized)
+        launch_env = client.config.extra_env
+        exposed = tuple(key for key in host_keys if acp.get_subprocess_environment_value(final_env, key) is not None)
+        if exposed:
+            pytest.fail(f'Host keys crossed the final SDK launch boundary: {", ".join(exposed)}', pytrace=False)
+        for key in host_keys:
+            if acp.get_subprocess_environment_value(launch_env, key) is not None:
+                pytest.fail(f'{key} crossed the materialized client boundary', pytrace=False)
+            if os.environ.get(key) != parent_values.get(key):
+                pytest.fail(f'{key} changed in the host environment', pytrace=False)
+            if os.name != 'nt' and source == 'explicit':
+                assert final_env[key.lower()] == 'synthetic-lowercase'
+        for key, expected in public_env.items():
+            assert final_env[key] == expected
+        assert final_env['PATH'] == os.environ['PATH']
+        assert ('AUDIT1017_PARENT_ONLY' in final_env) is inherit_parent
+        assert client.config.auto_approve_permissions is False
+        rendered = repr(value) + value.model_dump_json() + repr(client.config)
+        rendered += repr(final_env) + repr(acp.ACPLlm.get_pool_diagnostics())
+        if any(item in rendered for item in ('synthetic-host-', 'synthetic-provider-key', 'synthetic-lowercase')):
+            pytest.fail('Synthetic credential appeared in a diagnostic representation', pytrace=False)
+    assert explicit == explicit_before
+    assert pool._config.extra_env == pool_before
+    assert value.model_dump() == serialized_before
+    assert acp.ACPLlm._get_pool_for(provider, model, settings_snapshot=value) is pool
 
 
 @pytest.mark.parametrize('own_profile', ['absent', 'empty', 'value'])

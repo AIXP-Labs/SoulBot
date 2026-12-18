@@ -13,6 +13,7 @@ import pytest
 from soulbot.agents import LlmAgent, RecoveryDecision, RecoveryRequest, RunConfig
 from soulbot.bus.events import AGENT_RESPONSE
 from soulbot.events.event import Content, Part
+from soulbot.input_origin import _engine_reentry_run_config
 from soulbot.models.base_llm import BaseLlm
 from soulbot.models.llm_request import LlmResponse
 from soulbot.models.registry import ModelRegistry
@@ -217,7 +218,7 @@ async def test_a_probe_turn_is_not_a_bubble_and_names_itself_to_the_engine(captu
     history = _FakeHistory()
     runner = Runner(agent=_agent(policy), app_name="app", session_service=service, history_service=history)
     prompt = "[EXECUTE ENGINE RECOVERY]\nengine_dir: x\ncache_dir: y\ninterrupted_by: SUPPLY_PROBE (attempt 1/3)\n"
-    events = await _run(runner, message=prompt, run_config=RunConfig(context={"channel": "web", "user_id": "u1", "type": "supply_probe"}))
+    events = await _run(runner, message=prompt, run_config=_engine_reentry_run_config("supply_probe", user_id="u1"))
     assert events[-1].error_code == "SUPPLY_WAITING"
     assert policy.requests[0].error_details["host_turn"]["type"] == "supply_probe"
     session = await service.get_session("app", "u1", "s1")
@@ -226,7 +227,7 @@ async def test_a_probe_turn_is_not_a_bubble_and_names_itself_to_the_engine(captu
     assert [m["role"] for m in history.messages] == []   # no history write for a probe turn
     # the same for the mode-true H3 re-entry; a human turn stays a bubble
     SupplyMockLlm.set_responses([_crash()])
-    await _run(runner, message=prompt, run_config=RunConfig(context={"channel": "web", "user_id": "u1", "type": "engine_recovery"}))
+    await _run(runner, message=prompt, run_config=_engine_reentry_run_config("engine_recovery", user_id="u1"))
     assert policy.requests[-1].error_details["host_turn"]["type"] == "engine_recovery"
     SupplyMockLlm.set_responses([_crash()])
     await _run(runner, message="继续")
@@ -244,7 +245,7 @@ async def test_a_mid_run_turn_end_names_the_turn_too(captured_backoffs):
     service = InMemorySessionService()
     runner = Runner(agent=_agent(policy), app_name="app", session_service=service)
     prompt = "[EXECUTE ENGINE RECOVERY]\nengine_dir: x\ncache_dir: y\ninterrupted_by: SUPPLY_PROBE (attempt 1/3)\n"
-    events = await _run(runner, message=prompt, run_config=RunConfig(context={"channel": "web", "user_id": "u1", "type": "supply_probe"}))
+    events = await _run(runner, message=prompt, run_config=_engine_reentry_run_config("supply_probe", user_id="u1"))
     mid = [r for r in policy.requests if r.phase == "plan" and r.error_code == "TURN_ENDED_MID_RUN"]
     assert len(mid) == 1 and mid[0].error_details["host_turn"] == {"type": "supply_probe", "invocation_id": events[-1].invocation_id}
     assert mid[0].error_details["recovery_action"] == "engine_native_resume" and mid[0].error_details["fresh_provider_session"] is True

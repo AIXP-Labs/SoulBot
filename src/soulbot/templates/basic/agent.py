@@ -61,7 +61,7 @@ def _router_instruction(_ctx) -> str:
     )
     host_user_id = str(run_context.get("user_id") or "")
     origin_type = str(run_context.get("type") or "")
-    human_turn = origin_type not in ("scheduled", "message", "supply_probe", "engine_recovery")
+    human_turn = getattr(_ctx, "human_turn", False) is True
     context = {"current_time": datetime.now().astimezone().isoformat(timespec="seconds")}
     agent_name = getattr(getattr(_ctx, "agent", None), "name", None) or _AGENT_DIR.name
     paths = {
@@ -86,8 +86,10 @@ def _router_instruction(_ctx) -> str:
         )
     session = getattr(_ctx, "session", None)
     session_id = getattr(session, "id", None)
+    if human_turn:
+        host_user_id = session.user_id
     user_message = _last_user_text(session, getattr(_ctx, "invocation_id", None),
-                                  allow_synthetic=origin_type in ("supply_probe", "engine_recovery"))
+                                  allow_synthetic=getattr(_ctx, "engine_reentry_source", None) in ("supply_probe", "engine_recovery"))
     bound_agent = getattr(_ctx, "agent", None)
     data_root = getattr(bound_agent, "_engine_data_root", None) or root_agent._engine_data_root
     if data_root is None:
@@ -119,14 +121,14 @@ def _router_instruction(_ctx) -> str:
 # ---------------------------------------------------------------------------
 
 def _resolve_model() -> str:
-    """Pick the active model from .env provider flags."""
+    """Keep provider priority and use public defaults for missing or blank model IDs."""
     if os.getenv("CODEX_CLI", "").lower() in ("true", "1"):
-        return os.getenv("CODEX_MODEL", "codex-acp/gpt-5.6")
+        return os.getenv("CODEX_MODEL", "").strip() or "codex-acp/gpt-6.2-sol"
     if os.getenv("OPENCODE_CLI", "").lower() in ("true", "1"):
-        return os.getenv("OPENCODE_MODEL", "opencode-acp/opencode/claude-opus-5")
+        return os.getenv("OPENCODE_MODEL", "").strip() or "opencode-acp/opencode/claude-opus-5"
     if os.getenv("GEMINI_CLI", "").lower() in ("true", "1"):
-        return os.getenv("GEMINI_MODEL", "gemini-acp/gemini-3-flash-preview")
-    return os.getenv("CLAUDE_MODEL", "claude-acp/opus")
+        return os.getenv("GEMINI_MODEL", "").strip() or "gemini-acp/gemini-3-flash-preview"
+    return os.getenv("CLAUDE_MODEL", "").strip() or "claude-acp/claude-opus-5-5"
 
 
 # alpha.62 (04 series doc 135 §4 B): what this host offers the engine beyond the visible stream. Only Claude Code (claude-acp)
@@ -151,10 +153,8 @@ root_agent = LlmAgent(
     description=_PROMPT_ASSET.description(_AGENT_DIR.name),
     instruction=_router_instruction,
     prompt_format="aisp_host",
-    # Heartbeat: fires daily at 00:00 via soulbot scheduler. ~1 LLM call/day
-    # (~30/month). Adjust cron for frequency control. When triggered, scheduler
-    # sets origin_channel="heartbeat" in run_config.context; _router_instruction
-    # detects this and loads the selected heartbeat program instead of preparing an engine turn through SoulRun.
+    # Daily at local midnight. The Host can skip the unchanged empty heartbeat
+    # before calling a model. Otherwise the heartbeat channel loads its own program.
     heartbeat={"cron": "0 0 * * *", "aisop": "heartbeat"},
     # Supply bounded history when Claude or Codex needs a new native session.
     include_contents="default" if _resolve_model().startswith(("claude-acp/", "codex-acp/")) else "current_turn",

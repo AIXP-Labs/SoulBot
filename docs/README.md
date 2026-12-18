@@ -9,6 +9,7 @@ authoritative when several documents describe the same behavior.
 |---|---|
 | Install, build, package, or publish | [`INSTALL.md`](../INSTALL.md) |
 | Use and configure SoulBot | [`GUIDE.md`](../GUIDE.md) |
+| Empty execution history or ambiguous cache | [Diagnose Engine View](../GUIDE.md#engine-history) |
 | Dependency versions and upgrade policy | [`DEPENDENCIES.md`](../DEPENDENCIES.md) and [`DEPENDENCIES_CN.md`](../DEPENDENCIES_CN.md) |
 | Security and deployment boundaries | [`SECURITY.md`](../SECURITY.md) |
 | Project decisions and conduct | [`GOVERNANCE.md`](../GOVERNANCE.md) and [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md) |
@@ -18,6 +19,8 @@ authoritative when several documents describe the same behavior.
 | Claude and Codex ACP native tool bridge | [`guide/03-acp-native-tool-bridge.md`](guide/03-acp-native-tool-bridge.md) |
 | Frontend development | [`frontend/README.md`](../frontend/README.md) |
 | Release history | [`CHANGELOG.md`](../CHANGELOG.md) |
+
+The wheel provides the CLI and bundled Web UI. The source distribution adds the selected guides and `frontend/README.md`, not a frontend development checkout. Use the repository for tests, CI tools and examples.
 
 ## Sources of truth
 
@@ -31,11 +34,14 @@ Documentation summarizes executable contracts; it does not replace them.
 | Frontend scripts and Node range | `frontend/package.json` |
 | CI matrices and commands | `.github/workflows/ci.yml` |
 | Agent scaffold | `src/soulbot/templates/basic/` |
-| Generated `.env` and `.env.example` | `_DEFAULT_ENV` in `src/soulbot/templates/__init__.py` |
+| Generated `.env` and `.env.example` | `src/soulbot/templates/default.env.example`, read by `_DEFAULT_ENV` in `src/soulbot/templates/__init__.py` |
 | Host aggregate prompt and heartbeat format | `agent.py`, `prompt.aisp.aisop.json` and `heartbeat.aisp.aisop.json` under `src/soulbot/templates/basic/`; installed Agents may pin their own versions |
-| Runtime-injected schedule, message, and MCP guidance | `src/soulbot/docs/` |
+| Schedule, message and MCP guidance | `src/soulbot/docs/`. The basic Agent passes file paths for on-demand reading. |
+| Codex Web access to SoulRun | [Restricted calls](guide/03-acp-native-tool-bridge.md#codex-soulrun-command), `src/soulbot/models/acp_llm.py` and `src/soulbot/models/soulrun_mcp.py` |
+| Distribution description | `pyproject.toml` uses `README.md` directly. Both language links point to the release tag. |
 | ACP transport, native sessions and pools | Installed SoulACP contracts; SoulBot's adapter does not redefine the SDK |
 | Secret masking and release exclusions | `src/soulbot/privacy.py`, `src/soulbot/server/env_secrets.py`, `.gitignore` and `pyproject.toml` |
+| Package privacy and Git tree checks | `src/soulbot/_private_files.py`, `src/soulbot/server/store_client.py`, `tools/web_acceptance_workspace.py` and `tools/check_release_privacy.py` |
 | AISOP workflow, dispatch, gates and canonical reports | Installed SoulRun and its versioned contracts, not a second SoulBot implementation |
 | Example package behavior | The package-local program, tests, and README under `examples/` |
 
@@ -63,20 +69,31 @@ and add a regression test when the contract is executable.
   it must not link to a repository-only file outside the package unless the
   dependency is explicitly documented.
 
+Some generated AISP READMEs refer to `tools/aisp_hash.py` in the upstream
+layout. In this checkout, run the following from the repository root to print
+a local inventory for one skill. It neither updates the saved manifest nor
+verifies the publisher.
+
+```bash
+python -B examples/simple/aisp_store/aisp_creator_evolution_aisp/aisp_reference_tools/aisp_hash.py --json examples/simple/aisp_store/yijing_aisp
+```
+
 ## Documentation gate
 
-Repository links do not imply archive delivery. The sdist ships only the human-document
-allowlist in `pyproject.toml`; examples, frontend source, tests and workflows stay
-repository materials. Runtime MCP guidance needs isolated validation before activation
-because it enters model instructions.
+The sdist includes the documentation listed in `pyproject.toml`. Examples,
+frontend source, tests and workflows require a checkout. Validate the bundled
+MCP, scheduling and messaging guides in isolation before activation. The
+basic Agent supplies their paths and can read them when needed.
 
 Run from the repository root:
 
 ```bash
 python -m tools.check_docs
 python -m tools.check_docs .
-python -m tools.check_internal_refs src/soulbot tests --enforce-max 0
+python -B -m tools.check_release_privacy --tree HEAD
 ```
+
+The privacy command checks the committed tree at `HEAD`. Review staged and working-tree changes separately. The release workflow also checks the files in the built archives.
 
 `check_docs` scans tracked Markdown outside generated/history directories. It
 validates UTF-8, relative files, Markdown fragments, balanced fenced blocks,
@@ -89,6 +106,10 @@ example behaves as described; those require targeted review and tests.
 The explicit `.` form also scans active untracked Markdown and is useful before
 the files enter Git. CI uses the tracked-file form so generated or local
 evidence cannot silently expand the validation boundary.
+
+For a separate report on internal reference numbers, run
+`python -m tools.check_internal_refs src/soulbot tests --quiet`.
+Use an explicit threshold only for a scoped reference cleanup.
 
 Before merging documentation changes:
 
@@ -116,6 +137,7 @@ Before merging documentation changes:
 |---|---|
 | 安装、构建、打包或发布 | [`INSTALL.md`](../INSTALL.md) |
 | 使用和配置 SoulBot | [`GUIDE.md`](../GUIDE.md) |
+| 执行记录为空或编号冲突 | [执行进度排查](../GUIDE.md#engine-history) |
 | 依赖版本与升级策略 | [`DEPENDENCIES.md`](../DEPENDENCIES.md) 与 [`DEPENDENCIES_CN.md`](../DEPENDENCIES_CN.md) |
 | 安全与部署边界 | [`SECURITY.md`](../SECURITY.md) |
 | 项目决策与行为准则 | [`GOVERNANCE.md`](../GOVERNANCE.md) 与 [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md) |
@@ -125,6 +147,8 @@ Before merging documentation changes:
 | Claude 与 Codex ACP 原生工具桥 | [`guide/03-acp-native-tool-bridge.md`](guide/03-acp-native-tool-bridge.md) |
 | 前端开发 | [`frontend/README.md`](../frontend/README.md) |
 | 发布历史 | [`CHANGELOG.md`](../CHANGELOG.md) |
+
+wheel 提供命令行和打包后的网页。源码包另含选定的指南和 `frontend/README.md`，不包含前端开发源码。运行测试、CI 工具或示例时请使用仓库。
 
 ## 权威源
 
@@ -138,11 +162,14 @@ Before merging documentation changes:
 | 前端脚本与 Node 支持区间 | `frontend/package.json` |
 | CI 矩阵与命令 | `.github/workflows/ci.yml` |
 | Agent 脚手架 | `src/soulbot/templates/basic/` |
-| 生成的 `.env` 与 `.env.example` | `src/soulbot/templates/__init__.py` 中的 `_DEFAULT_ENV` |
+| 生成的 `.env` 与 `.env.example` | `src/soulbot/templates/default.env.example`，由 `src/soulbot/templates/__init__.py` 中的 `_DEFAULT_ENV` 读取 |
 | Host 总提示与 heartbeat 格式 | `src/soulbot/templates/basic/` 下的 `agent.py`、`prompt.aisp.aisop.json`、`heartbeat.aisp.aisop.json`；已安装 Agent 可固定自己的版本 |
-| 运行时注入的 Schedule、Message 与 MCP 指南 | `src/soulbot/docs/` |
+| Schedule、Message 与 MCP 指南 | `src/soulbot/docs/`。基础 Agent 提供文件路径，按需读取。 |
+| Codex 网页接入 SoulRun | [受限调用](guide/03-acp-native-tool-bridge.md#codex-soulrun-command)、`src/soulbot/models/acp_llm.py` 和 `src/soulbot/models/soulrun_mcp.py` |
+| 发行包描述 | `pyproject.toml` 直接使用 `README.md`。两份 README 的语言切换链接均指向对应发行标签。 |
 | ACP 传输、原生会话与连接池 | 已安装 SoulACP 的契约；SoulBot 适配层不重新定义 SDK |
 | 敏感值掩码与分发排除 | `src/soulbot/privacy.py`、`src/soulbot/server/env_secrets.py`、`.gitignore`、`pyproject.toml` |
+| 包隐私与 Git 树检查 | `src/soulbot/_private_files.py`、`src/soulbot/server/store_client.py`、`tools/web_acceptance_workspace.py`、`tools/check_release_privacy.py` |
 | AISOP 工作流、派发、门及 canonical 报告 | 已安装 SoulRun 的版本化契约，不在 SoulBot 重造内核 |
 | 示例包行为 | `examples/` 下包内程序、测试与 README |
 
@@ -160,17 +187,28 @@ Before merging documentation changes:
   不得仅为调整示例样式而改写冻结快照。
 - 包内文档在复制该包后仍应可用；除非明确声明依赖，否则不得链接包外仅仓库存在的文件。
 
+部分 AISP 生成的 README 使用上游的 `tools/aisp_hash.py` 路径。在本仓根目录可运行下列命令，
+输出一个技能的本地清单。该命令不会更新已保存的清单，也不验证发布者身份。
+
+```bash
+python -B examples/simple/aisp_store/aisp_creator_evolution_aisp/aisp_reference_tools/aisp_hash.py --json examples/simple/aisp_store/yijing_aisp
+```
+
 ## 文档门禁
 
-仓库链接不代表归档交付。sdist 仅携带 pyproject 的明确人类文档白名单；examples、前端源码、测试及工作流仍为仓库材料。MCP 指南进入模型指令，启用前须隔离验证。AISOP 状态、派发、门及 canonical 报告以已安装 SoulRun 的版本化契约为准，不在 SoulBot 再造一套内核。
+源码包包含 `pyproject.toml` 列出的文档。示例、前端源码、测试及工作流需从仓库获取。
+基础 Agent 提供 MCP、调度和消息指南的路径，按需读取。启用变更前须在隔离环境验证这些随包指南。
+工作流状态、派发、确认门及正式报告以已安装 SoulRun 的版本化契约为准。
 
 在仓库根目录运行：
 
 ```bash
 python -m tools.check_docs
 python -m tools.check_docs .
-python -m tools.check_internal_refs src/soulbot tests --enforce-max 0
+python -B -m tools.check_release_privacy --tree HEAD
 ```
+
+隐私命令核对 `HEAD` 已提交的 Git 树。暂存区和工作树中的未提交改动需要另行核查。发行流程还会检查构建后归档中的文件。
 
 `check_docs` 扫描受 Git 管理且不属于生成/历史目录的 Markdown，检查 UTF-8、
 相对文件、Markdown 锚点、代码围栏闭合、Python 围栏语法、本机绝对路径及高风险凭据
@@ -180,6 +218,10 @@ python -m tools.check_internal_refs src/soulbot tests --enforce-max 0
 
 显式传入 `.` 时还会扫描活动的未跟踪 Markdown，适合文件进入 Git 之前使用。CI 使用
 受跟踪文件模式，避免生成物或本机证据静默扩大门禁范围。
+
+如需单独统计内部引用编号，运行
+`python -m tools.check_internal_refs src/soulbot tests --quiet`。
+只有在专项清理引用时才为明确范围指定阈值。
 
 合并文档变更前：
 

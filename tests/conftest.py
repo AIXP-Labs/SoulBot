@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
+import sys
 
 import pytest
 
@@ -33,15 +35,22 @@ _V6_ONLY_TEST_FILES = [
 ]
 
 
+def _engine_family(content: dict) -> int | None:
+    version = content.get("version")
+    if not isinstance(version, str) or not version:
+        return None
+    if content.get("id") == "soulrun_aiap.main" and re.fullmatch(r"1\.\d+\.\d+", version):
+        return 7  # SoulRun 1.x packages use the v7-family fixture contracts.
+    major = version.split(".", 1)[0]
+    return int(major) if major.isascii() and major.isdecimal() else None
+
+
 def _live_engine_major() -> int | None:
     try:
         data = json.loads(_LIVE_ENGINE_ENTRY.read_text(encoding="utf-8-sig"))
         content = data[0]["content"] if isinstance(data, list) else data["content"]
-        if content.get("id") == "soulrun_aiap.main" and content.get("version") == "1.0.0":
-            return 7  # Same runtime family; the public product version is not its generation.
-        version = data[0]["content"]["version"] if isinstance(data, list) else data["content"]["version"]
-        return int(str(version).split(".", 1)[0])
-    except Exception:  # noqa: BLE001 - unreadable entry: collect everything, let the tests speak
+        return _engine_family(content) if isinstance(content, dict) else None
+    except (OSError, ValueError, TypeError, IndexError, KeyError):
         return None
 
 
@@ -54,21 +63,52 @@ if (_live_engine_major() or 0) >= 7:
     ]
 
 
+def _discard_test_directory_imports(before, root):
+    """Forget only newly imported Engine modules owned by this test's temp tree."""
+    from soulrun import _engine
+
+    names = _engine.engine_names()
+    removed = set()
+    for name, module in tuple(sys.modules.items()):
+        if name.partition(".")[0] not in names or before.get(name) is module:
+            continue
+        path = getattr(module, "__file__", None)
+        origin = getattr(getattr(module, "__spec__", None), "origin", None)
+        if not path or not origin:
+            continue
+        try:
+            path = Path(path).resolve(strict=True)
+            if path != Path(origin).resolve(strict=True) or not path.is_relative_to(root) or not path.is_file():
+                continue
+            parts = path.relative_to(root).parts
+            if not any(parts[i:i + 2] == ("soulrun_aiap", "python_tools") for i in range(len(parts) - 2)):
+                continue
+        except (OSError, ValueError):
+            continue
+        if name in before:
+            sys.modules[name] = before[name]
+        else:
+            del sys.modules[name]
+        removed.add((name, id(module)))
+    _engine._CHECKED.difference_update(removed)
+
+
 @pytest.fixture(autouse=True)
-def _isolate_engine_registry():
+def _isolate_engine_registry(request):
     """04 series doc 262 B (the alpha.105 production incident, doc 261): ``engine_hooks._ENGINE_DIRS`` is process-global. A test that
     registers an engine (attach_engine_hooks, a direct write, a monkeypatch) must never leak it into a later test's create_app - the
     incident was exactly that leak reaching the production engine. Snapshot before every test, restore after: the dict object itself
     (a monkeypatch may have replaced it) and its content. The process slot ``engine_hooks._SUPPLY_WAITER`` (every create_app overwrites
     it; doc 262 review finding 3) is restored the same way."""
     from soulbot import engine_hooks
-    import sys
+    test_root = request.getfixturevalue("tmp_path").resolve() if "tmp_path" in request.fixturenames else None
 
     original = engine_hooks._ENGINE_DIRS
     snapshot = dict(original)
     waiter = engine_hooks._SUPPLY_WAITER
     original_path = sys.path
     path_snapshot = list(original_path)
+    modules = dict(sys.modules)
     try:
         yield
     finally:
@@ -81,6 +121,9 @@ def _isolate_engine_registry():
         # without clearing unknown modules or weakening loader checks.
         sys.path = original_path
         original_path[:] = path_snapshot
+        # Do not allocate a temporary directory for tests that never used one.
+        if test_root is not None:
+            _discard_test_directory_imports(modules, test_root)
 
 
 @pytest.fixture(autouse=True, scope="session")

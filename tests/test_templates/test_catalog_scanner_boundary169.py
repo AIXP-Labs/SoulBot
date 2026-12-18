@@ -116,6 +116,38 @@ def test_normal_catalog_keeps_read_only_json_check_and_argument_semantics(scanne
     assert invoke(module, monkeypatch, "--unknown") == 2
 
 
+@pytest.mark.parametrize("invalid", [
+    '{"private_key":1,"pri\\u0076ate_key":2}', "NaN", "Infinity", "-Infinity", "1e400",
+])
+def test_invalid_entry_json_preserves_index(scanner, monkeypatch, capsys, invalid):
+    module, home, kind = scanner
+    entry = install(home, kind)
+    document_text = entry.read_text(encoding="utf-8")
+    assert invoke(module, monkeypatch, "--json") == 0
+    output = home / f"{kind}_list.json"
+    original = output.read_bytes()
+    # A bad nested value outside the projected fields must still fail discovery.
+    broken = document_text.replace('"summary":', f'"extra": [{invalid}], "summary":', 1)
+    assert broken != document_text
+    entry.write_text(broken, encoding="utf-8")
+    for args in ((), ("--check",), ("--json",)):
+        assert invoke(module, monkeypatch, *args) == 1
+        assert output.read_bytes() == original
+    captured = capsys.readouterr()
+    assert "private_key" not in captured.err + captured.out
+
+
+def test_generated_index_accepts_bom_and_ignores_missing_entries(scanner, monkeypatch):
+    module, home, kind = scanner
+    (home / ("empty_" + kind)).mkdir()
+    entry = install(home, kind)
+    entry.write_bytes(b"\xef\xbb\xbf" + entry.read_bytes())
+    assert invoke(module, monkeypatch, "--json") == 0
+    assert invoke(module, monkeypatch, "--check") == 0
+    entry.write_bytes(b"")
+    assert invoke(module, monkeypatch, "--check") == 1
+
+
 def test_external_package_directory_alias_is_rejected_without_reading(scanner, tmp_path, monkeypatch, capsys):
     module, home, kind = scanner
     outside = tmp_path / "outside"

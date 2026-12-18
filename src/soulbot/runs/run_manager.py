@@ -434,8 +434,9 @@ class SessionRunManager:
                 await bus.publish(BusEvent(type=SESSION_UPDATED, source='run_manager',
                     data=dict(app_name=key.app_name, user_id=key.user_id,
                               session_id=key.session_id, run_id=run_id)))
-            except Exception:
-                logger.exception('Run registration notification failed; durable run remains active')
+            except Exception as exc:
+                logger.error('Run registration notification failed; durable run remains active: %s',
+                             public_exception_summary(exc))
         return record
 
     @asynccontextmanager

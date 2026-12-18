@@ -125,7 +125,7 @@ With an Agent Skills host:
 | --- | --- | --- |
 | `program_sha256` | `3dc53667740f5e178cfb2cdee46a1f8bc009d72655b0051515a2cf1c14f639c1` | Canonical JSON hash of the complete two-message business program |
 | `contract_sha256` | `1eeca125f7613a84e9d40ec345452508a265622ee222862b0b38632a9ad7860c` | Recomputable hash of `user.content.aisp_contract` |
-| `resources_sha256` | `9cbe1b30b83eee6a793eff3729f0ac5a04a25b1a93e2d404e4d2ae88d6799d9d` | Recomputable hash of declared resource records |
+| `resources_sha256` | `04ef2de2d8260f477499246ca4f9f558970d7814ffec5d5e563122c7bc077da9` | Recomputable hash of declared resource records |
 
 `package_sha256` belongs in an external registry/provenance artifact. Manifest 1.1 binds the complete program plus contract and declared-resource evidence, not every archive file or the SKILL.md executor configuration. Legacy 1.0 hashes did not bind the program body. Recompute with `tools/aisp_hash.py` at publication time.
 

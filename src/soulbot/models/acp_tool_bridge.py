@@ -424,7 +424,7 @@ class _BridgeFastMCP(FastMCP):
         self._bridge = bridge
         super().__init__(
             "SoulBot host tools",
-            instructions=(
+            instructions=getattr(bridge, "instructions", None) or (
                 "These tools delegate execution to the SoulBot host. "
                 "After a call is accepted, end the turn and wait for the host result."
             ),
@@ -451,7 +451,7 @@ class _BridgeFastMCP(FastMCP):
     ) -> Sequence[ContentBlock] | dict[str, Any]:
         token = self._required_token()
         try:
-            return self._bridge.handle_call(token, name, arguments)
+            return await self._bridge.dispatch_call(token, name, arguments)
         except (KeyError, RuntimeError, ValueError) as exc:
             raise ToolError(str(exc)) from exc
 
@@ -744,6 +744,9 @@ class ACPToolBridge:
                         return None
                     match = session_id
         return match
+
+    async def dispatch_call(self, token: str, name: str, arguments: dict[str, Any]):
+        return self.handle_call(token, name, arguments)
 
     def handle_call(
         self,

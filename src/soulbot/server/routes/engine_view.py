@@ -445,6 +445,21 @@ def _etag(index: dict, blocks: list[dict], stop: dict | None = None, supply: dic
     return hashlib.sha256(material.encode("utf-8")).hexdigest()[:16]
 
 
+def _engine_storage_absent(agent_dir: Path) -> bool:
+    """Only a plain agent directory with no engine entries is a fresh layout."""
+    if not host_cache_path_safe(agent_dir, agent_dir, directory=True):
+        return False
+    for name in ENGINE_SOURCES:
+        try:
+            (agent_dir / name).lstat()
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return False
+        return False  # A file or dangling link is not an absent directory.
+    return True
+
+
 def create_engine_view_router(*, agents_dir: Path | None, active_engine_dirs: dict[str, Path] | None = None, runtime=None) -> APIRouter:
     """Build the read-only engine view router bound to one agents directory."""
     router = APIRouter()
@@ -460,7 +475,7 @@ def create_engine_view_router(*, agents_dir: Path | None, active_engine_dirs: di
                                   app_name=(runtime.cli_name or app_name) if runtime is not None else None,
                                   json_reader=read_json_object if has_view_budget() else None)
 
-    def engine_dirs_for(app_name: str) -> tuple[Path, ...]:
+    def engine_dirs_for(app_name: str, *, allow_empty: bool = False) -> tuple[Path, ...]:
         if root is None:
             raise HTTPException(404, "agents directory is not configured")
         if not _NAME_RE.match(app_name):
@@ -472,7 +487,7 @@ def create_engine_view_router(*, agents_dir: Path | None, active_engine_dirs: di
                 candidate.relative_to(root)
             except ValueError:
                 raise HTTPException(400, "Invalid app name") from None
-        if not candidates:
+        if not candidates and not (allow_empty and _engine_storage_absent(root / app_name)):
             raise HTTPException(404, f"no soulrun_aiap directory for app '{app_name}'")
         return candidates
 
@@ -523,7 +538,10 @@ def create_engine_view_router(*, agents_dir: Path | None, active_engine_dirs: di
         users = await users_for(app_name, user_id, session_id)
 
         def project():
-            dirs = sorted((p for engine_dir in engine_dirs_for(app_name)
+            engines = engine_dirs_for(app_name, allow_empty=runtime is not None and users is not None and user_id in users)
+            if not engines:
+                return None  # Verify the entry agent in the Host store before returning an empty list.
+            dirs = sorted((p for engine_dir in engines
                            if host_cache_path_safe(engine_dir, engine_dir / CACHE_DIRNAME, directory=True)
                            for p in entries(engine_dir / CACHE_DIRNAME)
                            if _CACHE_RE.match(p.name) and host_cache_path_safe(engine_dir, p, directory=True)),
@@ -541,7 +559,13 @@ def create_engine_view_router(*, agents_dir: Path | None, active_engine_dirs: di
                     break
             return out
 
-        return await project_host_view(project)
+        runs = await project_host_view(project)
+        if runs is not None:
+            return runs
+        session = await runtime.get_routed_session(app_name, user_id, session_id, metadata_only=True)
+        if session.agent_name != app_name:
+            raise HTTPException(404, f"Session '{session_id}' not found")
+        return []
 
     @router.get("/apps/{app_name}/users/{user_id}/sessions/{session_id}/engine/runs/{cache_name}/view")
     async def engine_run_view(app_name: str, user_id: str, session_id: str, cache_name: str, since: str | None = Query(None, max_length=64),

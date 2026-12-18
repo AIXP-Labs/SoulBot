@@ -7,6 +7,92 @@ Historical development and Engine entries below are retained as records, not
 claims of a public release or current qualification. SoulBot, SoulRun, SoulACP,
 engines and skills have independent version namespaces.
 
+## [1.0.1] — 2026-12-18
+
+### Upgrading
+
+- Native ACP auto-approval now defaults to `false` when `ACP_AUTO_APPROVE`
+  is unset or empty. Review unattended deployments that relied on implicit
+  approval. Explicit settings keep their existing precedence.
+- Use `soulrun>=1.0.4` and `soulacp>=0.2.7`. The root development lock and
+  bundled AISP Store instructions reflect the SoulRun requirement.
+- For the external adapters, use Claude Agent ACP `>=0.118.1` or Codex ACP
+  `>=2.16.1`. Claude Agent ACP requires Node.js 22 or later.
+- The core package requires `opentelemetry-api>=1.45.2,<2`. Install the
+  `observability` extra for the SDK and OTLP exporters. The AIBP Python
+  tools require `filelock>=4.3.0,<5`.
+- Four old chat bundles containing DOMPurify 3.4.17 have been retired.
+  Refresh an older tab if the chat view fails to load, then reopen the
+  saved conversation.
+
+### Codex Web sessions
+
+- Eligible Codex Web requests can use a restricted SoulRun command tool.
+  It requires an active execution with no final Host tool schemas, no
+  existing permission handler or additional MCP servers, and both automatic
+  approval and provider fallback disabled. Each permission applies to the
+  exact connection, session, call ID and arguments.
+- Long replies now show page numbers when they span three or more pages.
+  Each continuation gives the next offset and digest. The tool rejects a
+  new command while a page remains unread.
+- Reject a confirmation menu copied unchanged from the current SoulRun
+  placeholder before requesting permission or running the command. A reason
+  for skipping a question cannot override that check. When confirmation
+  is required, supply the actual question and choices for the user.
+
+### Security and privacy
+
+- Only a reply from the matching session through a managed Web, Telegram
+  or interactive CLI entry point can answer a pending question. Scheduled
+  and synthetic input can still run when no question is pending.
+- Remove `SOULBOT_API_KEY` and `TELEGRAM_BOT_TOKEN` from the managed ACP
+  child environment, including inherited and explicitly supplied values.
+  Provider credentials keep their existing configuration rules.
+- Redact Telegram Bot API tokens in HTTP and bot logs at INFO and DEBUG.
+  Limit exception details in supply waits, Run registration and heartbeat
+  rollback logs. Omit raw session IDs and invalid probe times from supply
+  wait logs.
+- Check local Store packages before import and again in staging. Reject
+  recognized credentials and package-specific private state. Filter private
+  files from Web acceptance workspaces and check copied content.
+- Extend Git and distribution checks to cover local CLI credentials, OAuth
+  client files, populated credential fields and diagnostic captures. Exclude
+  installed example packages while retaining public Store sources, templates
+  and AIAP initialization schemas.
+- Update the Web UI build to Vite 8.1.7 to address the development server
+  vulnerability [GHSA-p4f5-76q4-ffq7](https://github.com/advisories/GHSA-p4f5-76q4-ffq7).
+
+### Fixed
+
+- Show an empty Engine View for a verified new session with no engine data.
+  Listing runs checks access and session ownership without creating cache
+  directories.
+- Before resending pending questions or resuming supply probes after an
+  upgrade, ask SoulRun to verify the run's engine version and build. Leave
+  incompatible runs and their caches with the original engine.
+- Send Telegram heartbeats only through the bridge that owns the target
+  Agent. Its cached chats can include groups. Ordinary scheduled results
+  still go to the originating user's cached chat.
+- The bundled AIAP and AISP index tools preserve the previous index on
+  invalid entry JSON and reject redirected paths and hard-linked index
+  files. AISP identifiers must match their package directories.
+- The bundled Yi Jing package (1.24.5) takes the file lock before the first
+  write so concurrent first saves on Windows can wait for each other.
+
+### Documentation and packaging
+
+- Use `README.md` directly as the package description. Both README files
+  link to the other language on the matching release tag.
+- Align the English and Chinese installation guides, distinguish a PyPI
+  install from a source checkout, and explain how to verify both archives.
+- Document native permissions, managed credentials, supported SoulRun
+  questions and Agent index checks. Explain how chat runs relate to
+  engine history and when the Web UI reads the terminal Run journal.
+- Add offline regression coverage for permission checks and Telegram
+  delivery. Local HTTP checks cover workflow completion, references,
+  persistence and normal shutdown without calling a model.
+
+
 ## V1.0.0 Release — 2026-12-04
 
 ### Web SSE shutdown

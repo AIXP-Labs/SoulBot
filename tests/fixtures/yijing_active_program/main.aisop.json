@@ -7,13 +7,13 @@
       "flow_format": "mermaid",
       "id": "yijing_divination.main",
       "program_id": "aiap.dev.yijing_divination",
-      "name": "易经占卜助手 v1.24.4",
+      "name": "易经占卜助手 v1.24.5",
       "output_mode": {
         "L0": "Output JSON in ENGLISH: {intent, confidence, route, state, op}",
         "L1": "Output helpfully in User's exact language and script variant",
         "output": "L1"
       },
-      "version": "1.24.4",
+      "version": "1.24.5",
       "trust_level": 3,
       "summary": "基于易经六十四卦的 AI 占卜文化学习助手。三枚铜钱法由 tool_dirs/cast_hexagram.py（Python secrets 密码学安全 CSPRNG，纯 stdlib）真随机起卦并确定性识别卦象；主流程解卦全覆盖本卦/变卦/互卦/综卦/错卦五卦，每卦给出卦象结构、推导方式、卦辞义理与所问之事映射，变卦含动爻爻辞逐爻解读，末以五卦占断角色合参出综合结论。另支持变卦分析、五卦联网权威释义详解（web_search/web_fetch）、历史记录与情景记忆、重复占卜防护、留存政策用户可见告知。仅供文化学习与娱乐体验。",
       "description": "易经占卜助手通过传统三枚铜钱法生成卦象（本卦+变卦），起卦数字由 Python secrets 工具（密码学安全 CSPRNG，tool_dirs/cast_hexagram.py，每次掷三枚铜钱、6次得一卦）真随机生成，仅在工具缺失时降级为 LLM 模拟随机；基于《周易》原文解读卦辞与爻辞，结合用户问题给出文化视角的建议。支持6种意图：起卦(divine)、解卦(interpret)、变卦分析(analyze_change)、五卦联网详解(explain)、查看历史(history)、帮助(help)。v1.21.0 主流程解卦五卦全覆盖：常规占卜主流程（起卦→解卦→建议）与解卦意图不再以本卦为主，而是在解读本卦卦辞/爻辞/象辞之后，复用 ExplainHexagram.step2 同一确定性算法（单源权威，引用不复制）推导变卦/互卦/综卦/错卦，对五卦各给出卦名与卦象结构（上下卦、六爻组成）、从本卦的推导方式（互卦取第2,3,4爻为下互、第3,4,5爻为上互；综卦整卦上下颠倒；错卦六爻阴阳全反；变卦由动爻而成）、卦辞与核心义理、对用户所问之事的具体映射；变卦分析必含动爻爻辞逐爻解读（原文+白话+所问含义；主断取辞 Master Yin's Rules 保留不改）；最终以五卦占断角色（本卦=当前态、互卦=事态中程与内在发展、综卦=对方视角与形势反观、错卦=对立面与反面警示、变卦=趋势归宿）合参给出综合结论。主流程以《周易》原典本地解读为主、不强制联网（联网权威释义仍走 ExplainHexagram 独立意图）；交互卦等非标准卦变不纳入主流程必做集（按易学通例与文化学习定位裁量，仅在帮助中作知识性提及）；独立「变卦分析」意图路径同步补齐综卦/错卦与逐爻解读，两条入口解读口径一致；输出分层呈现（每卦精要详析+合参结论收束），不稀释 [AI生成内容] 标识可见性。ExplainHexagram 五卦联网详解节点（v1.18.0 起）：以本卦为基准，确定性计算变卦（变爻取反）、互卦（2-3-4 爻为下互、3-4-5 爻为上互）、综卦（整卦上下颠倒 180°，乾坤坎离+大过小过颐中孚 8 个对称卦综卦等于本卦）、错卦（每爻阴阳全反，六十四卦皆有），再经 web_search/web_fetch 联网检索五卦的权威释义并详细解释给用户；所有联网获取内容均带 [AI生成内容]/AI 摘要标识，并保持传统文化学习（非占卜权威）定位。会话/情景式多范围记忆层（v1.20.0 起）：在既有业务数据契约与共享存储协议下，于现有节点内编织两个记忆范围——session 短期会话记忆（30 分钟超时内的活跃卦象、当前问题主题、最近交互，纯内存态、超时清除）与 episodic 跨会话情景记忆（持久化于新增 yijing_memory/ 目录，记录用户反复关注的主题/最近占卜摘要等情景线索，用于跨次连续性衔接而非替代起卦）；记忆检索发生在 NLU/CastHexagram，记忆写入发生在 SaveRecord，episodic 记忆遵循与 yijing_history/ 一致的 COPPA 2026 §312.10 数据最小化/保留/惰性清理与 [AI生成内容] 标识纪律。包内经传本地单一来源（v1.24.0 起）：六十四卦的卦辞、彖传、大象辞、爻辞、小象辞以公有领域古籍整理为包内数据文件 main_hexagram_texts_v1.json（schema_version 1.0.0，按 king_wen_no 索引，64 卦全覆盖，字段 judgment/tuan/great_image/lines[]/small_image，provenance 记有逐文件上游修订号与抽样逐字核验结果）。InterpretHexagram 自本版起采 LOCAL-FIRST 取文纪律：先读该本地文件成文，web_search/web_fetch 只作校验或补充、不再是取文主路径，且绝不以联网结果覆盖本地正文——两者冲突时以本地正文为准并显名披露分歧；数据文件缺失、JSON 不可解析或该卦条目缺失时降级回既有行为并记 WARNING HEXAGRAM_TEXTS_UNAVAILABLE（附缺失的 king_wen_no），降级绝不静默。所有输出附带免责声明和 AI 生成标识。Trust Level T3 (Supervised)。合规覆盖：COPPA 2026、EU AI Act Art.50、GB 45438-2025、CAC 拟人化互动服务暂行办法（经 Art.2 原文逐条比对判定不适用，可复检）、NIST CAISI 2026（咨询性）——各框架的生效日期、里程碑、原文引证与来源统一记于 shared_constraints.compliance_provenance 单一出处，此处只作引用不复制（C3 v1.22.0）。 v1.24.4 将清空显式分离为必需确认、批准应用及取消审计，当前14个功能节点；普通历史读取仍为只读。",
@@ -436,8 +436,8 @@
                 "time",
                 "uuid"
               ],
-              "sha256": "512ef3d88f2a6ad4aad5c6a248d9ecd08c4e73cb8a4792046680a54d0e139892",
-              "bytes": 76991
+              "sha256": "6b128e502f910fca8b09ff4753933d01390621bc2e84ea99e11d6e83c678ac60",
+              "bytes": 77087
             },
             {
               "file": "clear_history.py",

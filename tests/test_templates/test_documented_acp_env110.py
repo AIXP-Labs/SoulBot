@@ -32,6 +32,7 @@ def test_documented_connector_flags_reach_the_actual_sdk(tmp_path, source, key, 
     values[key] = value
     clean = {name: item for name, item in values.items() if item is not None}
     # No production environment, Provider launch, login data or model request.
-    with patch.dict(os.environ, clean, clear=True):
+    # Clearing the native Windows environment loses empty variables used by Git.
+    with patch.object(os, 'environ', clean):
         config = ACPConfig.from_env()
     assert getattr(config, attribute) is expected

@@ -5,11 +5,11 @@ Scans <this_dir>/*_aiap/main.aisop.json, reads each package's
 system.content self-describing metadata (id/name/version/summary/loading_mode),
 prints a human/AI-readable list, and (with --json) writes aiap_list.json.
 Zero deps (stdlib). Side effect: only --json writes aiap_list.json; --check is
-read-only and fails on drift. Any malformed *_aiap package is a hard index
-error, not a silent skip.
+read-only and fails on drift. Missing entry files are skipped. An existing entry with
+invalid JSON, duplicate keys, or non-finite numbers stops the scan.
   python -B aiap_list.py          # print the list
   python -B aiap_list.py --json   # also (re)generate aiap_list.json
-  python -B aiap_list.py --check  # verify committed aiap_list.json
+  python -B aiap_list.py --check  # verify generated aiap_list.json
   python -B aiap_list.py --help   # print usage
 
 Structure mirrors the sibling aisp/aisp_list.py (spec-normative reference);
@@ -24,6 +24,7 @@ only the standard library, checks plain in-root paths, scans only `*_aiap/main.a
 under its own directory, and writes only `aiap_list.json`.
 """
 import json
+import math
 import os
 import stat
 import sys
@@ -41,6 +42,23 @@ Options:
   --check  verify aiap_list.json is current without writing
   --help   show this help
 """
+
+# Keep this standalone scanner usable without SoulBot installed.
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON object key")
+        result[key] = value
+    return result
+
+
+def _finite_float(raw):
+    value = float(raw)
+    if not math.isfinite(value):
+        raise ValueError("Non-finite JSON number")
+    return value
+
 
 def _plain(path, *, directory=False, output=False):
     """Reject aliases and special files before catalog I/O, including Windows junctions."""
@@ -120,7 +138,10 @@ def discover():
                 text = _read_scoped(f)
             except FileNotFoundError:
                 continue  # Preserve discovery of installed entry files only.
-            data = json.loads(text)
+            data = json.loads(
+                text, object_pairs_hook=_unique_object,
+                parse_constant=_finite_float, parse_float=_finite_float,
+            )
             sc = data[0]["content"]                  # system: self-describing metadata
         except Exception as e:
             errors.append(f"{f}: {e}")
@@ -144,7 +165,7 @@ def discover():
 
 def render_index(packages):
     return json.dumps({"aiap_list_version": "1.0", "packages": packages},
-                      ensure_ascii=False, indent=2) + "\n"
+                      ensure_ascii=False, indent=2, allow_nan=False) + "\n"
 
 def normalized(text):
     return text.replace("\r\n", "\n").replace("\r", "\n").lstrip("﻿").rstrip("\n")

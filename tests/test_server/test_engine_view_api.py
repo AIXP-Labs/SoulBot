@@ -150,6 +150,71 @@ def client(agents_dir: Path) -> Iterator[TestClient]:
         yield build(agents_dir=agents_dir)
 
 
+@pytest.fixture
+def fresh_view(tmp_path, owned_view_clients, monkeypatch):
+    import secrets
+
+    key = secrets.token_hex(32)
+    monkeypatch.setenv("SOULBOT_API_KEY", key)
+    for name in ("demo_agent", "other_agent"):
+        agent = tmp_path / name
+        agent.mkdir()
+        (agent / "agent.py").write_text(
+            f'from soulbot.agents import LlmAgent\nroot_agent = LlmAgent(name="{name}", model="test")\n',
+            encoding="utf-8",
+        )
+    # Both agents share a session namespace. Only demo_agent owns SESSION.
+    client = owned_view_clients(agents_dir=tmp_path, cli_name="demo_agent")
+    client.headers["X-SoulBot-API-Key"] = key
+    return client, tmp_path / "demo_agent", f"/apps/demo_agent/users/u/sessions/{SESSION}/engine/runs"
+
+
+def test_new_session_lists_no_runs_without_creating_engine_data(fresh_view):
+    client, agent, url = fresh_view
+    before = set(agent.iterdir())
+    assert not any((agent / name).exists() for name in _engine_view.ENGINE_SOURCES)
+    response = client.get(url)
+    assert response.status_code == 200
+    assert response.json() == []
+    assert set(agent.iterdir()) == before
+    assert client.get(url + "/1/view").status_code == 404
+    assert client.get(url + "/1/reports/" + "a" * 64).status_code == 404
+
+    empty = agent / ".soulrun_cache"
+    empty.mkdir()
+    response = client.get(url)
+    assert response.status_code == 200
+    assert response.json() == []
+    assert not list(empty.iterdir())
+
+
+def test_new_session_requires_auth_and_matching_agent_user_session(fresh_view):
+    client, agent, url = fresh_view
+    assert client.get(url, headers={"X-SoulBot-API-Key": "wrong"}).status_code == 401
+    for other in (url.replace("/u/", "/other/"), url.replace(SESSION, "missing"),
+                  url.replace("demo_agent", "other_agent"), url.replace("demo_agent", "missing")):
+        assert client.get(other).status_code == 404
+    assert not any((agent / name).exists() for name in _engine_view.ENGINE_SOURCES)
+
+
+@pytest.mark.parametrize("name", _engine_view.ENGINE_SOURCES)
+def test_new_session_rejects_non_directory_engine_path(fresh_view, name):
+    client, agent, url = fresh_view
+    (agent / name).write_bytes(b"not a directory")
+    assert client.get(url).status_code == 404
+    assert (agent / name).read_bytes() == b"not a directory"
+
+
+def test_new_session_without_host_store_still_rejects_missing_engine(tmp_path):
+    from fastapi import FastAPI
+
+    (tmp_path / "demo_agent").mkdir()
+    app = FastAPI()
+    app.include_router(create_engine_view_router(agents_dir=tmp_path))
+    with TestClient(app) as client:
+        assert client.get(f"/apps/demo_agent/users/u/sessions/{SESSION}/engine/runs").status_code == 404
+
+
 def test_list_runs_filters_by_session_and_skips_heartbeat_dirs(client: TestClient):
     resp = client.get(f"/apps/demo_agent/users/u/sessions/{SESSION}/engine/runs")
     assert resp.status_code == 200

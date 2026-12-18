@@ -72,7 +72,8 @@ async def _wait_for_dispatch(svc: AgentMessageService, message_id: str):
     """Wait for the tracked dispatch, including callback persistence."""
     task = svc._tasks.get(message_id)
     if task is not None:
-        await asyncio.wait_for(asyncio.shield(task), timeout=5.0)
+        # Guard against a stalled test. SQLite flush latency is not a delivery deadline.
+        await asyncio.wait_for(asyncio.shield(task), timeout=120.0)
 
 
 @pytest.fixture
@@ -228,11 +229,18 @@ class TestErrorCodes:
             store=store, is_known_agent=known_agents,
             rate_limit_per_second=3,
         )
-        for _ in range(3):
+        # Only the limiter sees synthetic time. SQLite and dispatch stay real.
+        now = 100.0
+        svc._rate_limiter._clock = lambda: now
+        try:
+            for _ in range(3):
+                await svc.send(to_agent="bob", from_agent="alice", aisop=[])
+            with pytest.raises(ValueError, match=ERR_RATE_LIMITED):
+                await svc.send(to_agent="bob", from_agent="alice", aisop=[])
+            now += 1.01
             await svc.send(to_agent="bob", from_agent="alice", aisop=[])
-        with pytest.raises(ValueError, match=ERR_RATE_LIMITED):
-            await svc.send(to_agent="bob", from_agent="alice", aisop=[])
-        await svc.close()
+        finally:
+            await svc.close()
 
     @pytest.mark.asyncio
     async def test_service_closed(self, store, known_agents):

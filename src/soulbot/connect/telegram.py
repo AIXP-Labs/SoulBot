@@ -66,6 +66,9 @@ _DELIVERY_FINAL_RETRY_DELAYS_SECONDS = (1.0, 3.0, 10.0)
 _DEFAULT_TELEGRAM_CONNECT_TIMEOUT_SECONDS = 5.0
 _DEFAULT_TELEGRAM_READ_TIMEOUT_SECONDS = 30.0
 _DEFAULT_TELEGRAM_STARTUP_RETRY_DELAYS_SECONDS = (10.0, 30.0, 60.0)
+_TELEGRAM_TOKEN_URL = re.compile(
+    r"(https://api\.telegram\.org/(?:file/)?bot)[^/\s?#\"']+", re.IGNORECASE
+)
 
 _BASE_COMMAND_SPECS = (
     ("start", "Show the current agent", "/start"),
@@ -81,6 +84,19 @@ _MULTI_AGENT_COMMAND_SPECS = (
     ("agents", "Show and switch agents", "/agents"),
     ("agent", "Switch agent by name", "/agent &lt;name&gt;"),
 )
+
+
+def _redact_telegram_request_log(record: logging.LogRecord) -> bool:
+    """Replace Telegram API path credentials before any handler sees the record."""
+    try:
+        message = record.getMessage()
+    except (TypeError, ValueError):
+        return False
+    redacted = _TELEGRAM_TOKEN_URL.sub(r"\1[REDACTED]", message)
+    if redacted != message:
+        record.msg = redacted
+        record.args = ()
+    return True
 
 
 def _sanitize_tool_response(value: Any, *, field_name: str = "", depth: int = 0) -> Any:
@@ -969,6 +985,11 @@ class TelegramBridge:
                 "Install with: pip install 'python-telegram-bot>=20.0'"
             ) from None
 
+        # Filters on the emitting loggers cover both direct and root handlers.
+        # The filter stores no tokens and stays active for all bridges in the process.
+        for name in ("httpx", "telegram.Bot", "telegram.ext.ExtBot"):
+            logging.getLogger(name).addFilter(_redact_telegram_request_log)
+
         builder = (
             ApplicationBuilder()
             .token(self.bot_token)
@@ -1701,10 +1722,13 @@ class TelegramBridge:
                     )
 
     async def _broadcast_heartbeat(self, data: dict) -> None:
-        """Broadcast heartbeat result to all known Telegram chats."""
+        """Broadcast a registered Agent's heartbeat to this bridge's chats."""
+        to_agent = data.get("to_agent")
+        if not isinstance(to_agent, str) or to_agent not in self.runners:
+            return
+
         result = data.get("result", "")[:4000]
-        to_agent = data.get("to_agent", "")
-        header = f"**{to_agent}** [Heartbeat]" if to_agent else "[Heartbeat]"
+        header = f"**{to_agent}** [Heartbeat]"
         text = f"{header}\n{result}"
 
         if not self.app or not self.app.bot:
@@ -1756,15 +1780,15 @@ class TelegramBridge:
     ) -> None:
         """Route one message and stream ACP text without presentation transforms."""
         from telegram.constants import ChatAction
-        from ..agents.invocation_context import RunConfig
         from ..events import Event
+        from ..input_origin import _interactive_run_config
         from ..runs import SessionKey
 
         user_message = update.message.text
-        if user_id is None:
-            user_id = self._resolve_update_user_id(update)
-        if user_id is None:
+        admitted_user_id = self._resolve_update_user_id(update)
+        if admitted_user_id is None or (user_id is not None and user_id != admitted_user_id):
             return
+        user_id = admitted_user_id
         if session_id is None:
             session_id = await self._get_session_id_for_user(user_id)
 
@@ -1813,7 +1837,10 @@ class TelegramBridge:
                         key=key,
                         message=user_message,
                         source_channel="telegram",
-                        run_config=RunConfig(
+                        run_config=_interactive_run_config(
+                            runner,
+                            user_id=user_id,
+                            session_id=session_id,
                             streaming=True,
                             max_message_length=3000,
                             context={

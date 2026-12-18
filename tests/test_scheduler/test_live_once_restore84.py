@@ -34,10 +34,29 @@ def add(service, *, kind='relative', delay=.3, message='synthetic once', now=Non
                        from_agent='Sender', to_agent='Receiver')
 
 
+def _install_manual_clock(monkeypatch):
+    class ManualDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now if tz is None else now.astimezone(tz)
+
+    now = ManualDateTime(2030, 1, 1, 12)
+    monkeypatch.setattr(cron_module, "datetime", ManualDateTime)
+    monkeypatch.setattr(schedule_service_module, "datetime", ManualDateTime)
+
+    def advance(deadline):
+        nonlocal now
+        now = deadline
+
+    return ManualDateTime.now, advance
+
+
 @pytest.mark.parametrize('mode', ['relative_no_restore', 'relative_live_restore',
                                  'absolute_live_restore', 'relative_cold_restore'])
-async def test_original83_four_public_clock_controls(tmp_path, mode):
+async def test_original83_four_public_clock_controls(tmp_path, monkeypatch, mode):
     calls = []
+    absolute_restore = mode == 'absolute_live_restore'
+    clock_now, advance_clock = _install_manual_clock(monkeypatch) if absolute_restore else (datetime.now, None)
 
     async def receiver(*_args):
         calls.append(1)
@@ -46,7 +65,7 @@ async def test_original83_four_public_clock_controls(tmp_path, mode):
     store = SqliteScheduleStore(str(tmp_path / 'schedule.db'))
     original_cron = CronScheduler()
     original = ScheduleService(original_cron, store=store, runner_factory=receiver)
-    add(original, kind='absolute' if mode == 'absolute_live_restore' else 'relative')
+    add(original, kind='absolute' if absolute_restore else 'relative', now=clock_now() if absolute_restore else None)
     cron, service = original_cron, original
     if mode == 'relative_cold_restore':
         cron = CronScheduler()
@@ -59,11 +78,13 @@ async def test_original83_four_public_clock_controls(tmp_path, mode):
             await until(lambda: cron.get_job('sched:one').next_run is not None)
             timer = cron.get_job('sched:one')
             deadline = timer.next_run
-            assert datetime.now() < deadline and calls == []
+            assert clock_now() < deadline and calls == []
             if mode.endswith('live_restore'):
                 assert service.restore() == 1
                 assert cron.get_job('sched:one') is timer and timer.next_run == deadline
                 assert service.get('one')['status'] == 'active'
+            if advance_clock is not None:
+                advance_clock(deadline)
         await cron.start()
         if mode == 'relative_cold_restore':
             await asyncio.sleep(.6)
@@ -82,15 +103,8 @@ async def test_original83_four_public_clock_controls(tmp_path, mode):
 @pytest.mark.parametrize('kind', ['relative', 'absolute'])
 async def test_due_owned_timer_before_receiver_admission_is_preserved(tmp_path, monkeypatch, kind):
     calls = []
-
-    class ManualDateTime(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return now if tz is None else now.astimezone(tz)
-
-    now = ManualDateTime(2030, 1, 1, 12)
-    monkeypatch.setattr(cron_module, "datetime", ManualDateTime)
-    monkeypatch.setattr(schedule_service_module, "datetime", ManualDateTime)
+    clock_now, advance_clock = _install_manual_clock(monkeypatch)
+    now = clock_now()
 
     async def receiver(*_args):
         calls.append(1)
@@ -108,7 +122,7 @@ async def test_due_owned_timer_before_receiver_admission_is_preserved(tmp_path, 
         deadline = timer.next_run
         assert deadline == now + timedelta(seconds=1)
         # Move to the deadline without yielding to the scheduler's next tick.
-        now = deadline
+        advance_clock(deadline)
         assert calls == [] and not timer.trigger.fired
         assert service.restore() == 1
         assert cron.get_job('sched:one') is timer and timer.next_run == deadline

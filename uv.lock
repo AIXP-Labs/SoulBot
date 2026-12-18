@@ -1903,6 +1903,7 @@ dependencies = [
     { name = "cryptography" },
     { name = "fastapi" },
     { name = "mcp" },
+    { name = "opentelemetry-api" },
     { name = "pydantic" },
     { name = "pyjwt" },
     { name = "python-dotenv" },
@@ -1929,7 +1930,6 @@ dev = [
     { name = "ruff" },
 ]
 observability = [
-    { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp-proto-grpc" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
@@ -1963,7 +1963,7 @@ requires-dist = [
     { name = "hatchling", marker = "extra == 'dev'", specifier = ">=1.31.0,<2" },
     { name = "httpx2", marker = "extra == 'dev'", specifier = ">=2.12.0,<3" },
     { name = "mcp", specifier = ">=1.30.0,<2" },
-    { name = "opentelemetry-api", marker = "extra == 'observability'", specifier = ">=1.45.1,<2" },
+    { name = "opentelemetry-api", specifier = ">=1.45.2,<2" },
     { name = "opentelemetry-exporter-otlp-proto-grpc", marker = "extra == 'observability'", specifier = ">=1.45.1,<2" },
     { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'observability'", specifier = ">=1.45.1,<2" },
     { name = "opentelemetry-sdk", marker = "extra == 'observability'", specifier = ">=1.45.1,<2" },
@@ -1981,7 +1981,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.3,<7" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.16.0,<0.17" },
     { name = "soulacp", specifier = ">=0.2.7" },
-    { name = "soulrun", specifier = ">=1.0.1" },
+    { name = "soulrun", specifier = ">=1.0.4" },
     { name = "sse-starlette", specifier = ">=3.6.0,<4" },
     { name = "twine", marker = "extra == 'release'", specifier = ">=7.0.0,<8" },
     { name = "tzdata", marker = "sys_platform == 'win32'", specifier = ">=2026.6" },
@@ -1991,11 +1991,11 @@ provides-extras = ["dev", "observability", "release", "security", "sqlite", "tel
 
 [[package]]
 name = "soulrun"
-version = "1.0.1"
+version = "1.0.4"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/1a/a8/de3d9faac2a87ab3368f4cd4f642ba65fb6d5f1ddf6345cf023dc83dc9da/soulrun-1.0.1.tar.gz", hash = "sha256:5276073fc71414b1f34a0874043e127611adaa5e72e2906e25a7f24cd77785c1", size = 1778511, upload-time = "2026-11-12T20:57:55.866Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d7/87/76932f1d2a6510a68874e6b243824c88a95252c88786f64ec7d3a442c010/soulrun-1.0.4.tar.gz", hash = "sha256:9958fec77feced71955ec38a4e5e4cc7b2bcc43ad6a83dd49a6a16a392f086ae", size = 2170377, upload-time = "2026-12-17T04:53:07.753Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2e/c2/a3cce5d66154494dd3121b52d590f101b24f4003df6be691c5d7842106d5/soulrun-1.0.1-py3-none-any.whl", hash = "sha256:e7cd890d219a9f8998353156ef21b8687f4733001dd2decf8c9ccc31b18b9e3c", size = 845855, upload-time = "2026-11-12T20:57:54.534Z" },
+    { url = "https://files.pythonhosted.org/packages/4b/7c/ae98702b72cc6e8de414762de7f92ebdc88af8ad5e19f9ca1900c554b5c7/soulrun-1.0.4-py3-none-any.whl", hash = "sha256:85b3c88fe926902883fcaa5a53879116f626d47beb1c729905197a0b4c087515", size = 1043423, upload-time = "2026-12-17T04:53:05.997Z" },
 ]
 
 [[package]]

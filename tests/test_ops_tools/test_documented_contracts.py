@@ -72,6 +72,18 @@ def test_readme_env_example_values_match():
     assert values(english) == values(chinese)
 
 
+def test_readme_language_switch_and_distribution_link():
+    from hatchling.builders.wheel import WheelBuilder
+
+    english, chinese = _readme_pair()
+    metadata = WheelBuilder(str(ROOT)).metadata
+    base = f"https://github.com/AIXP-Labs/SoulBot/blob/v{metadata.version}"
+    assert english.splitlines().count(f"[中文文档]({base}/README_CN.md) | English") == 1
+    assert chinese.splitlines().count(f"[English]({base}/README.md) | 中文文档") == 1
+    assert metadata.core.readme_content_type == "text/markdown"
+    assert metadata.core.readme == english
+
+
 def test_readme_link_targets_and_order_match():
     english, chinese = _readme_pair()
 

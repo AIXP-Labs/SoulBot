@@ -17,10 +17,12 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
 from tests._journal_seed import _owned_journal_lifetime as _owned_journal_lifetime
+from tests.helpers.engine_run_fixture import write_recovery_index
 
 ROOT = Path(__file__).resolve().parents[2]
 from tests.engine_root import engine_root  # noqa: E402 - docs/05SoulRun 80 C3
@@ -33,6 +35,7 @@ import prepare_cache as prepare  # noqa: E402
 from lib.run_store import read_text  # noqa: E402
 
 from soulbot import engine_hooks  # noqa: E402
+from soulbot import supply_wait  # noqa: E402
 from soulbot.runs import RunStatus  # noqa: E402
 from tests._journal_seed import JournalRunManager, seed_interrupted_sessions  # noqa: E402
 
@@ -71,10 +74,9 @@ def _engine(tmp_path: Path, caches: dict[str, dict]) -> Path:
     engine = tmp_path / "soulrun_aiap"
     for name, life in caches.items():
         cache = engine / ".execution_cache" / name
-        (cache / "_public").mkdir(parents=True)
-        (cache / "_index.json").write_text(json.dumps({"run_state": life.pop("_run_state", "RUNNING"), "session_id": life.get("session_id", f"s{name}"),
-                                                       "current": {"name": "Start", "visit": 1}, "started_at": "2026-09-16T08:28:39.171Z",
-                                                       "updated_at": "2026-09-16T08:28:39.187Z", "host": {"last_turn_at": "2026-09-16T08:28:39.187Z"}}), encoding="utf-8")
+        write_recovery_index(cache, session=life.get("session_id", f"s{name}"),
+                             started_at="2026-09-16T08:28:39.171Z", updated_at="2026-09-16T08:28:39.187Z",
+                             state=life.pop("_run_state", "RUNNING"))
         (cache / "_host_lifecycle.json").write_text(json.dumps({"channel": "web", "engine_run": True, "session_id": f"s{name}", "created_at": CREATED_AT, "user_id": "u1", **life},
                                                                ensure_ascii=False), encoding="utf-8")
     return engine
@@ -175,6 +177,44 @@ def waiting(tmp_path, monkeypatch):
 
 def _cache(engine: Path, name: str = "1") -> Path:
     return engine / ".execution_cache" / name
+
+
+@pytest.mark.parametrize(("step", "diagnostic"), [
+    ("scan", "scan skipped"),
+    ("shutdown", "waiter shutdown"),
+    ("import", "engine modules missing"),
+    ("loop", "loop ended"),
+    ("notice", "could not be posted"),
+    ("time", "unreadable probe time"),
+])
+async def test_waiter_diagnostics_omit_private_values(waiting, monkeypatch, caplog, step, diagnostic):
+    marker = "SYNTHETIC_PRIVATE_DETAIL"
+    s = waiting({"1": {"supply": _supply(next_at=marker)}})
+    cache = _cache(s.engine)
+    error = RuntimeError(marker)
+    if step == "scan":
+        monkeypatch.setattr(supply_wait, "_interrupted_rows", Mock(side_effect=error))
+        await s.waiter.start()
+    elif step == "shutdown":
+        done = asyncio.get_running_loop().create_future()
+        done.set_result(None)
+        s.waiter._tasks[("agentx", "1")] = {"task": done}
+        monkeypatch.setattr(supply_wait, "asyncio", SimpleNamespace(gather=AsyncMock(side_effect=error)))
+        await s.waiter.shutdown()
+    elif step == "notice":
+        s.runtime.runner.post_host_message = AsyncMock(side_effect=error)
+        await s.waiter._post_outcome_text("agentx", cache, _life(s.engine), {"public_text": "notice"})
+    else:
+        if step == "import":
+            loader = Mock(side_effect=ImportError(marker))
+            monkeypatch.setattr(supply_wait, "importlib", SimpleNamespace(import_module=loader))
+        elif step == "loop":
+            monkeypatch.setattr(prepare, "_read_lifecycle", Mock(side_effect=error))
+        await s.waiter._wait_loop("agentx", cache, {})
+    records = [r for r in caplog.records if diagnostic in r.getMessage()]
+    assert len(records) == 1 and records[0].exc_info is None
+    assert marker not in caplog.text and marker not in repr(records[0].args)
+    assert not s.manager.calls
 
 
 @pytest.mark.parametrize("authorized_by", ["switch", "human:supply-1"])

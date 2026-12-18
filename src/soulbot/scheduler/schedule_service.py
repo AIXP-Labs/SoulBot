@@ -315,8 +315,9 @@ class ScheduleService:
                         self._install_heartbeat_job(previous)
                     else:
                         self._cron.remove_job(f"sched:{entry_id}")
-                except Exception:
-                    logger.exception("Failed to restore heartbeat Cron state for %s", entry_id)
+                except Exception as exc:
+                    logger.error("Failed to restore heartbeat Cron state for %s: %s", entry_id,
+                                 public_exception_summary(exc))
                 raise
             if (previous is None or previous.trigger_config != updated.trigger_config
                     or previous.status == "completed" or updated.status == "completed"):

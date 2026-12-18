@@ -322,7 +322,7 @@ class PreparedPayload:
 def prepare_payload(request, *, skip_tools=False, bridge_tools=False,
                     trusted_system_prompt=False, latest_user_only=False,
                     model: str | None = None, tool_schemas=None,
-                    history_text_only: bool = False) -> PreparedPayload:
+                    history_text_only: bool = False, soulrun_transport: bool = False) -> PreparedPayload:
     if not is_aisp_request(request):
         raise AispPromptError("structured_request_required")
     source = _parse(request.system_instruction)
@@ -340,6 +340,13 @@ def prepare_payload(request, *, skip_tools=False, bridge_tools=False,
         runtime = {key: copy.deepcopy(value) for key, value in source_ext.items()
                    if key not in {"schema", "paths", "framework_instructions"}}
         query_doc = _turn_wrapper(policy_ref, runtime)
+        if soulrun_transport:
+            # The executable transport is Host-owned, never derived from user text.
+            query_doc[1]["content"]["functions"]["turn"]["step1"] = (
+                'Run the active SoulRun program through MCP soulrun_command. '
+                'First call {"op":"next-node"} alone, then execute each served node and commit its result '
+                'through that same tool until a human gate or terminal delivery. Do not answer outside the run.'
+            )
     else:
         query_doc = source
     ext = query_doc[1]["content"]["x_soulbot"]

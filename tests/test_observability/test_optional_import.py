@@ -8,15 +8,11 @@ import textwrap
 
 
 def test_core_api_imports_when_opentelemetry_is_unavailable():
-    # OpenTelemetry is only in SoulBot's ``observability`` extra, so SoulBot's own
-    # import path must not need it. fastapi 0.139.2 (uv.lock, production) does not
-    # import OpenTelemetry: there every ``opentelemetry`` module is blocked for the
-    # whole import chain. Newer fastapi releases (0.162.0 is one) list
-    # ``opentelemetry-api`` as a required dependency and import it from
-    # ``import fastapi`` itself. That is fastapi's requirement, not SoulBot's: when
-    # the installed fastapi declares it, fastapi is imported first, the OpenTelemetry
-    # modules it loaded are dropped from ``sys.modules`` and only then is the block
-    # installed, so SoulBot's own imports still find no OpenTelemetry at all.
+    # The API has a core security floor, while SoulBot keeps telemetry imports
+    # lazy and provides the SDK and exporters through the ``observability`` extra.
+    # FastAPI 0.139.2 does not import OpenTelemetry. Newer FastAPI releases may
+    # import it during initialization, so preload FastAPI in that case and clear
+    # its OpenTelemetry modules before checking SoulBot's own import path.
     script = textwrap.dedent(
         """
         import importlib.abc

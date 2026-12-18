@@ -991,10 +991,15 @@ class ACPSettingsSnapshot(BaseModel):
         binding = _native_permission_binding(
             native_permission_handler, permission_handler_timeout,
         )
+        # Leave explicit values to SoulACP's Boolean parser.
+        host_defaults: dict[str, Any] = {}
+        if os.environ.get("ACP_AUTO_APPROVE") in (None, ""):
+            host_defaults["auto_approve_permissions"] = False
         config = ACPConfig.from_env(
             provider=provider,
             model=model,
             extra_env=dict(extra_env or {}),
+            **host_defaults,
         )
         _ensure_acp_cwd(config.cwd)
         mcp_servers_json = tuple(
@@ -1198,6 +1203,12 @@ def _materialize_client_config(config: ACPConfig, snapshot: ACPSettingsSnapshot)
     update_subprocess_environment(environment, {
         key: captured[key] for key in controls if key in captured
     })
+    # Host HTTP and Telegram credentials belong to SoulBot, even when an
+    # explicit adapter configuration supplies them.
+    for key in tuple(environment):
+        name = key.upper() if os.name == "nt" else key
+        if name in {"SOULBOT_API_KEY", "TELEGRAM_BOT_TOKEN"}:
+            del environment[key]
     derived = replace(config, inherit_parent_env=False, extra_env=environment)
     # ACPConfig validates and copies mappings into an ordinary dict. Restore
     # the private repr only after that validation, keeping the same values.
@@ -2112,6 +2123,22 @@ class ACPLlm(BaseLlm):
             if provider != "openclaw"
             else []
         )
+        run_tools = None
+        if provider == "codex" and structured_prompt and not tool_schemas:
+            from . import soulrun_mcp
+            try:
+                run_tools = soulrun_mcp.for_request(llm_request, self.model, self._settings_for_request(llm_request))
+            except Exception as exc:
+                yield prompt_failure(exc) or LlmResponse(
+                    error_code="ACP_PROTOCOL_ERROR", error_message="Unverified SoulRun tool binding",
+                    error_details={"provider": provider, "request_may_have_started": False},
+                )
+                return
+            if run_tools is not None:
+                spec = run_tools.spec
+                tool_schemas = [{"type": "function", "function": {
+                    "name": spec.name, "description": spec.description, "parameters": spec.input_schema,
+                }}]
         codex_native_host_tools = provider == "codex" and structured_prompt and bool(tool_schemas)
         native_host_tools = bool(tool_schemas) and (provider == "claude" or codex_native_host_tools)
         tool_bridge: ACPToolBridge | None = None
@@ -2125,6 +2152,8 @@ class ACPLlm(BaseLlm):
                 "model": self.model,
                 "tool_schemas": tool_schemas,
             }
+            if run_tools is not None:
+                prepare_options["soulrun_transport"] = True
             try:
                 prepared = prepare_payload(llm_request,
                     latest_user_only=provider == "claude" or codex_native_host_tools, **prepare_options)
@@ -2136,11 +2165,15 @@ class ACPLlm(BaseLlm):
                 yield failure
                 return
         if native_host_tools:
-            tool_specs = normalize_acp_tool_specs(
-                tool_schemas,
-                llm_request.tools_dict,
-            )
-            tool_bridge = get_acp_tool_bridge()
+            if run_tools is not None:
+                tool_specs = (run_tools.spec,)
+                tool_bridge = soulrun_mcp.BRIDGE
+            else:
+                tool_specs = normalize_acp_tool_specs(
+                    tool_schemas,
+                    llm_request.tools_dict,
+                )
+                tool_bridge = get_acp_tool_bridge()
             await tool_bridge.ensure_started()
 
         skip_tools = provider == "openclaw" or tool_bridge is not None
@@ -2486,6 +2519,8 @@ class ACPLlm(BaseLlm):
                                 )
                             tool_bridge.begin_capture(bridge_token)
                             try:
+                                if run_tools is not None:
+                                    soulrun_mcp.begin(run_tools, client, bridge_token, sid)
                                 if completed_tool_results:
                                     tool_bridge.prime_results(
                                         bridge_token,
@@ -2566,6 +2601,13 @@ class ACPLlm(BaseLlm):
                             except BaseException:
                                 tool_bridge.abort_capture(bridge_token)
                                 raise
+                            finally:
+                                if run_tools is not None:
+                                    try:
+                                        await soulrun_mcp.end(run_tools, client)
+                                    except asyncio.CancelledError:
+                                        tool_bridge.abort_capture(bridge_token)
+                                        raise
                             captured_calls = tool_bridge.finish_capture(bridge_token)
                             if captured_calls:
                                 yield self._tool_calls_response(captured_calls)
@@ -3192,8 +3234,22 @@ class ACPLlm(BaseLlm):
                     self._soulbot_codex_host_policy_ref = policy_ref
                 return result
 
+        from . import soulrun_mcp
+        synchronous = bridge is soulrun_mcp.BRIDGE
+        if synchronous:
+            discriminator = "engine-" + discriminator
+
+        class SoulRunClient(soulrun_mcp.ClientMixin, SoulBotCodexHostClient):
+            pass
+
         def bridged_client_factory(config: ACPConfig):
-            client = SoulBotCodexHostClient(config)
+            if synchronous:
+                if config.permission_handler or config.auto_approve_permissions or config.enable_fallback or config.mcp_servers:
+                    raise ACPProtocolError("Incompatible scoped tool settings")
+                client = SoulRunClient(config)
+                config.permission_handler = client._soulrun_permission
+            else:
+                client = SoulBotCodexHostClient(config)
             client._soulbot_codex_host_session_scope = session_scope
             token = bridge.register_client(specs, client)
             try:

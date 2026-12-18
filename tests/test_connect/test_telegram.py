@@ -2301,3 +2301,177 @@ class TestACPVerbatimStreaming:
             "parse_mode" not in call.kwargs
             for call in update.message.reply_text.call_args_list
         )
+
+    @pytest.mark.asyncio
+    async def test_telegram_retries_second_chunk_without_overwriting_first(
+        self,
+        monkeypatch,
+    ):
+        from soulbot.connect import telegram as telegram_module
+
+        bridge = self._make_bridge()
+        first_chunk = "A" * 30
+        second_chunk = "B" * 20
+        body = first_chunk + second_chunk
+
+        async def fake_run(**kwargs):
+            yield self._make_event([Part(text=body)])
+
+        bridge.runners["test_agent"].run = fake_run
+        monkeypatch.setattr(telegram_module, "_CHUNK_LIMIT", len(first_chunk))
+        monkeypatch.setattr(telegram_module, "_DELIVERY_RETRY_INTERVAL_SECONDS", 0.0)
+        monkeypatch.setattr(telegram_module, "_DELIVERY_FINAL_RETRY_DELAYS_SECONDS", (0.0, 0.0))
+
+        first_message = MagicMock(chat_id=123, message_id=456)
+        second_message = MagicMock(chat_id=123, message_id=789)
+        delivered = {}
+        send_attempts = []
+        first_chunk_at_failure = []
+
+        async def edit_message_text(*, chat_id, message_id, text):
+            delivered[message_id] = text
+
+        async def reply_text(text):
+            send_attempts.append(text)
+            if len(send_attempts) == 1:
+                return first_message
+            if len(send_attempts) == 2:
+                first_chunk_at_failure.append(delivered.get(first_message.message_id))
+                raise RuntimeError("second chunk send failed")
+            delivered[second_message.message_id] = text
+            return second_message
+
+        update = MagicMock()
+        update.effective_user = MagicMock(id=12345)
+        update.message = MagicMock(text="hello", reply_text=AsyncMock(side_effect=reply_text))
+        context = MagicMock()
+        context.bot.edit_message_text = AsyncMock(side_effect=edit_message_text)
+
+        with patch.dict("sys.modules", {"telegram.constants": MagicMock()}):
+            await asyncio.wait_for(bridge._handle_message(update, context), timeout=5)
+
+        assert first_chunk_at_failure == [first_chunk]
+        assert send_attempts == ["...", second_chunk, second_chunk]
+        context.bot.edit_message_text.assert_awaited_once_with(
+            chat_id=123,
+            message_id=first_message.message_id,
+            text=first_chunk,
+        )
+        assert list(delivered) == [first_message.message_id, second_message.message_id]
+        assert "".join(delivered.values()) == body
+
+
+@pytest.fixture
+async def telegram_schedule_delivery():
+    from types import SimpleNamespace
+
+    from soulbot.bus import BusEvent, EventBus
+    from soulbot.bus.events import SCHEDULE_EXECUTED
+
+    bus = EventBus()
+
+    def make_bridge(default_name, runner_names, user_id, chat_id):
+        runners = {
+            name: SimpleNamespace(agent=SimpleNamespace(name=name))
+            for name in runner_names
+        }
+        bridge = TelegramBridge(
+            runner=runners[default_name],
+            bot_token=f"synthetic-{default_name}",
+            session_service=object(),
+            runners=runners,
+            default_agent=default_name,
+            bus=bus,
+            allowed_user_ids={user_id},
+            shared_user=False,
+            max_tracked_users=2,
+            config_env={},
+            run_manager=object(),
+        )
+        bot = SimpleNamespace(set_my_commands=AsyncMock(), send_message=AsyncMock())
+        bridge.app = SimpleNamespace(bot=bot)
+        bridge._user_chat_cache[f"telegram:{user_id}"] = chat_id
+        return bridge, bot
+
+    owner, owner_bot = make_bridge("owner_default", ("owner_default", "heartbeat_owner"), 101, 1001)
+    other, other_bot = make_bridge("other_agent", ("other_agent",), 202, 2002)
+
+    async def publish(data):
+        return await bus.publish(BusEvent(type=SCHEDULE_EXECUTED, data=data, source="scheduler"))
+
+    try:
+        await owner._post_init(owner.app)
+        await other._post_init(other.app)
+        yield publish, owner_bot, other_bot
+    finally:
+        await other._post_shutdown(other.app)
+        await owner._post_shutdown(owner.app)
+
+
+@pytest.mark.asyncio
+async def test_heartbeat_result_reaches_only_telegram_bridge_owning_target(telegram_schedule_delivery):
+    publish, owner_bot, other_bot = telegram_schedule_delivery
+
+    delivered = await publish({
+        "entry_id": "hb_heartbeat_owner",
+        "origin_channel": "heartbeat",
+        "origin_user": "",
+        "from_agent": "heartbeat_owner",
+        "to_agent": "heartbeat_owner",
+        "result": "Synthetic heartbeat result",
+    })
+
+    assert delivered == 2
+    owner_bot.send_message.assert_awaited_once()
+    message = owner_bot.send_message.await_args.kwargs
+    assert message["chat_id"] == 1001
+    assert "Synthetic heartbeat result" in message["text"]
+    other_bot.send_message.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "target_fields",
+    [
+        pytest.param({"to_agent": "unknown_agent"}, id="unknown"),
+        pytest.param({}, id="missing"),
+        pytest.param({"to_agent": " "}, id="blank"),
+        pytest.param({"to_agent": "HEARTBEAT_OWNER"}, id="case-variant"),
+        pytest.param({"to_agent": []}, id="non-string"),
+    ],
+)
+async def test_heartbeat_result_with_unowned_target_is_not_sent(telegram_schedule_delivery, target_fields):
+    publish, owner_bot, other_bot = telegram_schedule_delivery
+
+    delivered = await publish({
+        "entry_id": "hb_unknown_agent",
+        "origin_channel": "heartbeat",
+        "origin_user": "",
+        "result": "Synthetic unowned heartbeat",
+        **target_fields,
+    })
+
+    assert delivered == 2
+    owner_bot.send_message.assert_not_awaited()
+    other_bot.send_message.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_telegram_schedule_result_remains_routed_to_the_origin_chat(telegram_schedule_delivery):
+    publish, owner_bot, other_bot = telegram_schedule_delivery
+
+    delivered = await publish({
+        "entry_id": "telegram_schedule",
+        "origin_channel": "telegram",
+        "origin_user": "telegram:101",
+        "from_agent": "owner_default",
+        "to_agent": "other_agent",
+        "result": "Synthetic one-user schedule result",
+    })
+
+    assert delivered == 2
+    owner_bot.send_message.assert_awaited_once()
+    message = owner_bot.send_message.await_args.kwargs
+    assert message["chat_id"] == 1001
+    assert "Synthetic one-user schedule result" in message["text"]
+    other_bot.send_message.assert_not_awaited()

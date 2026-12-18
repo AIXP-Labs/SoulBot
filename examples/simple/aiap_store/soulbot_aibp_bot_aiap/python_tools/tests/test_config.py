@@ -2,7 +2,48 @@
 
 from __future__ import annotations
 
+import json
+import sys
+
 import pytest
+import structlog
+
+
+class TestRedactPii:
+    @pytest.mark.parametrize("address", ["x@example.invalid", "xy@example.invalid", "long@example.invalid"])
+    def test_mail_identity_body_and_diagnostics_never_reach_json(self, address):
+        from _config import redact_pii
+
+        private = {
+            "to": address, "from_address": address, "address": address, "to_address": address,
+            "subject": "PRIVATE_SUBJECT", "body": "PRIVATE_PREFIX" + "x" * 75,
+            "uid": "PRIVATE_UID", "message_id": "PRIVATE_MID", "gmail_id": "PRIVATE_GMAIL",
+            "agent": address, "thread_id": "PRIVATE_THREAD", "path": "PRIVATE_PATH",
+            "source": "PRIVATE_SOURCE", "dest": "PRIVATE_DEST", "error": "PRIVATE_ERROR",
+            "Authorization": "PRIVATE_AUTH", "password": "PRIVATE_PASSWORD",
+            "token": "PRIVATE_TOKEN", "secret": "PRIVATE_SECRET", "stack_info": "PRIVATE_STACK",
+        }
+        try:
+            raise RuntimeError("PRIVATE_EXCEPTION")
+        except RuntimeError:
+            private["exc_info"] = sys.exc_info()
+        public = {"event": "send_error", "error_code": "SMTP_FAILED", "status_code": 503,
+                  "backend": "smtp", "counts": {"trust_records": 3}}
+        record = redact_pii(None, "error", {**public, **private})
+        rendered = structlog.processors.JSONRenderer()(None, "error", record)
+        assert "PRIVATE" not in rendered and "example.invalid" not in rendered
+        assert json.loads(rendered) == {**public, **dict.fromkeys(private, "***REDACTED***")}
+
+    def test_health_log_keeps_metrics_without_mutating_response(self):
+        from _config import redact_pii
+
+        checks = {"imap": {"healthy": False, "error": "PRIVATE_SERVER"},
+                  "smtp": {"healthy": True, "latency_ms": 2.3, "error": None},
+                  "config": {"healthy": "PRIVATE_INVALID"}, "sqlite": "PRIVATE_PATH"}
+        record = redact_pii(None, "error", {"event": "startup_check_failed", "checks": checks})
+        assert record["checks"] == {"imap": {"healthy": False},
+                                    "smtp": {"healthy": True, "latency_ms": 2.3}}
+        assert checks["imap"]["error"] == "PRIVATE_SERVER"
 
 
 class TestAibpConfig:

@@ -206,6 +206,14 @@ class ReadonlyContext:
         return self._invocation_context.invocation_id
 
     @property
+    def human_turn(self) -> bool:
+        return self._invocation_context.human_turn
+
+    @property
+    def engine_reentry_source(self) -> str | None:
+        return self._invocation_context.engine_reentry_source
+
+    @property
     def user_id(self) -> str:
         return self._session_for_framework.user_id
 

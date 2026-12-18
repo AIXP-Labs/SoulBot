@@ -34,7 +34,7 @@ email-validator==2.3.0
     # via aibp-bot-tools (pyproject.toml)
 exchangelib==5.6.0
     # via myl-discovery
-filelock==4.2.1
+filelock==4.3.3
     # via aibp-bot-tools (pyproject.toml)
 google-api-core==2.32.0
     # via google-api-python-client

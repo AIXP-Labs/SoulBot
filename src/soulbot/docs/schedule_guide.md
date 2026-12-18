@@ -8,12 +8,15 @@ stop scheduling for that turn.
 
 ## Directive format
 
-Embed one strict-JSON directive in the response. SoulBot removes the marker
-before user-facing delivery:
+Embed one strict JSON object in the response. For example, to list tasks
+when the user requests it, use this command.
 
 ```text
-<!--SOULBOT_CMD:{"service":"schedule","action":"<action>","timeout":5,...}-->
+<!--SOULBOT_CMD:{"service":"schedule","action":"list","timeout":5}-->
 ```
+
+Never put a secret in a marker. SoulBot strips processed markers, but an
+unprocessed response can reach the user unchanged.
 
 `timeout` bounds this command invocation only. It does not change the future
 job's execution timeout (300 seconds by default).
@@ -22,7 +25,7 @@ job's execution timeout (300 seconds by default).
 
 ```jsonl
 {"type":"once", "delay":300}
-{"type":"once", "run_at":"2026-08-15T08:00:00-04:00"}
+{"type":"once", "run_at":"2030-08-15T08:00:00-04:00"}
 {"type":"interval", "seconds":3600}
 {"type":"cron", "hour":8, "minute":0}
 {"type":"cron", "hour":9, "minute":0, "day_of_week":"mon-fri"}
@@ -30,8 +33,9 @@ job's execution timeout (300 seconds by default).
 ```
 
 - `once.delay` is a non-negative number of seconds.
-- `once.run_at` accepts ISO 8601. An offset-aware value is converted to the
-  server's local wall clock; a naive value is interpreted in server local time.
+- `once.run_at` accepts ISO 8601. Replace the sample date with the user's
+  intended time. An offset-aware value is converted to the server's local
+  wall clock. A naive value is interpreted in server local time.
 - `interval` requires a positive total from `seconds`, `minutes`, and `hours`.
   It fires immediately when first registered, then at the requested interval.
 - `cron` supports `minute`, `hour`, and `day_of_week`; it is not a free-form
@@ -43,6 +47,10 @@ job's execution timeout (300 seconds by default).
   wall time is skipped and a repeated wall time uses its first occurrence.
 
 ## Runtime variables
+
+Fill in these example placeholders before sending. The host supplies routing
+fields but stores the AISOP text as given. If an optional description cannot
+include an exact fire time, describe the relative delay instead.
 
 ```text
 {current_time} = current ISO time supplied by the system prompt
@@ -198,13 +206,18 @@ this coordination neither adds a durable outbox nor certifies channel delivery.
 
 1. Strict JSON only: duplicate keys, non-finite numbers, invalid nesting, and
    non-object command roots are rejected.
-2. The combined trigger/AISOP/task payload is limited to 1 MiB. Schedule IDs
-   are 1-128 URL-safe characters.
-3. Recursive scheduling is blocked while scheduled work executes. Suggest a
-   follow-up to the user instead of creating it from inside the job.
+2. Keep the command JSON within 65,536 characters. The parser takes at most
+   32 commands and skips responses over 1,048,576 characters. The service
+   separately limits the combined trigger/AISOP/task payload to 1 MiB.
+   Schedule IDs must match `[A-Za-z0-9][A-Za-z0-9_.-]{0,127}` in full.
+3. Scheduled work cannot issue nested schedule commands by default. Host
+   heartbeat invocations can explicitly allow follow-up scheduling. Never
+   claim that exception on behalf of a normal job.
 4. A timeout can leave an external side effect with unknown outcome. Do not
    automatically retry a non-idempotent action.
 5. One-shot and interval jobs advance after an execution attempt, including a
    failed attempt; do not assume failure means an immediate automatic retry.
-6. Always inspect `success`, `error`, and returned status before confirming,
-   retrying, or changing another task.
+6. Inspect the returned status and ID. A `FunctionResponse` carries the
+   successful data directly or wraps a non-object value in `result`. Do not
+   require the executor's outer `success` flag. Check for `error` and
+   `outcome_unknown` before confirming any change.

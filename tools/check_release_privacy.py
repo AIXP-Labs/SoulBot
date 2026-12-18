@@ -9,9 +9,21 @@ from pathlib import Path, PurePosixPath
 import re
 import stat
 import subprocess
+import sys
 import tarfile
 import unicodedata
 import zipfile
+
+
+# Use this checkout's standard-library-only rules before installing SoulBot.
+if __package__:
+    from src.soulbot import _private_files
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    try:
+        from src.soulbot import _private_files
+    finally:
+        sys.path.pop(0)
 
 
 class ReleasePrivacyError(ValueError):
@@ -40,27 +52,36 @@ _SQLITE_NAME = re.compile(r"\.(?:db|sqlite3?)(?:-(?:wal|shm|journal))?$")
 _SQLITE_DUMP = re.compile(
     rb"(?i)(?:\xef\xbb\xbf)?\s*PRAGMA[ \t]+foreign_keys[ \t]*=[ \t]*OFF;[ \t\r\n]+BEGIN[ \t]+TRANSACTION;"
 )
-_CAPTURE_NAME = re.compile(r"^_(?:spans|events)(?:-[^/]+)?\.jsonl(?:\.[a-z0-9]+)?$")
-_PRIVATE_NAMES = {
-    ".credentials.json",
-    ".git-credentials",
-    ".netrc",
-    ".npmrc",
-    ".pypirc",
-    "aiap_store_repos.json",
-    "credentials.json",
-}
+_CAPTURE_NAME = re.compile(r"^_(?:spans|events)(?:-[^/]+)?\.jsonl(?:\.[^/]+)?$")
+_LOCAL_ARTIFACT = re.compile(r"\.(?:bak(?:[0-9].*)?|backup.*|log(?:\..*)?|pid|tmp)$")
 _RUNTIME_NAMES = {
     ".realbot_schedules.json",
     ".soulbot_schedules.json",
+    "pipeline_run_metadata.json",
+    "protocol_alignment_result.json",
+    "web-acceptance-workspace.json",
     "quota-capture.json",
     "quota_capture.json",
     "quota_payload_capture.json",
 }
+_COGNITIVE_RECORDS = {
+    "adversarial_escalation_log.json", "cognitive_load_thresholds.json", "compliance_history.json",
+    "compliance_remediation_log.json", "consolidation_priority_model.json", "dashboard_state.json",
+    "emotion_regulation_history.json", "memory_audit_log.json", "metacognition_adjustments.json",
+    "metacognitive_state_history.json", "msv_history.json", "parameter_audit_log.json",
+    "prediction_error_history.json", "reasoning_history.json", "schema_archive.json",
+    "schema_cold.json", "self_model.json", "strategy_effects.json", "strategy_rewards.json",
+}
+_RUNTIME_DIRECTORIES = {
+    ".execution_cache", ".maintenance_evidence", ".soulbot_engine_sessions", ".soulrun_cache", ".pipeline_cache",
+}
+_EVOLUTION_DIRECTORIES = {".version_history", ".evolution_snapshot"}
+_SDIST_ROOT = re.compile(r"soulbot-[0-9][a-z0-9._+!-]*")
+_DIAGNOSTIC_FILES = {
+    "prod_cancel_turn_64aa5c5e.txt",
+    "prod_gate_turn_tail_64aa5c5e.txt",
+}
 _STORE_PACKAGE_TEMP = re.compile(r"\.[a-z0-9][a-z0-9._-]*_(aiap|aisp)\.(?:copy|download)-[^/]+")
-_PRIVATE_KEY_SUFFIXES = (".pem", ".key", ".pkcs12", ".p12", ".pfx")
-_ENV_TEMPLATES = {".env.example", ".env.sample", ".env.template"}
-
 # Exact synthetic credentials in public validation fixtures.
 _FIXTURE_SHA256 = {
     ("tests/test_models/test_acp_settings_snapshot.py", "provider_key"): {
@@ -105,27 +126,67 @@ def display_path(path: str) -> str:
     return json.dumps(payload.decode("utf-8", errors="backslashreplace"))
 
 
-def private_path_category(path: PurePosixPath) -> str | None:
+def private_path_category(path: PurePosixPath, *, allow_evolution_state: bool = False) -> str | None:
     parts = tuple(part.casefold() for part in path.parts)
     name = parts[-1]
     if ".soulbot_runtime" in parts:
         return "runtime_lease"
     if any(part.startswith(".soulbot-store-stage-") for part in parts):
         return "runtime_data"
+    if category := _private_files.credential_path_category(parts):
+        return category
+    # Checkout artifacts: these rules do not change Store import policy.
+    if name in {".envrc", ".gitconfig"} or parts[-2:] in {
+        (".codex", "config.toml"), (".gemini", "oauth_creds.json"),
+    } or parts[-3:] == (".config", "gh", "hosts.yml"):
+        return "private_filename"
+    if name in {"id_ecdsa", "id_ecdsa_sk"} or name.endswith(".ppk"):
+        return "private_key_filename"
+    if (".codex", "log") in zip(parts[:-2], parts[1:-1], strict=True):
+        return "runtime_data"
+    if _RUNTIME_DIRECTORIES.intersection(parts[:-1]):
+        return "runtime_data"
+    if not allow_evolution_state and _EVOLUTION_DIRECTORIES.intersection(parts[:-1]):
+        return "runtime_data"
+    if any(_LOCAL_ARTIFACT.search(part) for part in parts):
+        return "runtime_data"
+    root_parts = parts[1:] if _SDIST_ROOT.fullmatch(parts[0]) else parts
+    if root_parts == ("config", "auth.json"):
+        return "private_filename"
+    if (
+        root_parts[:1] in {("data",), ("memory",)}
+        or (len(root_parts) > 3 and root_parts[0] == "examples" and root_parts[2] == "data")
+        or root_parts[:4] == ("examples", "simple", "soul_agent", "data")
+        or root_parts in {("src", "soulbot", "host_release.json"), ("soulbot", "host_release.json")}
+        or (len(root_parts) == 1 and name.endswith(".exit"))
+    ):
+        return "runtime_data"
+    if root_parts[:3] == ("examples", "simple", "soul_agent"):
+        rel = root_parts[3:]
+        if rel in {("aiap", "aiap_list.json"), ("aisp", "aisp_list.json")} or rel[:1] == ("host_operations",):
+            return "runtime_data"
+        if len(rel) >= 3 and rel[0] in {"aiap", "aisp"} and rel[1].endswith("_" + rel[0]):
+            # Only the AIAP initialization schema can be shared from an install.
+            if rel[0] != "aiap" or rel[2:] != ("data", "schema.json"):
+                return "runtime_data"
+    if root_parts[:-1] == ("frontend", "src", "utils", "__fixtures__") and name in _DIAGNOSTIC_FILES:
+        return "runtime_data"
+    if parts[-3:-1] == ("soulbot_cognitive_cycle_aiap", "memory") and (
+        name in _COGNITIVE_RECORDS or (name.startswith("session_") and name.endswith(".json"))
+    ):
+        return "runtime_data"
+    if ("webapp_testing_aisp", "outputs") in zip(parts[:-2], parts[1:-1], strict=True):
+        return "runtime_data"
+    if re.search(r"\.source-format-[0-9a-f]{32}\.json$", name):
+        return "runtime_data"
+    if _private_files.has_private_package_state(parts):
+        return "runtime_data"
     for parent, part in zip(parts, parts[1:], strict=False):
         match = _STORE_PACKAGE_TEMP.fullmatch(part)
         if match and parent in (match[1], f"{match[1]}_store"):
             return "runtime_data"
-    if name in _PRIVATE_NAMES or parts[-2:] == (".codex", "auth.json"):
-        return "private_filename"
-    if (name == ".env" or name.startswith(".env.")) and name not in _ENV_TEMPLATES:
-        return "private_filename"
-    if name.endswith(_PRIVATE_KEY_SUFFIXES) or name.startswith(("id_rsa", "id_ed25519")):
-        return "private_key_filename"
-    if name.startswith("service-account") and name.endswith(".json"):
-        return "private_filename"
     if (
-        parts == ("pipeline.html",)
+        root_parts == ("pipeline.html",)
         or name in _RUNTIME_NAMES or _SQLITE_NAME.search(name) or _CAPTURE_NAME.fullmatch(name)
         or name.startswith("_acp_stream_trace.jsonl")
     ):
@@ -137,9 +198,14 @@ def scan_payload(path: str, payload: bytes, *, in_archive: bool = False):
     """Return only categories and line numbers for matching content."""
     if payload.startswith(b"SQLite format 3\0") or _SQLITE_DUMP.match(payload):
         yield "sqlite_data", 1
+    name = PurePosixPath(path).name.casefold()
+    if payload.startswith((b"\xff\xfe", b"\xfe\xff")):
+        # Windows editors may save an environment template or a JSON export as UTF-16.
+        payload = payload.decode("utf-16", errors="replace").encode("utf-8")
+    yield from _private_files.credential_findings(name, payload)
     patterns = _CREDENTIALS
     if in_archive:
-        patterns = {**patterns, "local_workspace": _LOCAL_WORKSPACE}
+        patterns = {**patterns, "local_workspace": _LOCAL_WORKSPACE, "local_home": _POSIX_HOME}
     for category, pattern in patterns.items():
         fixture_hashes = () if in_archive else _FIXTURE_SHA256.get((path, category), ())
         for match in pattern.finditer(payload):
@@ -151,13 +217,13 @@ def scan_payload(path: str, payload: bytes, *, in_archive: bool = False):
 def scan_git_tree(repo: Path, tree: str) -> tuple[int, list[str]]:
     """Scan object contents, leaving the worktree and real index untouched."""
     entries = subprocess.run(
-        ["git", "--no-optional-locks", "ls-tree", "-r", "-z", "--full-tree", tree, "--"],
+        ["git", "--no-optional-locks", "--no-replace-objects", "ls-tree", "-r", "-z", "--full-tree", tree, "--"],
         cwd=repo, check=True, capture_output=True,
     ).stdout
     findings = []
     count = 0
     with subprocess.Popen(
-        ["git", "--no-optional-locks", "cat-file", "--batch"], cwd=repo,
+        ["git", "--no-optional-locks", "--no-replace-objects", "cat-file", "--batch"], cwd=repo,
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
     ) as git:
         assert git.stdin is not None and git.stdout is not None

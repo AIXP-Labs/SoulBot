@@ -476,14 +476,27 @@ claim_generator 家族全站同步 2.3.1。历史章节按记录不改原则保�
 
 **为什么覆盖范围必须显式界定（B7）**：承载签名的 front matter 本身是导出报告字节的一部分。若把签名对象定义为「导出报告字节的 sha256」而不加限定，被摘要的字节里就包含了当时尚不存在的签名，`--verify` 将永远无法通过——退化成「什么都必败」。因此覆盖范围被显式定义并写进 front matter 的 `signed_byte_range`，`--verify` 按该声明重算摘要后验签。
 
-**诚实降级**：`cryptography` 不可用时，工具**不假签** —— 不产出 COSE_Sign1、status 保留旧值 `metadata_declared_not_cbor_signed`，并写入 `degradation` 对象说明原因与补救方式。`--sign` 退出码仍为 0（报告依然是被合法披露的，只是未签名），`--verify` 退出码为 3（无法执行验签）。
+**验证已有签名**。本 Store 副本未附带历史样例 `SAMPLE_signed_report.md`。
+在含 `AIAP.md` 的程序根目录运行以下命令，将引号内的路径替换为已有的签名报告路径。
 
-**验收**：
+```bash
+python -X utf8 python_tools/sign_disclosure.py --verify --report-file "signed-report.md"
 ```
-python -X utf8 python_tools/sign_disclosure.py --sign   --report-file <report>.md
-python -X utf8 python_tools/sign_disclosure.py --verify --report-file <report>.md
+
+验签成功时返回 `verified: true`，退出码为 0。缺少报告文件时退出码为 2。
+工具先检查报告格式与披露信息。已有披露信息但缺少签名块时，返回 `UNSIGNED_REPORT` 和退出码 1。
+找到签名块后若无法加载 `cryptography`，才返回退出码 3。修改受签名保护的正文会导致验签失败。
+
+**签名会改写文件**。仅对获准签名的报告副本使用以下命令，替换引号内的路径。
+工具会重写文件头。首次签名可能创建私钥，`--show-key` 也可能创建密钥。
+
+```bash
+python -X utf8 python_tools/sign_disclosure.py --sign --report-file "report-copy.md"
 ```
-夹具 `python_tools/testdata/SAMPLE_signed_report.md` 可直接 `--verify`。任何对报告正文的改动都会使 `content_sha256` 失配而验签失败。
+
+若 `cryptography` 不可用，工具仍写入披露元数据和 `degradation` 说明，
+披露状态为 `metadata_declared_not_cbor_signed`。此时退出码仍为 0，
+但输出为 `signed: false`、`degraded: true`，报告没有 COSE_Sign1 签名。
 
 ### 为什么 Art.50(2) 的豁免不适用（C6，避免下轮重新论证）
 

@@ -299,10 +299,6 @@ def _package_lock(history: Path):
     if path.is_symlink():
         raise PayloadError("writer lock must not be a symbolic link")
     with path.open("a+b") as handle:
-        handle.seek(0, os.SEEK_END)
-        if not handle.tell():
-            handle.write(b"\0")
-            handle.flush()
         deadline = time.monotonic() + LOCK_TIMEOUT_SECONDS
         while True:
             try:
@@ -321,6 +317,11 @@ def _package_lock(history: Path):
         token = _ATOMIC_SCOPE.set({'program': history.parent.resolve(), 'owned_removed': 0,
                                    'ledger_removed': 0, 'legacy_preserved': 0, 'unresolved': []})
         try:
+            # Acquire the byte-range lock before initializing a new lock file.
+            handle.seek(0, os.SEEK_END)
+            if not handle.tell():
+                handle.write(b"\0")
+                handle.flush()
             yield
         finally:
             _ATOMIC_SCOPE.reset(token)

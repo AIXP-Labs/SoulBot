@@ -28,6 +28,7 @@ from types import SimpleNamespace
 import pytest
 
 from tests._journal_seed import _owned_journal_lifetime as _owned_journal_lifetime
+from tests.helpers.engine_run_fixture import write_recovery_index
 
 ROOT = Path(__file__).resolve().parents[2]
 from tests.engine_root import engine_root  # noqa: E402 - docs/05SoulRun 80 C3
@@ -60,6 +61,14 @@ def _write(path: Path, value: object) -> None:
 
 def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _restart_menu_reference(cache: Path) -> str:
+    public = cache / "_public"
+    current = public / "menu.restart-1.txt"
+    snapshot = public / f"menu.restart-1.{_sha(current)}.txt"
+    assert snapshot.read_bytes() == current.read_bytes()
+    return f"\u27e6engine:{cache.name}/{snapshot.name}\u27e7"
 
 
 def _stop_record(state: str) -> dict:
@@ -110,9 +119,8 @@ def _engine_with_caches(tmp_path: Path, *, with_stopped: bool = False) -> Path:
             ("6", "RUNNING", {"channel": "web", "engine_run": True, "session_id": "s6", "user_id": "u1", "stop": _stop_record("HANDOVER")}),
         ]
     for name, state, life in caches:
-        _write(root / name / "_index.json", {"run_state": state, "session_id": life["session_id"], "current": {"name": "Start", "visit": 1},
-                                             "started_at": "2026-09-16T08:28:39.171Z", "updated_at": "2026-09-16T08:28:39.187Z",
-                                             "host": {"last_turn_at": "2026-09-16T08:28:39.187Z"}})
+        write_recovery_index(root / name, session=life["session_id"], state=state,
+                             started_at="2026-09-16T08:28:39.171Z", updated_at="2026-09-16T08:28:39.187Z")
         _write(root / name / "_host_lifecycle.json", {**life, "created_at": CREATED_AT})
         (root / name / "_public").mkdir(exist_ok=True)
     return engine
@@ -304,7 +312,8 @@ def test_startup_with_the_switch_off_asks_and_never_re_enters(tmp_path, monkeypa
     assert life1["stop"]["gate"]["source"] == "restart_doubt" and life1["stop"]["gate"]["delivered_at"]
     runner = runtime.runners["agentx"]
     posts = {c["session_id"]: c for c in runner.calls}
-    assert posts["s1"] == {"user_id": "u1", "session_id": "s1", "text": "⟦engine:1/menu.restart-1.txt⟧", "kind": "engine"}
+    assert posts["s1"] == {"user_id": "u1", "session_id": "s1",
+                           "text": _restart_menu_reference(root / "1"), "kind": "engine"}
     assert (root / "1" / "_public" / "menu.restart-1.txt").is_file() and [p["cache"] for p in report["posted"] if p["cache"] == "1"] == ["1"]
     # Unknown ownership does not authorize any native write or new question.
     assert _unowned_cache_digest(root / "3") == unowned_before and "s3" not in posts
@@ -314,7 +323,7 @@ def test_startup_with_the_switch_off_asks_and_never_re_enters(tmp_path, monkeypa
     life7 = _life(engine, "7")
     assert life7["stop"]["gate"]["question_id"] == "restart-1" and life7["supply"]["state"] == "AUTHORIZED"
     assert life7["supply"]["probe"]["next_at"] is None and life7["supply"]["restart_question_id"] == "restart-1" and life7["supply"]["authorized_by"] == "switch"
-    assert "按设置在自动等待" in life7["stop"]["gate"]["explanation"] and posts["s7"]["text"] == "⟦engine:7/menu.restart-1.txt⟧"
+    assert "按设置在自动等待" in life7["stop"]["gate"]["explanation"] and posts["s7"]["text"] == _restart_menu_reference(root / "7")
     assert _waiting_after_start(runtime, _FakeRunManager()) == []   # start() returns before any listing in mode false
     # cache 8: the stale probe is cleared by the suspension without counting
     life8 = _life(engine, "8")
@@ -406,7 +415,7 @@ def test_startup_with_the_switch_off_skips_a_stopped_run_and_a_half_handover(tmp
     life1 = _life(engine, "1")
     assert life1["stop"]["gate"]["question_id"] == "restart-1" and life1["stop"]["gate"]["delivered_at"]
     posts = {c["session_id"]: c["text"] for c in runtime.runners["agentx"].calls}
-    assert posts["s1"] == "⟦engine:1/menu.restart-1.txt⟧" and "s5" not in posts and "s6" not in posts
+    assert posts["s1"] == _restart_menu_reference(root / "1") and "s5" not in posts and "s6" not in posts
     for name in ("5", "6"):
         life = prepare._read_lifecycle(root / name)
         assert life["stop"]["requested_by"] == "host" and life["stop"]["state"] == "OPEN" and life["stop"]["gate"] is None and "interrupted_at" not in life

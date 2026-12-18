@@ -9,9 +9,19 @@ import argparse
 import hashlib
 import json
 import os
-import shutil
 import stat
-from pathlib import Path
+import sys
+from pathlib import Path, PurePosixPath
+
+if __package__:
+    from .check_release_privacy import private_path_category, scan_payload
+else:
+    # Direct script mode, including python -I, must use the sibling policy.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        from check_release_privacy import private_path_category, scan_payload
+    finally:
+        sys.path.pop(0)
 
 EXCLUDED = {'.execution_cache', '__pycache__', '.pytest_cache', '.ruff_cache',
             '.evolution_snapshot', '.version_history', 'yijing_history',
@@ -34,7 +44,7 @@ def _plain_path(path: Path) -> Path:
     return path.resolve()
 
 
-def _source_files(source: Path, base_excluded=EXCLUDED):
+def _source_files(source: Path, base_excluded=EXCLUDED, *, include_evolution_state=False):
     for directory, dirs, names in os.walk(source, followlinks=False):
         # Package data/ carries declared read-only resources, not host sessions.
         excluded = base_excluded | ROOT_STATE_EXCLUDED if Path(directory) == source else base_excluded
@@ -42,12 +52,22 @@ def _source_files(source: Path, base_excluded=EXCLUDED):
         for name in dirs + sorted(names):
             path = Path(directory) / name
             _plain_path(path)
-            if path.is_file():
+            if not path.is_file():
+                continue
+            rel = PurePosixPath(path.relative_to(source))
+            if private_path_category(rel, allow_evolution_state=include_evolution_state) is None:
                 yield path
 
 
 def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _checked_source(path: Path, relative: Path) -> bytes:
+    payload = path.read_bytes()
+    if any(scan_payload(relative.as_posix(), payload)):
+        raise ValueError('Private workspace content refused')
+    return payload
 
 
 def prepare_workspace(source: Path, workspace: Path, *, cache_num: int = 200, include_evolution_state: bool = False) -> dict:
@@ -63,7 +83,7 @@ def prepare_workspace(source: Path, workspace: Path, *, cache_num: int = 200, in
     if workspace.exists() and any(workspace.iterdir()):
         raise ValueError('Workspace must be new or empty; reuse is refused')
     excluded = EXCLUDED - EVOLUTION_STATE if include_evolution_state else EXCLUDED
-    paths = list(_source_files(source, excluded))
+    paths = list(_source_files(source, excluded, include_evolution_state=include_evolution_state))
     workspace.mkdir(parents=True, exist_ok=True)
     agent = workspace / 'agents' / source.name
     rows = []
@@ -71,8 +91,10 @@ def prepare_workspace(source: Path, workspace: Path, *, cache_num: int = 200, in
         rel = path.relative_to(source)
         target = agent / rel
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(path, target)
-        rows.append({'path': rel.as_posix(), 'sha256': _sha(path)})
+        # Copy the exact bytes checked, even if the source subsequently changes.
+        payload = _checked_source(path, rel)
+        target.write_bytes(payload)
+        rows.append({'path': rel.as_posix(), 'sha256': hashlib.sha256(payload).hexdigest()})
         if _sha(target) != rows[-1]['sha256']:
             raise ValueError(f'Copy changed during preparation: {rel}')
     value = dict(source=str(source), workspace=str(workspace), agent_dir=str(agent),
@@ -92,13 +114,16 @@ def verify_workspace(workspace: Path) -> dict:
         raise ValueError('Workspace identity mismatch')
     if agent.is_relative_to(source) or source.is_relative_to(workspace):
         raise ValueError('Isolation path overlap')
+    include_evolution_state = value.get('include_evolution_state') is True
     for row in value['files']:
         rel = Path(row['path'])
-        if rel.is_absolute() or '..' in rel.parts:
+        if not rel.parts or rel.anchor or '..' in rel.parts:
             raise ValueError('Invalid inventory path')
         original, copied = _plain_path(source / rel), _plain_path(agent / rel)
+        if private_path_category(PurePosixPath(rel), allow_evolution_state=include_evolution_state):
+            raise ValueError('Private inventory path refused')
         # Dynamic registry metadata may change only after the server starts.
-        if _sha(original) != row['sha256'] or _sha(copied) != row['sha256']:
+        if hashlib.sha256(_checked_source(original, rel)).hexdigest() != row['sha256'] or _sha(copied) != row['sha256']:
             raise ValueError(f'Source/copy drift: {rel}')
     counts = {}
     for name in CACHE_ROOTS:

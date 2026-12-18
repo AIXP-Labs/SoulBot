@@ -11,11 +11,13 @@ from soulbot import engine_hooks as eh
 from soulbot.agents.base_agent import BaseAgent
 from soulbot.events import Content, Event, Part
 from soulbot.runners import Runner
-from soulbot.agents.invocation_context import RunConfig
+from soulbot.agents.invocation_context import InvocationContext
+from soulbot.input_origin import _interactive_run_config
+from soulbot.sessions.session import Session
 from soulbot.sessions import InMemorySessionService
 from soulbot.sessions.database_session_service import DatabaseSessionService
 from tests.test_aisop.test_v7_ask_before_resume import (
-    RESUME, SESSION_LIMIT, _ctx_ns, _exhaust, _lifecycle, _running, _text,
+    RESUME, SESSION_LIMIT, _exhaust, _lifecycle, _running, _text,
     agent_dir as agent_dir, engine as engine, supply_engine as supply_engine, waiter as waiter,
 )
 
@@ -39,8 +41,32 @@ def opened(supply_engine, agent_dir, monkeypatch, session='s1'):
 
 
 async def turn(runner, text, session='s1'):
-    return [e async for e in runner.run(user_id='u1', session_id=session, message=text,
-        run_config=RunConfig(context={'channel': 'web', 'user_id': 'u1'}))]
+    run_config = _interactive_run_config(
+        runner, user_id='u1', session_id=session, context={'channel': 'web', 'user_id': 'u1'},
+    )
+    return [e async for e in runner.run(user_id='u1', session_id=session, message=text, run_config=run_config)]
+
+
+def _reply_context(text, *, session='s1', invocation_id='inv-2', previous=None):
+    agent = NoModel(name='demo')
+    event = Event(
+        author='user', invocation_id=invocation_id,
+        timestamp=max(time.time(), previous.timestamp + .01) if previous is not None else time.time(),
+        content=Content(role='user', parts=[Part(text=text)]),
+    )
+    run_config = _interactive_run_config(
+        SimpleNamespace(agent=agent, app_name='app'),
+        user_id='u1', session_id=session, context={'channel': 'web', 'user_id': 'u1'},
+    )
+    ctx = InvocationContext(
+        invocation_id=invocation_id, agent=agent, run_config=run_config,
+        session=Session(
+            id=session, app_name='app', user_id='u1', agent_name='demo',
+            events=[previous, event] if previous is not None else [event],
+        ),
+    )
+    ctx._human_reply_input = (invocation_id, event.id)
+    return ctx
 
 
 @pytest.mark.parametrize('storage', ['memory', 'sqlite'])
@@ -69,16 +95,12 @@ async def test_real_runner_second_answer_is_accepted(supply_engine, agent_dir, m
     assert len(accepted) == 1
 
 
-def saved_context(cache, text='1', event=None):
+def saved_context(cache, text='1', event=None, *, session='s1'):
     opened_at = datetime.fromisoformat(_lifecycle(cache)['stop']['gate']['opened_at'].replace('Z', '+00:00')).timestamp()
     menu = (cache / '_public/menu.supply-1.txt').read_text('utf-8')
     previous = event or Event(author='demo', invocation_id='shown', timestamp=max(time.time(), opened_at),
                               content=Content(role='model', parts=[Part(text=menu)]))
-    human = Event(author='user', invocation_id='answer', timestamp=max(time.time(), previous.timestamp + .01),
-                  content=Content(role='user', parts=[Part(text=text)]))
-    ctx = _ctx_ns(text, invocation_id='answer')
-    ctx.session = SimpleNamespace(id='s1', user_id='u1', agent_name='demo', events=[previous, human])
-    return ctx
+    return _reply_context(text, session=session, invocation_id='answer', previous=previous)
 
 
 @pytest.mark.parametrize('change', ['wrong_session', 'wrong_user', 'user_context_collision', 'wrong_trace', 'wrong_author', 'no_id', 'partial',
@@ -150,7 +172,7 @@ async def test_already_delivered_does_not_scan_history(supply_engine, agent_dir,
     root, cache = opened(supply_engine, agent_dir, monkeypatch)
     supply_engine.stop_flow.mark_stop_menu_delivered(cache, 's-1')
     monkeypatch.setattr(eh, '_mark_saved_machine_menu_delivered', lambda *args: (_ for _ in ()).throw(AssertionError('unexpected scan')))
-    result = await eh.build_engine_question_callback(root, 'demo')(_ctx_ns('1'))
+    result = await eh.build_engine_question_callback(root, 'demo')(_reply_context('1'))
     assert _text(result).startswith('已授权继续')
 
 
@@ -190,7 +212,7 @@ async def test_gate_ended_during_delivery_does_not_become_new_task(supply_engine
 async def test_ending_after_continue_revokes_without_reobserving(supply_engine, agent_dir, monkeypatch, waiter):
     root, cache = opened(supply_engine, agent_dir, monkeypatch)
     assert _text(await eh.build_engine_question_callback(root, 'demo')(saved_context(cache))).startswith('已授权继续')
-    ended = await eh.build_engine_question_callback(root, 'demo')(_ctx_ns('结束', invocation_id='end'))
+    ended = await eh.build_engine_question_callback(root, 'demo')(_reply_context('结束', invocation_id='end'))
     assert '已结束' in _text(ended)
     assert _lifecycle(cache)['supplies'][-1]['state'] == 'ENDED'
 
@@ -199,8 +221,7 @@ async def test_interleaved_sessions_have_separate_event_proofs(supply_engine, ag
     root, first = opened(supply_engine, agent_dir, monkeypatch, 's1')
     _, second = opened(supply_engine, agent_dir, monkeypatch, 's2')
     ctx1 = saved_context(first)
-    ctx2 = saved_context(second)
-    ctx2.session.id = 's2'
+    ctx2 = saved_context(second, session='s2')
     assert _text(await eh.build_engine_question_callback(root, 'demo')(ctx1)).startswith('已授权继续')
     assert _lifecycle(second)['stop']['gate']['delivered_at'] is None
     assert _text(await eh.build_engine_question_callback(root, 'demo')(ctx2)).startswith('已授权继续')

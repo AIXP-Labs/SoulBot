@@ -825,6 +825,9 @@ class Runner:
             if run_config is not None
             else RunConfig()
         )
+        if run_config is not None:
+            run_config._human_reply_scope = None
+            run_config._engine_reentry_source = None
         if self._agents_registry:
             rc.context.setdefault("agents_registry", self._agents_registry)
 
@@ -894,7 +897,8 @@ class Runner:
             bus=self.bus,
             cmd_executor=self._cmd_executor,
         )
-        probe_turn = str(rc.context.get("type") or "") in ("supply_probe", "engine_recovery")   # alpha.105: the host's own re-entry prompt is not a human message
+        reentry_source = rc._engine_reentry_source
+        probe_turn = reentry_source is not None and reentry_source == rc.context.get("type")
         user_event = Event(
             author="user",
             invocation_id=ctx.invocation_id,
@@ -902,6 +906,10 @@ class Runner:
             input_origin=rc._input_origin if not probe_turn else None,
             content=Content(role="user", parts=[Part(text=message)]),
         )
+        if rc._human_reply_scope is not None:
+            ctx._human_reply_input = (ctx.invocation_id, user_event.id)
+        if probe_turn and reentry_source is not None:
+            ctx._engine_reentry_input = (ctx.invocation_id, user_event.id, active_agent.name, reentry_source)
         await self.session_service.append_event(session, user_event)
 
         # Publish session event
@@ -1102,6 +1110,13 @@ class Runner:
                             async for supplement in delivery:
                                 yield supplement
 
+                origin_type = (
+                    ctx.soulrun_origin_type
+                    if active_agent._engine_data_root is not None
+                    else rc.context.get("type")
+                )
+                host_turn = {"type": str(origin_type or "user"), "invocation_id": ctx.invocation_id}
+
                 if interrupted_event is None:
                     if recovery_runs:
                         completion = None
@@ -1185,7 +1200,7 @@ class Runner:
                                 error_details={
                                     "recovery_action": "engine_native_resume",
                                     "fresh_provider_session": True,
-                                    "host_turn": {"type": str(rc.context.get("type") or "user"), "invocation_id": ctx.invocation_id},   # alpha.105: as the interruption branch - a probe turn's mid-run end is a machine turn to the engine
+                                    "host_turn": host_turn,
                                 },
                             ),
                         )
@@ -1215,7 +1230,7 @@ class Runner:
                                 user_id=user_id, session_id=session_id, error_code=MID_RUN_TURN_END_ERROR_CODE,
                                 error_message=_MID_RUN_TURN_END_MESSAGE,
                                 error_details={"recovery_action": "engine_native_resume", "fresh_provider_session": True,
-                                               "host_turn": {"type": str(rc.context.get("type") or "user"), "invocation_id": ctx.invocation_id}},
+                                               "host_turn": host_turn},
                             )
                             if posted is not None:
                                 yield posted
@@ -1231,7 +1246,7 @@ class Runner:
                 error_message = interrupted_event.error_message or "ACP execution interrupted"
                 error_details = dict(interrupted_event.error_details or {})
                 error_details['provider_error_message'] = error_message
-                error_details["host_turn"] = {"type": str(rc.context.get("type") or "user"), "invocation_id": ctx.invocation_id}   # alpha.105: the engine tells a human turn from a probe / schedule
+                error_details["host_turn"] = host_turn
                 if error_code == "ACP_CRASH" and not (interrupted_event.error_details or {}):   # alpha.105 (spec §2.9 [D]): a dead CLI is a supply interruption too; the engine's supply record names the kind (labelled here, not on the ACP_CRASH event, which stays private and empty)
                     error_details.update({"supply_interruption": True, "supply_kind": "cli_death"})
                 plan_request = RecoveryRequest(
@@ -1539,6 +1554,7 @@ class Runner:
                     session_id=session_id,
                     run_config=rc,
                 )
+                ctx._engine_reentry_input = (ctx.invocation_id, resume_event.id, active_agent.name, "engine_recovery")
                 active_recovery_token = token
                 active_recovery_error_code = error_code
                 active_recovery_error_message = error_message

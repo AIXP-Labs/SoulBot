@@ -81,16 +81,17 @@ future category expansion, which remains out of scope.
 
 ## How To Validate
 
-Run from this package's root directory (the folder containing this AINP.md):
+Run from the folder containing this `AINP.md`. In the SoulBot checkout,
+the validator is in the separate AINP Creator package.
 
-```
-cd <this package root>
-python <path-to-your-AINP-creator>/tool_dirs/ainp_project_check.py --json .
+```bash
+python -B "../../aiap_store/soulbot_ainp_creator_evolution_aiap/tool_dirs/ainp_project_check.py" --json .
 ```
 
-The package path is `.` (relative — valid wherever this package is moved).
-Point `<path-to-your-AINP-creator>` at any AINP V1.0.0 validation suite, e.g.
-the embedded `tool_dirs/` of the creator that generated this package.
+If you moved the package, replace the entire quoted path with the path to
+`ainp_project_check.py` in a compatible AINP v1.0.0 Creator. Keep the final
+`.` as the project root. The check covers package structure and local
+evidence. It does not run the converter or its tests.
 
 ## Honesty Boundary
 

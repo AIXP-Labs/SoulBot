@@ -177,4 +177,9 @@ def test_ci_has_a_separate_native_group_without_live_authorization():
     assert "--output-dir" in commands and "$env:RUNNER_TEMP" in commands
     assert "continue-on-error" not in job
     assert "--run-live" not in commands and "-m live" not in commands
-    assert len(gate.NATIVE_SYMLINK_NODEIDS) == len(set(gate.NATIVE_SYMLINK_NODEIDS)) == 28
+    assert len(gate.NATIVE_SYMLINK_NODEIDS) == len(set(gate.NATIVE_SYMLINK_NODEIDS)) == 40
+    catalog = [case for case in gate.NATIVE_SYMLINK_NODEIDS if "test_catalog_scanner_boundary169.py::" in case]
+    assert len(catalog) == 12
+    assert all("hardlink" not in case for case in catalog)
+    assert any(f"all {len(gate.NATIVE_SYMLINK_NODEIDS)} boundary cases" in step.get("name", "")
+               for step in job["steps"])

@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
-import dis
 import inspect
 from pathlib import Path
 import sys
@@ -100,18 +99,17 @@ def test_concurrent_other_app_insert_survives_session_delete():
         await history.for_app('B').add_message('u', 'Agent', 'same', 'user', 'keep-B')
     asyncio.run(seed())
     entered, release, attempted, finished = (threading.Event() for _ in range(4))
-    store_offset = next(item.offset for item in dis.get_instructions(InMemoryChatHistoryService.delete_session_history)
-                        if item.opname == 'STORE_ATTR' and item.argval == '_messages')
-    assignment_line_offset = max(offset for offset, _line_number in dis.findlinestarts(
-        InMemoryChatHistoryService.delete_session_history.__code__) if offset <= store_offset)
 
-    def pause_delete(frame, event, _arg):
-        if frame.f_code.co_filename == _FILE and frame.f_code.co_name == 'delete_session_history':
-            if event == 'line' and frame.f_lasti == assignment_line_offset:
-                entered.set()
-                if not release.wait(10):
-                    raise TimeoutError('Synthetic delete release deadline')
-        return pause_delete
+    class PausedSnapshot(list):
+        def __iter__(self):
+            # Pause after reading the old records, before deletion can replace the list.
+            snapshot = tuple(super().__iter__())
+            entered.set()
+            if not release.wait(10):
+                raise TimeoutError('Synthetic delete release deadline')
+            return iter(snapshot)
+
+    history._messages = PausedSnapshot(history._messages)
 
     def observe_insert(frame, event, _arg):
         if frame.f_code.co_filename == _FILE and frame.f_code.co_name == 'add_message' and event == 'call':
@@ -119,7 +117,7 @@ def test_concurrent_other_app_insert_survives_session_delete():
         return observe_insert
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        deleting = pool.submit(_loop, lambda: history.for_app('A').delete_session_history('same'), trace=pause_delete)
+        deleting = pool.submit(_loop, lambda: history.for_app('A').delete_session_history('same'))
         inserting = None
         try:
             assert entered.wait(10)

@@ -144,25 +144,41 @@ def test_scaffold_and_tracked_example_put_telegram_then_reasoning_first(generate
         assert "false hides only reasoning" in content
 
 
-def test_template_and_example_agents_use_current_codex_default():
-    expected = 'os.getenv("CODEX_MODEL", "codex-acp/gpt-5.6")'
+@pytest.mark.parametrize("path", CODEX_AGENT_DEFAULTS)
+@pytest.mark.parametrize("provider", ["CODEX", "OPENCODE", "GEMINI", "CLAUDE"])
+def test_model_defaults_follow_public_env(path, provider, generated_env, monkeypatch):
+    from dotenv import dotenv_values
+    from io import StringIO
 
-    for path in CODEX_AGENT_DEFAULTS:
-        assert expected in path.read_text(encoding="utf-8")
+    defaults = dotenv_values(stream=StringIO(generated_env[".env"]), interpolate=False)
+    key = f"{provider}_MODEL"
+    expected = defaults[key]
+    assert expected
+    for name in ("CODEX", "OPENCODE", "GEMINI", "CLAUDE"):
+        monkeypatch.setenv(f"{name}_CLI", "true" if name == provider else "false")
+        monkeypatch.delenv(f"{name}_MODEL", raising=False)
+
+    module = _load_agent_module(path, path.parent.name)
+    assert module.root_agent.model == expected
+    for empty in ("", " \t "):
+        monkeypatch.setenv(key, empty)
+        assert module._resolve_model() == expected
+    override = expected.split("/", 1)[0] + "/explicit-choice"
+    monkeypatch.setenv(key, override)
+    assert module._resolve_model() == override
 
 
-def test_template_and_example_agents_use_latest_opus_default():
-    expected = 'os.getenv("CLAUDE_MODEL", "claude-acp/opus")'
-
-    for path in CODEX_AGENT_DEFAULTS:
-        assert expected in path.read_text(encoding="utf-8")
-
-
-def test_template_and_example_agents_use_opencode_opus_5_default():
-    expected = 'os.getenv("OPENCODE_MODEL", "opencode-acp/opencode/claude-opus-5")'
-
-    for path in CODEX_AGENT_DEFAULTS:
-        assert expected in path.read_text(encoding="utf-8")
+@pytest.mark.parametrize("path", CODEX_AGENT_DEFAULTS)
+def test_model_defaults_preserve_backend_priority(path, monkeypatch):
+    providers = ("CODEX", "OPENCODE", "GEMINI", "CLAUDE")
+    for name in providers:
+        monkeypatch.setenv(f"{name}_CLI", "1")
+        monkeypatch.delenv(f"{name}_MODEL", raising=False)
+    module = _load_agent_module(path, path.parent.name)
+    for name in providers:
+        assert module._resolve_model().startswith(name.lower() + "-acp/")
+        monkeypatch.setenv(f"{name}_CLI", "false")
+    assert module._resolve_model() == "claude-acp/claude-opus-5-5"
 
 
 def test_template_and_example_agents_delegate_router_read_to_model_each_turn():
@@ -213,8 +229,9 @@ def test_normal_prompt_uses_the_backend_authority_fresh_each_turn(
         module._prepare_execution_context = fake_prepare
     context = SimpleNamespace(
         agent=SimpleNamespace(model=module.root_agent.model),
+        human_turn=True,
         run_config=SimpleNamespace(context={"origin_channel": "web"}),
-        session=SimpleNamespace(id="session-read-main", events=[]),
+        session=SimpleNamespace(id="session-read-main", user_id="u1", events=[]),
     )
 
     prompts = [module._router_instruction(context), module._router_instruction(context)]

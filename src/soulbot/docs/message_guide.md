@@ -15,15 +15,23 @@ same SoulBot process.
 
 ## Directive format
 
-Embed strict JSON in a hidden command marker:
+Use the send template below. Emit one strict JSON object in the command
+marker and replace the example recipient with a different, registered Agent.
+Never put a secret in a marker. SoulBot strips processed markers, but an
+unprocessed response can reach the user unchanged.
 
-```text
-<!--SOULBOT_CMD:{"service":"message","action":"send","timeout":30,"to_agent":"target_agent","reply_mode":"none","aisop":[...]}-->
-```
+Keep each command's JSON within 65,536 characters. The parser takes at most
+32 commands and skips responses over 1,048,576 characters. These limits
+apply before the service checks payload bytes.
 
-SoulBot removes the marker before user-facing delivery. `send` returns after
-durably accepting and starting the background dispatch; it does not wait for
-the receiver to finish.
+Replace example names, IDs and placeholders such as `{current_time}` and
+`{yourbotid}` before sending. Use the current context or omit an unknown
+optional detail. The host sets routing fields on send. It does not expand
+placeholders inside the AISOP text or in management filters.
+
+Inspect the status returned by `send`. In the standard SQLite-backed host,
+`pending` confirms acceptance for background dispatch. It does not confirm
+delivery or completion. Report any other status as returned.
 
 ## Reply modes
 
@@ -84,8 +92,9 @@ their output as private operational data rather than safe telemetry.
 
 ## Error codes
 
-If `send` returns `{"success":false,"error":"<code>: ..."}`, use the code and
-stop blind retries:
+These are internal service codes. The command executor may return only a
+sanitized error summary. Use a code only when the result includes it.
+Do not infer a code or retry blindly.
 
 | Code | Meaning | Response |
 |---|---|---|
@@ -96,7 +105,7 @@ stop blind retries:
 | `payload_too_large` | AISOP is invalid JSON shape or exceeds the default 100 KiB | Reduce or split the task without losing required context |
 | `service_closed` | Messaging is disabled or shutting down | Stop dispatching |
 | `duplicate_message_id` | A caller-provided ID already exists or is in flight | Do not overwrite lineage; normally let SoulBot generate IDs |
-| `invalid_message_id` | ID is not 1-64 URL-safe characters | Do not retry the same invalid value |
+| `invalid_message_id` | ID must match `[A-Za-z0-9][A-Za-z0-9_.-]{0,63}` in full | Do not retry the same invalid value |
 
 ## Operator contract
 

@@ -6,6 +6,9 @@ dist/
 build/
 *.egg
 
+# Retired local packaging hook. Package metadata now uses README.md directly.
+/hatch_build.py
+
 # Virtual environments
 .ci-audit/
 .ci-release-venv/
@@ -22,6 +25,7 @@ env/
 
 # Claude Code local config
 .claude/
+.claude.json
 
 # Environment (contains secrets)
 **/.env
@@ -70,8 +74,10 @@ htmlcov/
 # Override: SOULBOT_SPANS_FILE env var
 # Rotated/compressed: tools/cleanup_execution_cache.py produces _spans-YYYYMMDD.jsonl[.gz|.zst]
 **/_spans.jsonl
+**/_spans.jsonl.*
 **/_spans-*.jsonl*
 **/_events.jsonl
+**/_events.jsonl.*
 **/_events-*.jsonl*
 /pipeline.html
 
@@ -93,14 +99,24 @@ htmlcov/
 # Logs / process IDs
 *.log
 *.pid
+# Local run exit-status files, only at the repository root.
+/*.exit
 
 # Defensive: private keys / cloud credentials (foot-gun prevention)
+.envrc
+.gitconfig
+/config/auth.json
+*.ppk
+id_ecdsa
+id_ecdsa_sk
 *.pem
 *.key
 *.pkcs12
 id_rsa*
 id_ed25519*
 credentials.json
+.credentials.json
+client_secret_*.apps.googleusercontent.com.json
 service-account*.json
 .netrc
 .pypirc
@@ -119,21 +135,33 @@ frontend/.vite/
 # whose `data/` subdir contains committable init templates (e.g.
 # intent_classifier/data/{registry,taxonomy}.json) are NOT swept up.
 /data/
-examples/*/data/
+/examples/*/data/
+/examples/simple/Soul_Agent/data/
+
+# Local production diagnostic captures
+web-acceptance-workspace.json
+/frontend/src/utils/__fixtures__/prod_cancel_turn_64aa5c5e.txt
+/frontend/src/utils/__fixtures__/prod_gate_turn_tail_64aa5c5e.txt
 
 # Local release metadata and generated example Agent indices
 /src/soulbot/host_release.json
 /examples/simple/Soul_Agent/aiap/aiap_list.json
 /examples/simple/Soul_Agent/aisp/aisp_list.json
 
-# Canonical one-shot ACP diagnostic names. Relative captures now land under
-# data/, but keep root-level protection for older versions and explicit paths.
+# Local installs only. Keep the public Store, scaffolding and AIAP schemas.
+/examples/simple/Soul_Agent/host_operations/
+/examples/simple/Soul_Agent/aisp/*_aisp/
+/examples/simple/Soul_Agent/aiap/*_aiap/**
+!/examples/simple/Soul_Agent/aiap/*_aiap/data/
+!/examples/simple/Soul_Agent/aiap/*_aiap/data/schema.json
+
+# One-shot ACP diagnostics at the root and in custom capture directories.
 /quota_payload_capture.json
 /quota_capture.json
 /quota-capture.json
-**/data/quota_payload_capture.json
-**/data/quota_capture.json
-**/data/quota-capture.json
+**/*/quota_payload_capture.json
+**/*/quota_capture.json
+**/*/quota-capture.json
 .realbot_schedules.json
 .soulbot_schedules.json
 *.db
@@ -161,6 +189,30 @@ examples/*/data/
 **/soulbot_cognitive_cycle_aiap/memory/schema.json
 **/soulbot_cognitive_cycle_aiap/memory/pipeline_stage_snapshot.json
 **/soulbot_cognitive_cycle_aiap/memory/attention_stats.json
+**/soulbot_cognitive_cycle_aiap/memory/session_*.json
+**/soulbot_cognitive_cycle_aiap/memory/adversarial_escalation_log.json
+**/soulbot_cognitive_cycle_aiap/memory/cognitive_load_thresholds.json
+**/soulbot_cognitive_cycle_aiap/memory/compliance_history.json
+**/soulbot_cognitive_cycle_aiap/memory/compliance_remediation_log.json
+**/soulbot_cognitive_cycle_aiap/memory/consolidation_priority_model.json
+**/soulbot_cognitive_cycle_aiap/memory/dashboard_state.json
+**/soulbot_cognitive_cycle_aiap/memory/emotion_regulation_history.json
+**/soulbot_cognitive_cycle_aiap/memory/memory_audit_log.json
+**/soulbot_cognitive_cycle_aiap/memory/metacognition_adjustments.json
+**/soulbot_cognitive_cycle_aiap/memory/metacognitive_state_history.json
+**/soulbot_cognitive_cycle_aiap/memory/msv_history.json
+**/soulbot_cognitive_cycle_aiap/memory/parameter_audit_log.json
+**/soulbot_cognitive_cycle_aiap/memory/prediction_error_history.json
+**/soulbot_cognitive_cycle_aiap/memory/reasoning_history.json
+**/soulbot_cognitive_cycle_aiap/memory/schema_archive.json
+**/soulbot_cognitive_cycle_aiap/memory/schema_cold.json
+**/soulbot_cognitive_cycle_aiap/memory/self_model.json
+**/soulbot_cognitive_cycle_aiap/memory/strategy_effects.json
+**/soulbot_cognitive_cycle_aiap/memory/strategy_rewards.json
+
+# Local browser captures and generated source reports. The 32 hex digits match uuid4().hex.
+**/webapp_testing_aisp/outputs/
+*.source-format-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json
 
 # Chat AIAP: working state + per-user episodic/profiles
 **/soulbot_chat_aiap/memory/working.json
@@ -169,19 +221,29 @@ examples/*/data/
 
 # AIBP/AIVP bot runtime artifacts (DB + logs)
 **/soulbot_aibp_bot_aiap/data/
+**/soulbot_aibp_bot_aiap/python_tools/token.json
 **/soulbot_aivp_bot_aiap/data/
 
 # Divination requests, recovery receipts and accumulated memory are local state.
 **/soulbot_yijing_divination_aiap/yijing_history/
 **/soulbot_yijing_divination_aiap/yijing_memory/
+**/soulbot_yijing_divination_aiap/_tmp_record_*.json
 
-# Stock analyzer runtime history and calibration snapshots. These are generated
-# per live request and can contain user-selected symbols and timestamps; package
-# source files in the same directories remain visible to Git.
-examples/simple/Soul_Agent/aiap/soulbot_stock_analyzer_aiap/stock_history/*.json
-examples/simple/Soul_Agent/aiap/soulbot_stock_analyzer_aiap/calibration_history/*.json
-/examples/simple/aiap_store/soulbot_stock_analyzer_aiap/stock_history/*.json
-/examples/simple/aiap_store/soulbot_stock_analyzer_aiap/calibration_history/*.json
+# Stock analyzer generated state in the Store or an installed Agent.
+**/soulbot_stock_analyzer_aiap/stock_history/*.json
+**/soulbot_stock_analyzer_aiap/calibration_history/*.json
+**/soulbot_stock_analyzer_aiap/watchlist.json
+**/soulbot_stock_analyzer_aiap/stock_alerts/*.json
+**/soulbot_stock_analyzer_aiap/feature_history/*.json
+**/soulbot_stock_analyzer_aiap/calibration_evidence/*.json
+**/soulbot_stock_analyzer_aiap/calibration_evidence/*.json.gz
+**/soulbot_stock_analyzer_aiap/_tmp_*.json
+**/soulbot_stock_analyzer_aiap/_tmp_*.md
+**/soulbot_stock_analyzer_aiap/claim_ledger/*.json
+# Current package reports and pre-2.2 exports left in the shared parent.
+**/soulbot_stock_analyzer_aiap/stock_reports/*_[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].md
+**/aiap/stock_reports/*_[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].md
+**/aiap_store/stock_reports/*_[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].md
 
 # Memory AIAP: accumulated daily journals; keep MEMORY.md template
 **/soulbot_memory_aiap/filebased_memory/data/memory/*.md
@@ -194,7 +256,14 @@ nul
 **/.aws/
 **/.azure/
 **/.config/gcloud/
+**/.config/gh/hosts.yml
+**/.gemini/oauth_creds.json
+**/.codex/config.toml
+**/.codex/log/
 **/.codex/auth.json
+**/.codex/history.jsonl
+**/.codex/sessions/
+**/.codex/archived_sessions/
 *.p12
 *.pfx
 *.sqlite3

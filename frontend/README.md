@@ -13,40 +13,72 @@ under `src/soulbot/server/static/`.
 These Node floors also satisfy the declared engines of the committed transitive
 packages; an older Node patch in the same major line is not necessarily supported.
 
-The exact tested Node versions and dependency baseline are recorded in
+The CI targets and locked frontend dependencies are recorded in
 [`DEPENDENCIES.md`](../DEPENDENCIES.md).
 
 ## Install and run
 
-Use an isolated source checkout with its own Python environment. Create a
-separate Agent parent directory inside that checkout, such as `dev-agents`,
-with a disposable Agent subdirectory and its own configuration and runtime
-data. Choose an unused loopback port distinct from the production port. The
-example uses 8081.
+Use a disposable Git checkout with its own Python environment. The PyPI
+archives omit the frontend sources. Choose a new directory outside the
+checkout for test Agents and runtime data, and an unused loopback port.
+These examples use `../soulbot-web-dev` and port 8081.
 
 From the isolated checkout root, with its Python environment active:
 
 ```bash
 python -m pip install -e ".[sqlite]"
 npm --prefix frontend ci
-soulbot web --agents-dir dev-agents --host 127.0.0.1 --port 8081 --no-telegram --frontend-watch
+soulbot create web_demo --output-dir ../soulbot-web-dev
+soulbot web --agents-dir ../soulbot-web-dev --host 127.0.0.1 --port 8081 --no-telegram --frontend-watch
 ```
 
-Open `http://127.0.0.1:8081/dev-ui/`. The isolated SoulBot backend serves the UI
-and its API on that port. `--frontend-watch` uses local Vite to rebuild the
-isolated checkout's static files. Use `--no-frontend-watch` to turn it off
-explicitly.
+Open `http://127.0.0.1:8081/dev-ui/`. This backend serves the UI and API on
+the same port. Run `create` only once. Keep provider and model settings in
+`../soulbot-web-dev/web_demo/.env`. Set process-wide options such as API
+authentication in the backend process environment or `../soulbot-web-dev/.env`.
+Never copy a live Agent's `.env` or data directory. Sending a chat request
+requires a configured provider and can incur charges.
 
-The standalone Vite development server (`npm run dev`) listens on port 3000
-and forwards its configured API routes, including `/run` and `/run_sse`, to
-`http://127.0.0.1:2026`. Use the `--frontend-watch` workflow above on a host
-where production uses 2026.
+`--frontend-watch` runs the local Vite build in watch mode. It can replace
+the checkout's committed static bundle, including compatibility assets.
+Use a separate clean checkout for package verification. To serve the existing
+bundle without starting the watcher, pass `--no-frontend-watch`.
+
+The standalone Vite development server (`npm --prefix frontend run dev`)
+requests port 3000. Check the URL Vite prints for the actual port. Its proxy
+forwards configured routes, including `/run` and `/run_sse`, to
+`http://127.0.0.1:2026` even when another backend is running on 8081.
+If 2026 belongs to another service, do not send requests through that proxy.
+
+Two independent backend checks can return HTTP 403 through a proxy.
+
+- `Untrusted Host authority` means the HTTP Host failed validation. By default
+  a loopback listener checks the local name and listener port on every method.
+  An explicit `SOULBOT_ALLOWED_HOSTS` list replaces the default list.
+- `Untrusted request origin` means a browser write failed the origin check.
+  The default `SOULBOT_CORS_ORIGINS` lists only `http://127.0.0.1:5173` and
+  `http://localhost:5173`. It does not include port 3000.
+
+For local development, use `http://127.0.0.1:8081/dev-ui/` with the workflow
+above. For a deliberate proxy deployment, review both settings in the
+[security policy](../SECURITY.md) and keep authentication enabled.
+
+### Empty Engine View
+
+Check the selected Agent and session before resending anything. A new session
+can legitimately return `200` with `[]` from `engine/runs`. The Session Run
+snapshot tracks the chat request, not the engine cache. Use the selected
+row's `cache_name` and pass its `source_id` and `trace_id` when available.
+A missing or ambiguous cache is not an empty success. Refresh the original
+session's list; do not fall back to another session or a guessed path.
+See [the API guide](../GUIDE.md#engine-history).
 
 ## Verification
 
-Run these commands from the isolated checkout root. `--outDir` writes to
-`build/web-ui-check/`. A build with Vite's default output would empty and
-recreate `src/soulbot/server/static/`.
+Run these commands from a clean verification checkout after
+`npm --prefix frontend ci`. Vite clears its output directory before building.
+Reserve `build/web-ui-check/` for disposable output. Keep `--outDir` in the
+command to preserve the committed files in `src/soulbot/server/static/`.
 
 ```bash
 npm --prefix frontend audit --audit-level=moderate
@@ -60,9 +92,11 @@ type checking before the Vite production build.
 Review Vue and TypeScript changes together with their generated hashed assets.
 On each configured Node version, CI compares a separate build with the active
 committed bundle and verifies the compatibility assets against
-[`static-compatibility.sha256`](static-compatibility.sha256). The Python package
+[`static-compatibility.sha256` in the source checkout](https://github.com/AIXP-Labs/SoulBot/blob/v1.0.1/frontend/static-compatibility.sha256). The Python package
 uses both sets of reviewed assets. Production maintenance uses its issued
 static manifest.
+
+## Display and recovery
 
 Long-running ACP requests expose throttled `ExecutionActivity` categories
 (`tool`, `plan`, and `reasoning`) plus local elapsed time. These activity metadata
@@ -72,16 +106,26 @@ The backend applies `SHOW_THOUGHTS` once, using only the standard
 `agent_thought_chunk` type, before ordinary `Content` reaches any connector.
 The frontend must never repeat that policy or infer thoughts from text. Chat
 appends every permitted text delta to one request-owned reply object without
-labels, translation, L2 removal, or
-separate reasoning panels; a final cumulative snapshot contributes only a
+labels, translation, L2 removal, or separate reasoning panels. A final
+cumulative snapshot contributes only a
 previously unseen suffix. The final Event is persisted in Session SQLite for
 history display. Completed replies are read from saved Session content; active
 runs load a bounded durable snapshot and then follow SSE after its cursor.
-Specific incomplete failures may use the journal to recover committed display
-content. Reading history does not call the model or re-execute nodes.
-The current recovery allowlist is a `FAILED` Run with events and error code
-`ACP_PROMPT_INTERRUPTED`, `RUN_FAILED`, or `RUN_ENDED_WITHOUT_FINAL`; arbitrary
-unknown failures are not silently treated as the same case.
+Reading history does not call the model or re-execute nodes.
+
+### Terminal journal recovery
+
+For terminal Runs, `needsTerminalJournal` in `src/views/ChatView.vue` requires
+`last_seq > 0` and one of these status and error-code pairs.
+
+| Run status | Eligible error codes |
+|---|---|
+| `CANCELLED` | `RUN_CANCELLED` |
+| `INTERRUPTED` | `RUNTIME_INTERRUPTED` |
+| `FAILED` | `ACP_PROMPT_INTERRUPTED`, `RUN_FAILED`, `RUN_ENDED_WITHOUT_FINAL` |
+
+Keep the status notice separate from the saved response. A partial reply
+recovered this way can still belong to an unfinished business task.
 
 Host `engine_canonical_supplement` events are an independent trusted projection,
 not ACP text. Preserve their source and ordering checks without clearing,

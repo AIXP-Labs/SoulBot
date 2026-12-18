@@ -1,7 +1,7 @@
 {
   "name": "yijing_divination",
   "description": "基于易经六十四卦的AI占卜文化学习助手。三枚铜钱法由 Python secrets 工具真随机起卦（密码学安全）。v1.21.0 主流程解卦五卦全覆盖：解读本卦后复用单源确定性算法推导变卦/互卦/综卦/错卦，每卦给出卦象结构、从本卦的推导方式、卦辞义理与所问之事映射，变卦含动爻爻辞逐爻解读（主断取辞 Master Yin's Rules 保留），末以五卦占断角色（本卦=当前态、互卦=事态中程、综卦=对方视角、错卦=反面警示、变卦=趋势归宿）合参给出综合结论；《周易》原典本地解读、不强制联网。另支持变卦分析（同口径五卦覆盖）、五卦联网权威释义详解（web_search/web_fetch，联网内容带 [AI生成内容] 标识）、会话/情景式记忆层（跨会话占卜连续性）、重复占卜防护、sys.io.confirm 确认机制、AI 内容标识。Trust Level T3 (Supervised)。合规覆盖：COPPA 2026、EU AI Act Art.50、GB 45438-2025、NIST CAISI。v1.24.0 起六十四卦的卦辞/彖传/大象辞/爻辞/小象辞改由包内本地数据文件 main_hexagram_texts_v1.json 提供（公有领域古籍），InterpretHexagram 先读本地数据、在线抓取仅作校验或补充；数据文件缺失或条目缺失时降级回既有行为并记 WARNING。仅供文化学习与娱乐体验。 v1.24.1 保存/清理维护：UUID4HEX 幂等保存、共享锁可恢复事务、确认清理仅经唯一工具；未重跑完整质量评估。 v1.24.2 提供一致只读快照/显式恢复、主题保留、清理范围与来源报告格式约束；未重评完整质量。",
-  "version": "1.24.4",
+  "version": "1.24.5",
   "provider": "",
   "pattern": "A",
   "tags": [
@@ -142,7 +142,7 @@
     "yijing_divination.main"
   ],
   "status": "active",
-  "governance_hash": "fbd1cea5b6d29bb41e3997e102c71a796883b40e9e09706a45adee0139d57ff6",
+  "governance_hash": "f19eb525a2a6a40118b02313fd8a65067b25eed1a670958599e08a366d50166f",
   "security_scheme": {
     "type": "none",
     "description": "Local execution, no network authentication required. Safety enforcement via safety_card."
@@ -235,11 +235,11 @@
     }
   },
   "maintenance_update": {
-    "at_version": "1.24.4",
+    "at_version": "1.24.5",
     "scope": "governance_metadata_alignment",
     "full_evaluation": "NOT_PERFORMED",
     "full_pipeline_completed": false,
     "quality_claim": "NOT_REASSESSED",
-    "note": "Required clear gate and single-use decision consistency; no new quality assessment."
+    "note": "Initialize the lock byte under the writer lock. No new quality assessment."
   }
 }

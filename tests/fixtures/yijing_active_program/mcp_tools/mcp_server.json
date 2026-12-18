@@ -22,8 +22,8 @@
       "bytes": 8229
     },
     "tool_dirs/save_record.py": {
-      "sha256": "512ef3d88f2a6ad4aad5c6a248d9ecd08c4e73cb8a4792046680a54d0e139892",
-      "bytes": 76991
+      "sha256": "6b128e502f910fca8b09ff4753933d01390621bc2e84ea99e11d6e83c678ac60",
+      "bytes": 77087
     },
     "tool_dirs/clear_history.py": {
       "sha256": "0ba4a407121ecc2ff7286cee63076291ed0493343e1e11e04f0637d7eb2bfefc",
@@ -148,7 +148,7 @@
     "program_id": "aiap.dev.yijing_divination",
     "pattern": "A",
     "trust_level": 3,
-    "governance_hash": "fbd1cea5b6d29bb41e3997e102c71a796883b40e9e09706a45adee0139d57ff6",
+    "governance_hash": "f19eb525a2a6a40118b02313fd8a65067b25eed1a670958599e08a366d50166f",
     "declared_in": "main.aisop.json::system.content.tool_dirs and AIAP.md front matter tool_dirs",
     "governance_hash_canonical_version": "1.0"
   },
@@ -160,7 +160,7 @@
     "regeneration_duty": "file_hashes MUST be recomputed on any change to tool_dirs/. A stale manifest makes the Code Trust Gate fail closed, which is the correct direction to fail, but it is still a maintenance obligation this package now carries. SCOPE CLARIFICATION (QS-2 v1.22.0, ModifyStep): a change to tool_dirs/ means a change to a file matched by manifest_scope.covered_glob. Appearance of an UNMATCHED file does not create a recomputation duty — it creates a removal duty, because manifest_scope.unlisted_file_disposition is FINDING. Reading the original sentence the other way would have obliged this package to manifest its own __pycache__."
   },
   "maintenance_update": {
-    "at_version": "1.24.4",
+    "at_version": "1.24.5",
     "scope": "governance_metadata_alignment",
     "full_evaluation": "NOT_PERFORMED",
     "full_pipeline_completed": false,

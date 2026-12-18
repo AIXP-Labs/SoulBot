@@ -7,6 +7,13 @@ from types import SimpleNamespace
 
 import pytest
 
+from soulbot.agents.base_agent import BaseAgent
+from soulbot.agents.sequential_agent import SequentialAgent
+from soulbot.events import Content, Event, Part
+from soulbot.input_origin import _interactive_run_config
+from soulbot.runners import Runner
+from soulbot.sessions import InMemorySessionService
+
 ROOT = Path(__file__).resolve().parents[2]
 ENTRY = ROOT / 'src/soulbot/templates/basic/agent.py'
 
@@ -19,10 +26,11 @@ def load():
     return module
 
 
-def context(kind='', channel='web'):
+def context(kind='', channel='web', *, human_turn=False, engine_reentry_source=None):
     return SimpleNamespace(agent=SimpleNamespace(model='codex-acp/test-current'), invocation_id='turn-current',
+        human_turn=human_turn, engine_reentry_source=engine_reentry_source,
         run_config=SimpleNamespace(context={'type': kind, 'channel': channel, 'user_id': 'user'}),
-        session=SimpleNamespace(id='same', events=[
+        session=SimpleNamespace(id='same', user_id='user', events=[
             SimpleNamespace(author='user', invocation_id='older', synthetic=False,
                 content=SimpleNamespace(parts=[SimpleNamespace(text='old wrong input')])),
             SimpleNamespace(author='user', invocation_id='turn-current', synthetic=False,
@@ -60,16 +68,17 @@ def test_thin_entry_history_scope_matches_provider(monkeypatch, provider, model,
     assert agent.include_contents == expected
 
 
-@pytest.mark.parametrize('kind', ['', 'scheduled', 'message', 'supply_probe', 'engine_recovery'])
-def test_one_prepare_receives_exact_current_facts_and_actual_model(kind):
+@pytest.mark.parametrize(('kind', 'human'), [('', True), ('', False), ('unknown', False),
+    ('scheduled', False), ('message', False), ('supply_probe', False), ('engine_recovery', False)])
+def test_one_prepare_receives_exact_current_facts_and_actual_model(kind, human):
     module = load()
     calls = []
     module._soulrun = lambda **kw: calls.append(kw) or SimpleNamespace(
         blocks=['EXACT_BLOCK_ONE', 'EXACT_BLOCK_TWO'], system_prompt='EXACT_PACKAGE_POLICY')
-    prompt = module._router_instruction(context(kind))
+    prompt = module._router_instruction(context(kind, human_turn=human))
     assert len(calls) == 1
-    assert calls[0]['user_message'] == ('synthetic not human' if kind in ('supply_probe', 'engine_recovery') else 'current two parts')
-    assert calls[0]['human_turn'] == (kind == '')
+    assert calls[0]['user_message'] == 'current two parts'
+    assert calls[0]['human_turn'] is human
     assert calls[0]['host_turn_id'] == 'turn-current'
     assert calls[0]['session_id'] == 'same'
     assert calls[0]['soulrun_cache_dir'] == ENTRY.parent / '.soulrun_cache'
@@ -123,7 +132,7 @@ def test_recovery_can_receive_host_message_without_reclassifying_it_as_human():
     module = load()
     calls = []
     module._soulrun = lambda **kw: calls.append(kw) or SimpleNamespace(blocks=['HOLD'], system_prompt=None)
-    module._router_instruction(context('engine_recovery'))
+    module._router_instruction(context('engine_recovery', engine_reentry_source='engine_recovery'))
     assert calls[0]['user_message'] == 'synthetic not human'
     assert calls[0]['human_turn'] is False
     assert calls[0]['origin_type'] == 'engine_recovery'
@@ -135,3 +144,43 @@ def test_unbound_agent_does_not_guess_a_data_root_or_prepare():
     module._soulrun = lambda **kw: pytest.fail('Unbound Agent prepared a run')
     with pytest.raises(RuntimeError, match='must be bound'):
         module._router_instruction(context())
+
+
+class _RecordHumanTurn(BaseAgent):
+    async def _run_async_impl(self, ctx):
+        yield Event(author=self.name, content=Content(role='model', parts=[Part(text=str(ctx.human_turn))]))
+
+
+@pytest.mark.parametrize('mismatch', [None, 'app', 'agent', 'user', 'session'])
+async def test_only_exact_ingress_can_mark_one_runner_input_human(mismatch):
+    issued_to = Runner(
+        agent=_RecordHumanTurn(name='router'), app_name='scope',
+        session_service=InMemorySessionService(),
+    )
+    config = _interactive_run_config(issued_to, user_id='owner', session_id='session')
+    actual = Runner(
+        agent=_RecordHumanTurn(name='other_router' if mismatch == 'agent' else 'router'),
+        app_name='other_scope' if mismatch == 'app' else 'scope',
+        session_service=InMemorySessionService(),
+    )
+    arguments = {
+        'user_id': 'other_owner' if mismatch == 'user' else 'owner',
+        'session_id': 'other_session' if mismatch == 'session' else 'session',
+        'message': 'Synthetic fixture',
+    }
+    events = [event async for event in actual.run(**arguments, run_config=config)]
+    assert [event.content.parts[0].text for event in events] == [str(mismatch is None)]
+    replayed = [event async for event in issued_to.run(
+        user_id='owner', session_id='session', message='Second fixture turn', run_config=config,
+    )]
+    assert [event.content.parts[0].text for event in replayed] == ['False']
+
+
+async def test_same_named_child_cannot_inherit_the_root_reply_authority():
+    agent = SequentialAgent(name='router', sub_agents=[_RecordHumanTurn(name='router')])
+    runner = Runner(agent=agent, app_name='scope', session_service=InMemorySessionService())
+    config = _interactive_run_config(runner, user_id='owner', session_id='session')
+    events = [event async for event in runner.run(
+        user_id='owner', session_id='session', message='Synthetic fixture', run_config=config,
+    )]
+    assert [event.content.parts[0].text for event in events] == ['False']

@@ -7,7 +7,7 @@ import math
 import uuid
 from collections.abc import Mapping
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Literal, Optional
 
 from pydantic import BaseModel, Field, PrivateAttr, computed_field, field_validator
 
@@ -201,6 +201,8 @@ class RunConfig(BaseModel):
     context: dict = Field(default_factory=dict)
     # Set only by the Host typed-context bridge; absent from model/JSON config.
     _input_origin: InputOrigin | None = PrivateAttr(default=None)
+    _human_reply_scope: tuple[str, str, str, str] | None = PrivateAttr(default=None)
+    _engine_reentry_source: Literal["supply_probe", "engine_recovery"] | None = PrivateAttr(default=None)
 
     # Timeout settings (seconds). None = no timeout.
     tool_timeout: Optional[float] = Field(default=None, gt=0)
@@ -362,6 +364,8 @@ class InvocationContext(BaseModel):
 
     # Run configuration
     run_config: RunConfig = Field(default_factory=RunConfig)
+    _human_reply_input: tuple[str, str] | None = PrivateAttr(default=None)
+    _engine_reentry_input: tuple[str, str, str, str] | None = PrivateAttr(default=None)
 
     # Runtime state
     end_invocation: bool = False
@@ -382,6 +386,55 @@ class InvocationContext(BaseModel):
     def model_post_init(self, _context: Any) -> None:
         """Initialize the mutable budget accepted by the legacy input field."""
         self._invocation_cost_manager.llm_call_count = self.llm_call_count_initial
+
+    def _current_host_input(self) -> Event | None:
+        for event in reversed(self.session.events):
+            if event.author == "user":
+                if event.invocation_id == self.invocation_id and not (event.internal or event.partial):
+                    return event
+                break
+        return None
+
+    @property
+    def human_turn(self) -> bool:
+        """Only the current input of the matched, admitted Host invocation can answer."""
+        scope = (self.session.app_name, self.session.user_id, self.session.id, self.agent.name)
+        if (
+            self.branch is not None
+            or self.agent.parent_agent is not None
+            or self.run_config._human_reply_scope != scope
+            or self.run_config.context.get("type") not in (None, "", "user")
+        ):
+            return False
+        event = self._current_host_input()
+        return (
+            event is not None and not event.synthetic
+            and self._human_reply_input == (self.invocation_id, event.id)
+            and event.content is not None
+            and any(part.text and part.text.strip() for part in event.content.parts)
+        )
+
+    @property
+    def engine_reentry_source(self) -> str | None:
+        event = self._current_host_input()
+        proof = self._engine_reentry_input
+        if (event is not None and event.synthetic and proof is not None
+                and self.branch is None and self.agent.parent_agent is None):
+            invocation_id, event_id, agent_name, source = proof
+            if (self.invocation_id, event.id, self.agent.name) == (invocation_id, event_id, agent_name):
+                return source
+        return None
+
+    @property
+    def soulrun_origin_type(self) -> str | None:
+        """Legacy templates recognize concrete machine types, including 'message'."""
+        reentry = self.engine_reentry_source
+        if reentry is not None:
+            return reentry
+        source = self.run_config.context.get("type")
+        if self.human_turn or source in ("scheduled", "message"):
+            return source
+        return "message"
 
     @computed_field(return_type=int)
     @property

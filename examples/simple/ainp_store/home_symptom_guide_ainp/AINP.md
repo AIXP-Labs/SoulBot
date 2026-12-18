@@ -81,15 +81,16 @@ agent 来源的自评是 `ainp/home_symptom_guide_feedback.generationfeedback.js
 
 ## How To Validate
 
-从本包根目录（含本 AINP.md 的目录）运行：
+先进入含本文件的包根目录。若保留了 SoulBot 仓库的原始目录结构，
+可直接调用 AINP Creator 包中的校验脚本。
 
-```
-cd <this package root>
-python <path-to-your-AINP-creator>/tool_dirs/ainp_project_check.py --json .
+```bash
+python -B "../../aiap_store/soulbot_ainp_creator_evolution_aiap/tool_dirs/ainp_project_check.py" --json .
 ```
 
-包路径用 `.`（相对路径——本包移动到任何位置都有效）。把 `<path-to-your-AINP-creator>`
-指向任一 AINP V1.0.0 校验套件，例如生成本包的 creator 的内嵌 `tool_dirs/`。
+若已单独复制本包，请把引号内的完整路径替换为兼容 AINP v1.0.0 的
+Creator 中 `ainp_project_check.py` 的实际路径。保留末尾的 `.`，它指向当前包。
+校验范围包括包结构和本地证据的一致性，不评估正文内容是否准确。
 
 ## Honesty Boundary
 

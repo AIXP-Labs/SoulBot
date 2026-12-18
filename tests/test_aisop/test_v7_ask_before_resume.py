@@ -88,10 +88,12 @@ def _lifecycle(cache_dir: Path) -> dict:
     return json.loads((cache_dir / "_host_lifecycle.json").read_text(encoding="utf-8"))
 
 
-def _ctx_ns(text: str, invocation_id: str = "inv-2", session: str = "s1", context: dict | None = None) -> SimpleNamespace:
-    """the before_agent_callback's ctx: the runner appended the human's message as the last user event of the session"""
+def _ctx_ns(text: str, invocation_id: str = "inv-2", session: str = "s1", context: dict | None = None,
+            *, human_turn: bool = True) -> SimpleNamespace:
+    """A callback facade after the Runner has classified the input."""
     event = SimpleNamespace(author="user", synthetic=False, internal=False, invocation_id=invocation_id, content=SimpleNamespace(parts=[SimpleNamespace(text=text)]))
-    return SimpleNamespace(session=SimpleNamespace(id=session, events=[event]), invocation_id=invocation_id,
+    return SimpleNamespace(session=SimpleNamespace(id=session, user_id="u1", events=[event]), invocation_id=invocation_id,
+                           human_turn=human_turn,
                            run_config=SimpleNamespace(context=context if context is not None else {"channel": "web", "user_id": "u1"}),
                            agent=SimpleNamespace(model="claude-acp/claude-opus-5"))
 
@@ -216,9 +218,12 @@ async def test_question_shortcut_answers_the_supply_question_without_a_model_cal
     reshown = await shortcut(_ctx_ns("1", "inv-3", session="s3"))
     assert _text(reshown).startswith("已授权继续")
     # a machine turn never takes the shortcut; an unknown session neither
-    assert await shortcut(_ctx_ns("1", "inv-9", session="s3", context={"type": "scheduled", "channel": "web", "user_id": "u1"})) is None
+    held = await shortcut(_ctx_ns("1", "inv-9", session="s3", human_turn=False,
+                                context={"type": "scheduled", "channel": "web", "user_id": "u1"}))
+    assert held is None
     assert await shortcut(_ctx_ns("1", "inv-9", session="nope")) is None
-    assert await shortcut(_ctx_ns("[EXECUTE ENGINE RECOVERY]\ncache_dir: x\n", "inv-9", session="s3")) is None
+    assert "ENGINE_RECOVERY_INPUT_REQUIRED" in _text(await shortcut(
+        _ctx_ns("[EXECUTE ENGINE RECOVERY]\ncache_dir: x\n", "inv-9", session="s3")))
     # no reset time on file: the first probe is due at once
     due_dir = _running(supply_engine, eng, "s4")
     assert _exhaust(callback, "s4", NO_RESET)[3].action == "ask"
@@ -341,7 +346,7 @@ def test_agent_treats_a_host_probe_as_a_machine_turn():
     for turn_type in ("supply_probe", "engine_recovery", "scheduled", "message"):
         agent._router_instruction(thin_entry.context("inv-12", {"type": turn_type, "channel": "web", "user_id": "u1"}))
         assert calls[-1]["human_turn"] is False and calls[-1]["origin_type"] == turn_type and calls[-1]["host_turn_id"] == "inv-12", turn_type
-    agent._router_instruction(thin_entry.context("inv-13"))
+    agent._router_instruction(thin_entry.context("inv-13", human_turn=True))
     assert calls[-1]["human_turn"] is True and calls[-1]["origin_type"] is None
-    agent._router_instruction(thin_entry.context("inv-14", {"channel": "telegram", "origin_channel": "telegram", "user_id": "u1"}))
+    agent._router_instruction(thin_entry.context("inv-14", {"channel": "telegram", "origin_channel": "telegram", "user_id": "u1"}, human_turn=True))
     assert calls[-1]["human_turn"] is True

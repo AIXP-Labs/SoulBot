@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import difflib
 import hashlib
 import importlib
@@ -987,7 +988,9 @@ def _last_user_text(session, invocation_id: str | None, *, allow_synthetic: bool
     for event in reversed(tuple(getattr(session, "events", ()) or ())):
         if getattr(event, "author", None) != "user" or (getattr(event, "synthetic", False) and not allow_synthetic):
             continue
-        if invocation_id and getattr(event, "invocation_id", None) not in (None, invocation_id):
+        if invocation_id and getattr(event, "invocation_id", None) != invocation_id:
+            continue
+        if getattr(event, "internal", False) or getattr(event, "partial", False):
             continue
         parts = getattr(getattr(event, "content", None), "parts", None) or ()
         text = "".join(str(getattr(p, "text", "") or "") for p in parts)
@@ -1079,13 +1082,13 @@ def build_engine_question_callback(engine_dir: Path | str, agent_name: str):
         session_id = getattr(session, "id", None) if session else None
         if not session_id:
             return None
+        if getattr(ctx, "engine_reentry_source", None) in ("supply_probe", "engine_recovery"):
+            return None
         context = dict(getattr(getattr(ctx, "run_config", None), "context", None) or {})
-        turn_type = str(context.get("type") or "user")
-        if turn_type in supply_flow.MACHINE_TURN_TYPES:
-            return None
+        human_turn = getattr(ctx, "human_turn", False) is True
         message = _last_user_text(session, getattr(ctx, "invocation_id", None))
-        if not message or message.lstrip().startswith("[EXECUTE ENGINE RECOVERY]"):
-            return None
+        if message.lstrip().startswith("[EXECUTE ENGINE RECOVERY]"):
+            return Content(role="model", parts=[Part(text="ENGINE_RECOVERY_INPUT_REQUIRED: only the Host can supply a recovery prompt.")])
         try:
             cache_dir = checkpoint.find_cache_dir(root, str(session_id), include_terminal=False)
         except Exception:  # noqa: BLE001
@@ -1106,12 +1109,23 @@ def build_engine_question_callback(engine_dir: Path | str, agent_name: str):
         life_user = stop_flow.read_lifecycle(cache_dir).get('user_id')
         if user and (life_user or scoped) and not cache_user_matches(cache_dir, str(session_id), str(user), legacy_users=scoped[2] if scoped else None, app_name=scoped[3] if scoped else None):
             return Content(role='model', parts=[Part(text="ENGINE_SESSION_OWNERSHIP_CONFLICT: this cache is not owned by the current Host session.")])
+        if not human_turn:
+            stop_state = importlib.import_module("lib.stop_state")
+            status = stop_state.stop_status(cache_dir)
+            index = stop_state.read_index_plain(cache_dir) or {}
+            if (status.get("open") and status.get("state") == "GATED") or index.get("run_state") == "WAITING_USER":
+                notice = ("HUMAN_REPLY_REQUIRED：请从当前会话的交互入口回答。" if index.get("user_language") == "zh" else
+                          "HUMAN_REPLY_REQUIRED: answer through an interactive entry point for this session.")
+                return Content(role="model", parts=[Part(text=notice)])
+            return None
+        if not message:
+            return None
         host = {"origin_channel": str(context.get("channel") or ""), "requested_model": getattr(getattr(ctx, "agent", None), "model", None),
-                "fences": None, "tools": None, "user_id": context.get("user_id"), "origin_type": context.get("type")}
+                "fences": None, "tools": None, "user_id": user, "origin_type": context.get("type")}
         try:
             gate = (stop_flow.read_lifecycle(cache_dir).get('stop') or {}).get('gate') or {}
             if gate and gate.get('delivered_at') is None and gate.get('source') in importlib.import_module('lib.stop_state').QUESTION_SOURCES:
-                if getattr(session, 'user_id', None) == context.get('user_id'):
+                if user:
                     delivered = _mark_saved_machine_menu_delivered(cache_dir, session, getattr(ctx, 'invocation_id', None), agent_name)
                     if delivered and delivered.get('status') not in ('DELIVERED', 'ALREADY_DELIVERED'):
                         zh = (importlib.import_module('lib.stop_state').read_index_plain(cache_dir) or {}).get('user_language') == 'zh'
@@ -1319,6 +1333,26 @@ def build_engine_cancel_callback(engine_dir: Path | str):
 def _now_iso() -> str:
     """The engine's now_iso() format (lib/run_store.py), comparable as a string with the lifecycle stamps."""
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def recovery_block_reason(cache_dir: Path, session_id: str) -> str | None:
+    """Check native write authority before a recovery message or probe can leave the Host."""
+    from .engine_identity import host_cache_safe
+
+    if not host_cache_safe(cache_dir):
+        return "unsafe_engine_cache"
+    try:
+        core = importlib.import_module("lib.engine_core")
+        index = core.RunStore(cache_dir).read_index()
+        if index.get("run_state") != "RUNNING" or index.get("session_id") != session_id:
+            return "inactive_engine_run"
+        core.program_guard.assert_run_version(index, writable=True)
+    except Exception as exc:  # noqa: BLE001 - never let an unverifiable record dispatch work
+        code = getattr(exc, "code", None)
+        if code in ("RUN_ENGINE_VERSION_MISMATCH", "RUN_ENGINE_BUILD_MISMATCH", "RUN_ENGINE_BUILD_UNBOUND"):
+            return code
+        return "unverified_engine_run"
+    return None
 
 
 def _scan_item(agent_name: str, engine_dir: Path, cache_dir: Path, row: dict) -> dict:
@@ -1550,6 +1584,10 @@ def scan_interrupted_runs_sync(runtime, *, log: logging.Logger | None = None) ->
                     if not journal_session_matches(row_sessions, row.get("session_id"), row_user):   # doc 262 A2: before any write, before the stopped / mode branches
                         report["skipped"].append(_journal_skip(agent_name, cache_dir, row, row_sessions, {**latest, **row_latest}, log=log))
                         continue
+                    reason = recovery_block_reason(cache_dir, row.get("session_id"))
+                    if reason:
+                        report["skipped"].append({"cache": cache_dir.name, "reason": reason})
+                        continue
                     if row.get("stopped"):   # a human Stop, or a question this or an earlier instance opened: already fenced; neither re-entered nor asked again (either mode)
                         log.info("engine run %s (session %s, node %s): %s; left to the human", cache_dir.name, opaque_runtime_ref(row.get("session_id")), row.get("node"),
                                  "a question is open" if row.get("question_open") else "stopped by the human")
@@ -1630,6 +1668,10 @@ def build_startup_question_poster(runtime, *, log: logging.Logger | None = None)
                 if not item.get("user_id") or not item.get("session_id"):
                     report.setdefault("unposted", []).append({"cache": item["cache"], "reason": "no user id"})
                     continue
+                reason = await asyncio.to_thread(recovery_block_reason, Path(item["cache_dir"]), item["session_id"])
+                if reason:
+                    report.setdefault("unposted", []).append({"cache": item["cache"], "reason": reason})
+                    continue
                 runner = runtime.get_runner(item["agent_name"])
                 event = await runner.post_host_message(user_id=str(item["user_id"]), session_id=str(item["session_id"]), text=item["ref"], kind="engine")
                 if event is None:
@@ -1657,6 +1699,10 @@ def build_startup_question_poster(runtime, *, log: logging.Logger | None = None)
                     continue
                 if not item.get("user_id") or not item.get("session_id"):
                     report.setdefault("unposted", []).append({"cache": item["cache"], "reason": "no user id"})
+                    continue
+                reason = await asyncio.to_thread(recovery_block_reason, Path(item["cache_dir"]), item["session_id"])
+                if reason:
+                    report.setdefault("unposted", []).append({"cache": item["cache"], "reason": reason})
                     continue
                 runner = runtime.get_runner(item["agent_name"])
                 event = await runner.post_host_message(user_id=str(item["user_id"]), session_id=str(item["session_id"]), text=item["text"], kind="engine")
@@ -1696,11 +1742,15 @@ def build_interrupted_runs_resumer(runtime, run_manager, *, log: logging.Logger 
                     report.setdefault("unresumed", []).append({"cache": item["cache"], "reason": "foreign_engine_dir"})
                     continue
                 prepare = importlib.import_module("prepare_cache")
+                reason = await asyncio.to_thread(recovery_block_reason, cache_dir, item["session_id"])
+                if reason:
+                    report.setdefault("unresumed", []).append({"cache": item["cache"], "reason": reason})
+                    continue
                 prompt = prepare.resume_prompt_for(cache_dir, program_directory(engine_dir))
                 if not prompt:
                     report.setdefault("unresumed", []).append({"cache": item["cache"], "reason": "not RUNNING"})
                     continue
-                from .agents.invocation_context import RunConfig  # noqa: PLC0415 - avoid an import cycle at module load
+                from .input_origin import _engine_reentry_run_config
 
                 runner = runtime.get_runner(item["agent_name"])
                 key = runtime.session_key(item["agent_name"], str(item["user_id"]), str(item["session_id"]))
@@ -1710,7 +1760,7 @@ def build_interrupted_runs_resumer(runtime, run_manager, *, log: logging.Logger 
                 # type "engine_recovery" (alpha.105, spec §2.3 c): the prompt is not a user bubble and the engine sees a machine turn.
                 record = await run_manager.start_run(
                     runner=runner, key=key, message=prompt, source_channel="engine_recovery",
-                    run_config=RunConfig(streaming=True, context={"channel": "web", "user_id": str(item["user_id"]), "type": "engine_recovery"}),
+                    run_config=_engine_reentry_run_config("engine_recovery", user_id=str(item["user_id"])),
                 )
                 log.info("engine run %s (session %s, node %s) re-entered after host restart",
                          cache_dir.name, opaque_runtime_ref(item.get("session_id")), item.get("node"))

@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.24.5] — 2026-12-12
+
+- Acquire the package lock before writing its first byte. Concurrent first saves on Windows now wait for the lock without writing to a locked range. Existing timeouts and idempotent replay are unchanged.
+
 ## [1.24.4] — 2026-11-05
 
 - Separate read-only history from required confirm, approved clear and cancellation audit nodes.

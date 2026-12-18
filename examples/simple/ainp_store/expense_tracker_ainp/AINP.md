@@ -315,16 +315,16 @@ cli 新增 `ledger`/`migrate` 子命令、既有子命令作用于当前活动�
 
 ## How To Validate
 
-在本包根目录（包含本 AINP.md 的文件夹）下运行：
+先进入含本文件的包根目录。若保留了 SoulBot 仓库的原始目录结构，
+可直接调用 AINP Creator 包中的校验脚本。
 
-```
-cd <this package root>
-python <path-to-your-AINP-creator>/tool_dirs/ainp_project_check.py --json .
+```bash
+python -B "../../aiap_store/soulbot_ainp_creator_evolution_aiap/tool_dirs/ainp_project_check.py" --json .
 ```
 
-包路径用 `.`（相对路径，包被移动到任何位置都有效）。把 `<path-to-your-AINP-creator>`
-指向任意一套 AINP V1.0.0 校验套件，例如生成本包的那个 creator 的内嵌 `tool_dirs/`。
-这是唯一权威的检查命令。
+若已单独复制本包，请把引号内的完整路径替换为兼容 AINP v1.0.0 的
+Creator 中 `ainp_project_check.py` 的实际路径。保留末尾的 `.`，它指向当前包。
+校验范围包括包结构和本地证据的一致性，不运行项目程序或测试。
 
 ## Honesty Boundary
 

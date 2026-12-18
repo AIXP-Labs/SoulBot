@@ -35,6 +35,7 @@ def native_engine_namespace():
 
 
 class NoModelRunner:
+    app_name = "audit_agent"
     agent = SimpleNamespace(name="audit_agent", cancel_callback=None)
 
     def __init__(self):

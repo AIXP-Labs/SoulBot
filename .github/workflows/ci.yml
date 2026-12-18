@@ -24,6 +24,8 @@ jobs:
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: ${{ matrix.python-version }}
@@ -55,6 +57,8 @@ jobs:
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: ${{ matrix.python-version }}
@@ -88,6 +92,8 @@ jobs:
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: ${{ matrix.python-version }}
@@ -101,7 +107,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Require native symlink capability and all 28 boundary cases
+      - name: Require native symlink capability and all 40 boundary cases
         run: >-
           python -B -m tools.windows_native_symlink_gate
           --output-dir "$env:RUNNER_TEMP/soulbot-native-symlinks-${{ matrix.python-version }}"
@@ -121,6 +127,8 @@ jobs:
         node-version: ["22.23.1", "24.18.0", "26.5.0"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: ${{ matrix.node-version }}
@@ -205,6 +213,8 @@ jobs:
         working-directory: examples/simple/aiap_store/soulbot_aibp_bot_aiap/python_tools
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: ${{ matrix.python-version }}
@@ -215,9 +225,46 @@ jobs:
       - name: Install locked runtime and optional test features
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.lock
-          python -m pip install ".[test,outlook,parser]"
+          # Refresh setuptools if it was seeded in this runner environment.
+          if python -I -B -m pip --isolated show setuptools >/dev/null 2>&1; then
+            python -I -B -m pip --isolated install --upgrade --only-binary=:all: \
+              --index-url https://pypi.org/simple "setuptools>=84.1.0"
+          fi
+          python -m pip install -r requirements.lock ".[test,outlook,parser]"
           python -m pip check
+      - name: Audit installed AIBP dependencies
+        run: |
+          audit_dir="$(mktemp -d "$RUNNER_TEMP/aibp-installed-audit.XXXXXX")"
+          audit_requirement=$(python -I -B - <<'PY'
+          from importlib.metadata import distribution
+          import json
+          import os
+          from pathlib import Path
+          import tomllib
+
+          from packaging.requirements import Requirement
+
+          project = distribution("aibp-bot-tools")
+          origin = json.loads(project.read_text("direct_url.json"))
+          if "dir_info" not in origin or origin["url"] != Path.cwd().resolve().as_uri():
+              raise RuntimeError("The AIBP project was not installed from this checkout")
+
+          workspace = Path(os.environ["GITHUB_WORKSPACE"])
+          with (workspace / "pyproject.toml").open("rb") as source:
+              security = tomllib.load(source)["project"]["optional-dependencies"]["security"]
+          audit_requirement, = (item for item in security if Requirement(item).name == "pip-audit")
+          print(audit_requirement)
+          PY
+          )
+          # Exclude the checkout package, which has no public PyPI distribution.
+          python -I -B -m pip --isolated list --format=freeze --exclude aibp-bot-tools > "$audit_dir/installed.txt"
+          test -s "$audit_dir/installed.txt"
+          python -I -B -m venv "$audit_dir/tools"
+          auditor="$audit_dir/tools/bin/python"
+          "$auditor" -I -B -m pip --isolated install --no-cache-dir --only-binary=:all: \
+            --index-url https://pypi.org/simple "$audit_requirement"
+          "$auditor" -I -B -m pip_audit --vulnerability-service pypi --strict --no-deps --disable-pip \
+            --cache-dir "$audit_dir/pypi-cache" -r "$audit_dir/installed.txt"
       - name: Lint
         run: python -m ruff check .
       - name: Test
@@ -229,6 +276,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.14"
@@ -290,6 +339,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.11"
@@ -301,7 +352,11 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ".[release]"
           python -m build
-          python -m twine check dist/*
+          python -m twine check --strict dist/*
+          # A build must not change the static files used as the archive reference.
+          git diff --quiet HEAD -- src/soulbot/server/static
+          untracked=$(git ls-files --others -- src/soulbot/server/static)
+          test -z "$untracked"
       - name: Inspect archive paths
         shell: python
         run: |
@@ -312,6 +367,19 @@ jobs:
           from tools.check_release_privacy import (
               archive_files, display_path, private_path_category, scan_payload,
           )
+
+          if not __debug__:
+              raise SystemExit("Archive checks require Python assertions")
+          static_root = pathlib.PurePosixPath("soulbot/server/static")
+          checkout = pathlib.Path("src") / static_root
+          assert checkout.is_dir() and not checkout.is_symlink()
+          committed = {}
+          for path in checkout.rglob("*"):
+              assert not path.is_symlink()
+              if not path.is_dir():
+                  assert path.is_file()
+                  committed[static_root / path.relative_to(checkout).as_posix()] = path.read_bytes()
+          assert static_root / "index.html" in committed
 
           archives = sorted(pathlib.Path("dist").iterdir())
           assert len(archives) == 2
@@ -325,6 +393,8 @@ jobs:
               if is_sdist:
                   assert len({path.parts[0] for path, _ in members}) == 1
                   assert all(len(path.parts) > 1 for path, _ in members)
+              else:
+                  dist_info = "-".join(archive.name.split("-")[:2]) + ".dist-info"
               package_root = pathlib.PurePosixPath("src/soulbot" if is_sdist else "soulbot")
               packaged = {}
               for path, payload in members:
@@ -338,27 +408,39 @@ jobs:
                   ), label
                   archive_relative = pathlib.PurePosixPath(*path.parts[1:]) if is_sdist else path
                   if is_sdist:
-                      assert archive_relative == pathlib.PurePosixPath("frontend/README.md") or archive_relative.parts[0] not in {
+                      assert archive_relative == pathlib.PurePosixPath("frontend/README.md") or archive_relative.parts[0].casefold() not in {
                           ".claude",
                           ".github",
                           "examples",
                           "frontend",
                           "tests",
                       }, label
+                  else:
+                      assert len(path.parts) > 1 and path.parts[0] in {"soulbot", dist_info}, label
                   findings = list(scan_payload(name, payload, in_archive=True))
                   findings.extend(scan_payload(name, name.encode("utf-8"), in_archive=True))
                   assert not findings, (label, findings)
-                  if archive_relative.is_relative_to(package_root):
+                  if pathlib.PurePosixPath(archive_relative.as_posix().casefold()).is_relative_to(package_root):
+                      assert archive_relative.is_relative_to(package_root), label
                       relative_path = archive_relative.relative_to(package_root)
                       packaged[pathlib.PurePosixPath("soulbot") / relative_path] = payload
 
+              # Include historical assets and keep exact spellings even on Windows.
+              bundled = {
+                  path: data for path, data in packaged.items()
+                  if pathlib.PurePosixPath(path.as_posix().casefold()).is_relative_to(static_root)
+              }
+              assert bundled == committed, (archive.name, "static files differ from checkout")
+
               basic = pathlib.PurePosixPath("soulbot/templates/basic")
+              entry = packaged[basic / "agent.py"].decode("utf-8")
+              # Apply template exclusions to all case variants on every runner.
+              packaged = {pathlib.PurePosixPath(path.as_posix().casefold()) for path in packaged}
               aiap_index = basic / "aiap/aiap_list.json"
               aisp_index = basic / "aisp/aisp_list.json"
               assert aiap_index not in packaged, (archive.name, aiap_index)
               assert aisp_index not in packaged, (archive.name, aisp_index)
 
-              entry = packaged[basic / "agent.py"].decode("utf-8")
               assert "from soulrun import run as _soulrun" in entry
               assert "engine_backend='soulrun'" in entry
               assert not any(
@@ -392,7 +474,9 @@ jobs:
           python -m venv .wheel-smoke
           .wheel-smoke/bin/python -m pip install --upgrade pip
           .wheel-smoke/bin/python -m pip install dist/*.whl
-          .wheel-smoke/bin/python - <<'PY'
+          .wheel-smoke/bin/python -m pip check
+          .wheel-smoke/bin/python -I -B - <<'PY'
+          import importlib.metadata
           import importlib.util
           import json
           import subprocess
@@ -409,7 +493,8 @@ jobs:
           if importlib.util.find_spec("opentelemetry") is not None:
               assert importlib.util.find_spec("opentelemetry.sdk") is None
               assert importlib.util.find_spec("opentelemetry.exporter") is None
-          assert soulbot.__version__
+          assert Path(soulbot.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
+          assert soulbot.__version__ == importlib.metadata.version("soulbot")
           assert callable(read_spans_jsonl)
           assert callable(create_app)
 
@@ -430,7 +515,7 @@ jobs:
               assert not (agent / "soulrun_aiap").exists()
               report = subprocess.run(
                   [
-                      sys.executable,
+                      sys.executable, "-I", "-B",
                       "-m", "soulrun", "--verify-engine",
                   ],
                   check=False,

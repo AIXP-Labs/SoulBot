@@ -146,7 +146,7 @@ def test_legacy_d1_callback_for_an_engine_without_stop_flow(engine, agent_dir, m
 def test_agent_passes_the_turn_facts_to_soulrun():
     agent = thin_entry.load("stop_agent_template")
     calls = thin_entry.recording(agent)
-    prompt = agent._router_instruction(thin_entry.context("inv-7"))
+    prompt = agent._router_instruction(thin_entry.context("inv-7", human_turn=True))
     assert calls[-1]["human_turn"] is True and calls[-1]["host_turn_id"] == "inv-7" and calls[-1]["origin_type"] is None
     assert calls[-1]["session_id"] == "sess-1" and calls[-1]["user_id"] == "u1" and calls[-1]["user_message"] == "继续"
     assert calls[-1]["soulrun_cache_dir"] == Path("D:/x/agent/.soulrun_cache") and calls[-1]["agent_dir"] == agent._AGENT_DIR
@@ -156,7 +156,7 @@ def test_agent_passes_the_turn_facts_to_soulrun():
     assert calls[-1]["human_turn"] is False and calls[-1]["host_turn_id"] == "inv-8" and calls[-1]["origin_type"] == "scheduled"
     agent._router_instruction(thin_entry.context("inv-9", {"type": "message", "channel": "web", "user_id": "u1"}))   # message_service deliveries
     assert calls[-1]["human_turn"] is False and calls[-1]["origin_type"] == "message"
-    agent._router_instruction(thin_entry.context("inv-10", {"channel": "telegram", "origin_channel": "telegram", "user_id": "u1"}))   # Telegram: no type, a human
+    agent._router_instruction(thin_entry.context("inv-10", {"channel": "telegram", "origin_channel": "telegram", "user_id": "u1"}, human_turn=True))
     assert calls[-1]["human_turn"] is True and calls[-1]["origin_type"] is None and calls[-1]["channel"] == "telegram"
 
 

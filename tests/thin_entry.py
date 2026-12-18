@@ -37,10 +37,13 @@ def recording(module, *, system_prompt: str | None = SYSTEM_PROMPT) -> list[dict
 
 
 def context(invocation_id: str = "inv-7", run_context: dict | None = None, *, text: str = "继续",
-            model: str = "claude-acp/claude-opus-5", session_id: str = "sess-1") -> SimpleNamespace:
+            model: str = "claude-acp/claude-opus-5", session_id: str = "sess-1",
+            human_turn: bool = False) -> SimpleNamespace:
     """A turn as the runner hands it to the instruction: the agent bound to its run data, the user's event."""
-    events = [SimpleNamespace(author="user", content=SimpleNamespace(parts=[SimpleNamespace(text=text)]))]
+    events = [SimpleNamespace(author="user", invocation_id=invocation_id,
+                              content=SimpleNamespace(parts=[SimpleNamespace(text=text)]))]
     return SimpleNamespace(agent=SimpleNamespace(model=model, _engine_data_root=Path("D:/x/agent/.soulrun_cache")),
                            invocation_id=invocation_id,
+                           human_turn=human_turn,
                            run_config=SimpleNamespace(context={"channel": "web", "user_id": "u1"} if run_context is None else run_context),
-                           session=SimpleNamespace(id=session_id, events=events))
+                           session=SimpleNamespace(id=session_id, user_id="u1", events=events))

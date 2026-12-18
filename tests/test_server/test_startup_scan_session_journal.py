@@ -12,6 +12,7 @@ lib/supply_flow (SOULBOT_ENGINE_TEST_DIR; doc 256 §8.3 skip policy)."""
 from __future__ import annotations
 
 import importlib
+import json
 import logging
 import time
 from datetime import datetime, timedelta, timezone
@@ -20,6 +21,7 @@ from pathlib import Path
 import pytest
 
 from tests._journal_seed import _owned_journal_lifetime as _owned_journal_lifetime
+from tests.helpers.engine_run_fixture import write_recovery_index
 
 from soulbot import engine_hooks
 from soulbot.privacy import opaque_runtime_ref
@@ -52,9 +54,8 @@ def _engine(tmp_path: Path, caches: dict[str, dict], *, sub: str = "") -> Path:
     engine = (tmp_path / sub if sub else tmp_path) / "soulrun_aiap"
     root = engine / ".execution_cache"
     for name, life in caches.items():
-        _write(root / name / "_index.json", {"run_state": "RUNNING", "session_id": life["session_id"], "current": {"name": "Start", "visit": 1},
-                                             "started_at": "2026-09-16T08:28:39.171Z", "updated_at": "2026-09-16T08:28:39.187Z",
-                                             "host": {"last_turn_at": "2026-09-16T08:28:39.187Z"}})
+        write_recovery_index(root / name, session=life["session_id"], started_at="2026-09-16T08:28:39.171Z",
+                             updated_at="2026-09-16T08:28:39.187Z")
         _write(root / name / "_host_lifecycle.json", {"channel": "web", "engine_run": True, "created_at": CREATED_AT, **life})
         (root / name / "_public").mkdir(exist_ok=True)
     return engine
@@ -253,7 +254,8 @@ def test_a_runtime_without_a_run_manager_has_no_journal_and_touches_nothing(tmp_
     caplog.clear()
     with caplog.at_level(logging.WARNING, logger=WAIT_LOG):
         assert _waiting_after_start(runtime, _FakeRunManager()) == []
-    assert len(_warnings(caplog, "cache 2 (session s2) is waiting for its supply")) == 1 and not _warnings(caplog, "cache 1 ")
+    assert len(_warnings(caplog, f"cache 2 (session {opaque_runtime_ref('s2')}) is waiting for its supply")) == 1
+    assert not _warnings(caplog, "cache 2 (session s2)") and not _warnings(caplog, "cache 1 ")
     for name in ("1", "2"):
         _untouched(_cache(engine, name), before[name])
 
@@ -340,7 +342,8 @@ async def test_the_waiter_schedules_only_journal_interrupted_sessions(tmp_path, 
         await waiter.start()
     try:
         assert [(w["app_name"], w["cache_name"]) for w in waiter.snapshot()["waiting"]] == [(APP, "1")]
-        warned = _warnings(caplog, "cache 2 (session s2) is waiting for its supply")
+        warned = _warnings(caplog, f"cache 2 (session {opaque_runtime_ref('s2')}) is waiting for its supply")
+        assert not _warnings(caplog, "cache 2 (session s2)")
         assert len(warned) == 1 and "not a journal-interrupted session" in warned[0].getMessage() and not _warnings(caplog, "cache 1 ")
         assert _sha(_cache(engine, "2") / "_host_lifecycle.json") == sha2
     finally:
@@ -406,3 +409,39 @@ def test_journal_session_matches_and_a_failing_journal_query(tmp_path, monkeypat
     assert _skipped(report, "1") == [{"cache": "1", "agent": APP, "session_id": "s1", "reason": "no_session_journal", "journal": None}]
     assert len(_warnings(caplog, "could not be read")) == 1 and report["to_resume"] == [] and report["questions"] == []
     _untouched(_cache(engine, "1"), before)
+
+
+@pytest.mark.parametrize(("field", "value", "reason"), [
+    ("engine_version", "1.0.3", "RUN_ENGINE_VERSION_MISMATCH"),
+    ("engine_build_sha256", "f" * 64, "RUN_ENGINE_BUILD_MISMATCH"),
+    ("engine_build_sha256", None, "RUN_ENGINE_BUILD_UNBOUND"),
+])
+@pytest.mark.parametrize("waiting", [False, True])
+def test_startup_blocks_foreign_questions_and_waits(tmp_path, monkeypatch, field, value, reason, waiting):
+    """A matching journal cannot transfer a pending question or probe to another engine build."""
+    monkeypatch.setenv(RESUME_ENV, "true" if waiting else "false")
+    life = {"session_id": "s1", "user_id": "u1"}
+    if waiting:
+        life["supply"] = _supply_record()
+    engine = _engine(tmp_path, {"1": life})
+    cache = _cache(engine, "1")
+    manager = journal_manager(APP, "s1")
+    if not waiting:
+        prior = _runtime(engine, manager)
+        assert len(engine_hooks.scan_interrupted_runs_sync(prior)["to_post"]) == 1
+    path = cache / "_index.json"
+    index = json.loads(path.read_bytes())
+    if value is None:
+        index.pop(field)
+    else:
+        index[field] = value
+    _write(path, index)
+    before = _bytes(cache)
+    runtime = _runtime(engine, manager)
+    report = engine_hooks.scan_interrupted_runs_sync(runtime)
+    assert _skipped(report, "1") == [{"cache": "1", "reason": reason}]
+    assert not any(report[key] for key in ("to_post", "to_resume", "to_wait", "to_notify", "questions"))
+    _run(engine_hooks.build_startup_question_poster(runtime))
+    assert not runtime.runners[APP].calls
+    assert _waiting_after_start(runtime, _FakeRunManager()) == []
+    assert _bytes(cache) == before

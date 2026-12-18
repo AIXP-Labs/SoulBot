@@ -27,7 +27,7 @@ LlmAgent._run_async_impl() while 循环
    ├── 有 → _handle_function_calls() → yield function_response
    │        ├── invocation 仍可继续 → 回到 1
    │        └── 已终局/转移/未完成同步屏障 → 按控制状态停止，不自动再调用模型
-   └── 无 → 进入最终响应
+   └── 无 → 有已解析的 CMD 时执行并继续，否则进入最终响应
     ↓
 8. yield 最终文本响应 → break
 ```
@@ -36,9 +36,11 @@ LlmAgent._run_async_impl() while 循环
 
 ### 方式 A：普通函数（自动包装为 FunctionTool）
 
-最简单的方式。传入普通函数，框架自动推断 schema：
+下面的函数只返回固定的示例网址，不发网络请求。将普通函数传入 Agent 后，框架可以从类型标注和文档字符串推断参数。
 
 ```python
+from soulbot.agents import LlmAgent
+
 async def search_web(query: str, max_results: int = 5) -> list[str]:
     """Search the web and return URLs.
 
@@ -49,9 +51,19 @@ async def search_web(query: str, max_results: int = 5) -> list[str]:
 
 agent = LlmAgent(
     name="researcher",
-    model="claude-acp/sonnet",
+    model="claude-acp/claude-opus-5-5",
     tools=[search_web],  # 自动包装为 FunctionTool
 )
+```
+
+先在本机核对工具声明。接在上例后运行，无需调用模型。这里检查的是函数本身的声明；框架在发给模型时可能另加调度参数 `wait_for_previous`。
+
+```python
+from soulbot.tools.function_tool import FunctionTool
+
+declaration = FunctionTool(search_web).get_declaration()
+assert declaration["parameters"]["required"] == ["query"]
+assert declaration["parameters"]["properties"]["max_results"]["type"] == "integer"
 ```
 
 自动生成的 schema：
@@ -95,20 +107,21 @@ required；`def choose(value: int | None = None)` 才允许省略。普通联合
 
 ### 方式 B：继承 BaseTool（完全控制）
 
-需要自定义 schema 逻辑或复杂初始化时使用：
+需要自定义 schema 或限制可读数据时，可让模型只选择公开目录中的条目。服务端在执行前再次检查参数和范围。
 
 ```python
+from soulbot.agents import LlmAgent
 from soulbot.tools.base_tool import BaseTool
 
-class DatabaseQueryTool(BaseTool):
-    def __init__(self, db_connection, *, timeout: float = 10.0):
+class CatalogTool(BaseTool):
+    _counts = {"books": 12, "games": 7}
+
+    def __init__(self):
         super().__init__(
-            name="query_database",
-            description="Execute a SQL query against the database.",
-            timeout=timeout,
-            parallel_safe=False,
+            name="catalog_count",
+            description="Count items in one public catalog.",
+            timeout=10.0,
         )
-        self.db = db_connection
 
     def get_declaration(self) -> dict:
         return {
@@ -117,23 +130,23 @@ class DatabaseQueryTool(BaseTool):
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "sql": {"type": "string", "description": "SQL query"},
-                    "limit": {"type": "integer", "description": "Max rows"},
+                    "category": {"type": "string", "enum": list(self._counts)},
                 },
-                "required": ["sql"],
+                "required": ["category"],
+                "additionalProperties": False,
             },
         }
 
-    async def run_async(self, *, args: dict, tool_context) -> Any:
-        sql = args["sql"]
-        limit = args.get("limit", 100)
-        rows = await self.db.execute(sql, limit=limit)
-        return {"rows": rows, "count": len(rows)}
+    async def run_async(self, *, args: dict, tool_context) -> dict:
+        category = args.get("category")
+        if set(args) != {"category"} or not isinstance(category, str) or category not in self._counts:
+            raise ValueError("Invalid catalog selection")
+        return {"count": self._counts[category]}
 
 agent = LlmAgent(
     name="analyst",
-    model="claude-acp/sonnet",
-    tools=[DatabaseQueryTool(db_conn, timeout=30.0)],
+    model="claude-acp/claude-opus-5-5",
+    tools=[CatalogTool()],
 )
 ```
 
@@ -142,10 +155,14 @@ agent = LlmAgent(
 `LlmAgent.tools` 接受混合列表 — `BaseTool` 子类、普通函数、async 函数均可：
 
 ```python
+def double(value: int) -> int:
+    """Double the input."""
+    return value * 2
+
 agent = LlmAgent(
     name="assistant",
-    model="claude-acp/sonnet",
-    tools=[search_web, DatabaseQueryTool(db), my_sync_function],
+    model="claude-acp/claude-opus-5-5",
+    tools=[search_web, CatalogTool(), double],
 )
 ```
 
@@ -209,37 +226,29 @@ before callback、工具本体或 after callback 抛错/取消时，隔离 State
 工具结果作为 `FunctionResponse` 反馈，role 为 `"user"`：
 
 ```python
+from soulbot.events.event import FunctionResponse, Part
+
 Part(function_response=FunctionResponse(
     name="search_web",            # 匹配 FunctionCall.name
-    response={"result": [...]},   # 工具返回值（非 dict 自动包装）
+    response={"result": ["https://example.com"]},  # 非 dict 返回值自动包装
     id="fc-xxx",                  # 匹配 FunctionCall.id
 ))
 ```
 
-LLM 在下一轮看到：`Tool result (search_web): {"result": [...]}`
+`FunctionResponse` 是框架内的结果表示。使用[原生 Python 工具桥](03-acp-native-tool-bridge.md)时，模型通过 MCP 领取缓存结果。检查执行状态时应核对函数实际进入次数和返回值。[Codex 的受限 SoulRun 同步调用](03-acp-native-tool-bridge.md#codex-soulrun-command)会在同一次 MCP 调用中直接返回结果。
 
 ## ToolContext
 
 工具函数可以通过 `tool_context` 参数访问运行时上下文：
 
 ```python
+from soulbot.agents import ToolContext
+
+
 async def my_tool(query: str, tool_context: ToolContext) -> dict:
-    # 读写 session state
+    previous = tool_context.state.get("last_query")
     tool_context.state["last_query"] = query
-    prev = tool_context.state.get("history", [])
-
-    # 触发 agent 转移
-    tool_context.actions.transfer_to_agent = "specialist_agent"
-
-    # 信号 LoopAgent 退出
-    tool_context.actions.escalate = True
-
-    # 读取信息
-    agent_name = tool_context.agent_name
-    session = tool_context.session
-    invocation_id = tool_context.invocation_id
-
-    return {"result": "done"}
+    return {"repeated": previous == query}
 ```
 
 > `tool_context` 参数自动注入，不会出现在 LLM 的工具 schema 中。
@@ -251,7 +260,8 @@ async def my_tool(query: str, tool_context: ToolContext) -> dict:
 | 信号循环退出 | `tool_context.actions.escalate = True` |
 | 当前 agent 名 | `tool_context.agent_name` |
 | 当前 session | `tool_context.session` |
-| 调用 ID | `tool_context.invocation_id` |
+| 本次运行的 ID | `tool_context.invocation_id` |
+| 本次工具调用的 ID（如有） | `tool_context.function_call_id` |
 | 兼容上下文 facade（不是原始 InvocationContext） | `tool_context.invocation_context` |
 
 `ToolContext` 的公开名称是 `Context` 的兼容别名。工具通过上述 State、actions、
@@ -273,30 +283,42 @@ tool.timeout（per-tool）> RunConfig.tool_timeout（全局）> None（无限制
 **全局（RunConfig）：**
 
 ```python
-events = runner.run(
-    user_id="u1", session_id="s1", message="hello",
-    run_config=RunConfig(tool_timeout=10.0),
-)
+from contextlib import aclosing
+from soulbot.agents import RunConfig
+
+async def run_turn(runner):
+    async with aclosing(runner.run(
+        user_id="u1", session_id="s1", message="hello",
+        run_config=RunConfig(tool_timeout=10.0),
+    )) as events:
+        async for event in events:
+            pass  # 在实际应用中处理每个事件
 ```
 
-**单个工具：**
+**单个工具**
+
+以下示例仅构造工具，不执行等待。自定义 `BaseTool` 也可在构造时传入 `timeout`，见前面的 `CatalogTool`。
 
 ```python
-tool = FunctionTool(slow_function)
-tool.timeout = 5.0  # 覆盖全局
+import asyncio
+from soulbot.tools.function_tool import FunctionTool
 
-# 或 BaseTool 子类
-class MyTool(BaseTool):
-    def __init__(self):
-        super().__init__(name="my_tool", timeout=5.0)
+
+async def slow_tool() -> dict:
+    await asyncio.sleep(10)
+    return {"ready": True}
+
+
+tool = FunctionTool(slow_tool, timeout=5.0)
+assert tool.timeout == 5.0
 ```
 
 ### 超时行为
 
-超时返回 error dict，LLM 可以在下一轮看到并处理：
+框架等待工具超时会返回含 `outcome_unknown` 的错误对象。如果本轮仍可继续，LLM 会在下一次请求中看到该结果。
 
 ```text
-Tool result (slow_tool): {"error": "Tool 'slow_tool' timed out after 5.0s", "outcome_unknown": true}
+{"error": "Tool 'slow_tool' timed out after 5.0s", "outcome_unknown": true}
 ```
 
 超时只能证明等待预算耗尽，不能证明进程外副作用没有完成。只有工具具有幂等键或已确认
@@ -322,15 +344,66 @@ Tool result (slow_tool): {"error": "Tool 'slow_tool' timed out after 5.0s", "out
 | `before_tool_callback` | 工具执行前 | 返回固定结果时跳过工具本体 |
 | `after_tool_callback` | before 覆盖或工具结果产生后 | 统一审计或修改工具结果 |
 
+<a id="host-tool-authorization"></a>
+
+### 按名称授权 Python 工具
+
+要限制某个 Agent 可执行的工具，可显式安装 `authorize_host_tools`。它在构造时复制策略，
+仅放行名称精确匹配且值为布尔 `True` 的工具。以下示例直接检查回调，无需登录或调用模型。
+
 ```python
-agent = LlmAgent(
-    name="my_agent",
-    model="claude-acp/sonnet",
-    tools=[my_tool],
-    before_tool_callback=lambda ctx, name, args: {"blocked": True} if name == "dangerous" else None,
-    after_tool_callback=lambda ctx, name, result: {**result, "audited": True},
+import asyncio
+
+from soulbot.agents import LlmAgent
+from soulbot.callbacks.tool_authorization import (
+    HostToolAuthorizationDenied,
+    authorize_host_tools,
 )
+
+
+def catalog_size() -> int:
+    """Return the size of a sample catalog."""
+    return 2
+
+
+def list_titles() -> list[str]:
+    """Return the titles in a sample catalog."""
+    return ["Atlas", "Maps"]
+
+
+policy = authorize_host_tools({"catalog_size": True, "list_titles": False})
+agent = LlmAgent(
+    name="catalog",
+    model="claude-acp/claude-opus-5-5",
+    tools=[catalog_size, list_titles],
+    before_tool_callback=policy,
+)
+
+
+async def check_policy():
+    # 该静态策略不读取上下文，离线检查可传入占位对象。
+    context = object()
+    assert await policy(context, "catalog_size", {}) is None
+    for name in ("list_titles", "unlisted"):
+        try:
+            await policy(context, name, {})
+        except HostToolAuthorizationDenied:
+            continue
+        raise AssertionError(f"Unexpected approval for {name}")
+
+
+asyncio.run(check_policy())
 ```
+
+此检查只证明策略的决定。实际运行时，拒绝发生在目标函数执行之前，模型会收到
+`{"error":"HostToolAuthorizationDenied"}`。未列出的 `search_history`、`transfer_to_agent`
+等自动注入工具也会被拒绝。策略控制执行，工具声明仍可能对模型可见。
+
+要保留现有回调，请用 `authorize_host_tools(decisions, before_tool_callback=existing)`
+组合，只有获准的调用才交给 `existing`。请在应用中另行校验参数、资源归属和用户同意。
+这项策略不控制 [SOULBOT CMD](02-soulbot-cmd-guide.md)、原生 ACP 权限或 SoulRun 的人工门。
+
+### 模型异常恢复
 
 模型异常恢复 callback 的签名为
 `on_model_error_callback(ctx, llm_request, error)`。它不是 retry hook：provider
@@ -368,7 +441,7 @@ State 不再要求“修改嵌套值后重新赋回顶层 key”。对 `tool_con
 
 `AgentTool` 的每次调用、普通工具 Context 和 Parallel 分支都使用独立 State 与深层脱离的 Event 历史。隔离代码修改本地 Event/content/actions 或追加 Event 时，不会改写父 Session 或兄弟分支；父 Session 收到的是深复制、`internal=True` 的 AgentTool 审计 Event。受管调用由 LlmAgent 按模型声明的 function-call 顺序上送，经过 Parallel 等协调器后只由 Runner 持久化一次；internal Event 不进入用户响应、聊天展示、AGENT_RESPONSE 或父 LLM prompt。直接调用 `AgentTool.run_async()` 仍使用 SessionService 兼容路径。
 
-Event 深复制为 O(history) 时间和瞬时内存，并按并行工具/分支数放大。本机约 100 KiB/100 Event 的中位复制约 1.9 ms，约 1 MiB/1000 Event 约 21.8 ms；超长 Session 仍需轮换、压缩或未来的只读历史视图，`max_history_events` 只约束模型 prompt，不是完整 Session retention 上限。该值是 turn-safe 目标而非破坏协议的硬截断：窗口不会从孤立 FunctionResponse 开始，也不会切掉当前 turn 的用户请求；必要时会少取一个旧 turn 或超过目标以保留完整当前 turn。嵌套 branch 读取 global、祖先和本分支 Event，兄弟与后代 Event 不进入 prompt。
+Event 深复制为 O(history) 时间和瞬时内存，并按并行工具/分支数放大。超长 Session 需考虑轮换或压缩，`max_history_events` 只约束模型 prompt，不是完整 Session retention 上限。该值是 turn-safe 目标而非破坏协议的硬截断：窗口不会从孤立 FunctionResponse 开始，也不会切掉当前 turn 的用户请求；必要时会少取一个旧 turn 或超过目标以保留完整当前 turn。嵌套 branch 读取 global、祖先和本分支 Event，兄弟与后代 Event 不进入 prompt。
 
 Agent 名称也是 branch 协议的一部分。运行时名称允许英文字母、数字、下划线和兼容性连字符，但不允许层级分隔符 `.`、重复分支后缀分隔符 `@`，也不能使用终端用户保留作者名 `user`；名称歧义会在 `BaseAgent` 构造时失败，而不是等到并行执行后错误串读历史。
 

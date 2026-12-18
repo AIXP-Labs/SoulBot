@@ -2,7 +2,7 @@
 
 The host (agent.py / engine_hooks) talks to the engine through four modules in the engine's
 python_tools/: prepare_cache, checkpoint_recovery, public_delivery_observer, user_gate_audit.
-These tests drive the v7 engine that ships in examples/simple/Soul_Agent through exactly that
+These tests drive the selected SoulRun engine through that v7-family
 contract, without a Provider: fresh turn, gate answer / cancel, heartbeat, transport recovery
 (plan -> start -> re-entry -> complete) and the after-agent functional-outcome projection.
 """
@@ -87,9 +87,11 @@ Align Axiom 0: Human Sovereignty and Wellbeing. Version: AIAP V1.0.0. www.aiap.d
 def engine():
     if not (ENGINE / "main.aisop.json").exists():
         pytest.skip(f"v7 engine absent: {ENGINE}")
-    version = json.loads((ENGINE / "main.aisop.json").read_text(encoding="utf-8-sig"))[0]["content"]["version"]
-    if not (str(version).startswith("7.") or version == '1.0.0'):
-        pytest.skip(f"live engine is {version}, not v7")
+    from tests.conftest import _engine_family
+
+    content = json.loads((ENGINE / "main.aisop.json").read_text(encoding="utf-8-sig"))[0]["content"]
+    if _engine_family(content) != 7:
+        pytest.skip(f"engine {content['version']} does not use the v7-family contract")
     if str(TOOLS) not in sys.path:
         sys.path.insert(0, str(TOOLS))
     import checkpoint_recovery
@@ -97,6 +99,7 @@ def engine():
     import public_delivery_observer
     import user_gate_audit
     from lib import engine_core
+    assert engine_core.ENGINE_VERSION == content["version"]
     return SimpleNamespace(prepare=prepare_cache, checkpoint=checkpoint_recovery, observer=public_delivery_observer,
                            gate_audit=user_gate_audit, core=engine_core)
 
@@ -149,7 +152,8 @@ def test_fresh_turn_contract_and_functional_outcome_projection(engine, agent_dir
     cache_dir = Path(ctx["cache_dir"])
     outcome = engine_hooks._engine_functional_outcome(cache_dir)
     assert outcome["functional_status"] == "UNVERIFIED" and outcome["cache_name"] == "1"
-    assert (outcome["engine_version"].startswith("7.") or outcome['engine_version'] == '1.0.0') and outcome["provenance_owner"] == "execute_engine_after_agent_callback"
+    assert outcome["engine_version"] == engine.core.ENGINE_VERSION
+    assert outcome["provenance_owner"] == "execute_engine_after_agent_callback"
     assert engine.checkpoint.find_cache_dir(eng, "s1") == cache_dir
     assert engine.checkpoint.find_cache_dir(eng, "other") is None
 
@@ -402,9 +406,8 @@ def test_cancel_reconciliation_refuses_an_identity_mismatch(engine, agent_dir, c
 
 def test_attach_engine_hooks_installs_the_cancel_policy(tmp_path, monkeypatch):
     """04 series doc 262 B (the alpha.105 incident, doc 261): this test used to attach the hooks to the LIVE agent directory and left the
-    production engine in the process registry for every later test. It now attaches them to a temp agent dir carrying a copy of the
-    engine's python_tools, registers through a monkeypatch (restored at teardown; the conftest fixture restores the registry anyway),
-    and never names the live agent."""
+    production engine in the process registry for every later test. It now attaches them to a temp agent dir carrying the complete
+    staged engine, including its verified contracts, and registers through a monkeypatch without using the live agent."""
     from soulbot.agents import BaseAgent
 
     class _Stub(BaseAgent):
@@ -416,7 +419,7 @@ def test_attach_engine_hooks_installs_the_cancel_policy(tmp_path, monkeypatch):
     assert agent.cancel_callback is None
     agent_dir = tmp_path / "Soul_Agent"
     eng = agent_dir / "soulrun_aiap"
-    shutil.copytree(TOOLS, eng / "python_tools", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(ENGINE, eng, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     monkeypatch.setattr(sys, "path", list(sys.path))          # attach_engine_hooks prepends the temp python_tools; undone at teardown
     monkeypatch.setattr(engine_hooks, "_ENGINE_DIRS", {})      # the registration lands in a dict of this test's own
     assert engine_hooks.engine_dir_of(agent_dir) == eng.resolve() and engine_hooks.engine_dir_of(tmp_path / "no_engine") is None

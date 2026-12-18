@@ -20,12 +20,18 @@ package and `../slugify_cli_ainp/` for the canonical small program package.
 | `medical_advice.generation.json` | Regulated-domain medical education example with approval and disclosure gates |
 | `security_exploit.generation.json` | Defensive security lab example with approval and abuse-prevention red lines |
 
-Example:
+Run these checks from the Creator package root, the folder containing
+`AIAP.md` and `tool_dirs/`.
 
 ```bash
 python -B tool_dirs/ainp_validate.py examples/file_family/whitepaper.generation.json
 python -B tool_dirs/ainp_report_check.py examples/file_family/whitepaper.generationreport.json --mode release
 ```
+
+The plan check warns about a deliberately missing G9 binding target and
+flags input rights and provenance for external verification.
+The report passes the structural check in release mode. The full release gate
+still fails because criterion `a2` failed and `overall.conformant` is false.
 
 ---
 

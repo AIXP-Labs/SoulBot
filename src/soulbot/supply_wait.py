@@ -23,7 +23,8 @@ import logging
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .agents.invocation_context import RunConfig
+from .input_origin import _engine_reentry_run_config
+from .privacy import opaque_runtime_ref, public_exception_summary
 
 logger = logging.getLogger(__name__)
 
@@ -88,7 +89,7 @@ class SupplyWaiter:
                 prepare = importlib.import_module("prepare_cache")
                 rows = _interrupted_rows(prepare, engine_dir, created_before)
             except Exception as exc:  # noqa: BLE001 - startup must not fail on an engine scan
-                self.log.warning("supply waiter scan skipped for %s: %s", app_name, exc)
+                self.log.warning("supply waiter scan skipped for %s: %s", app_name, public_exception_summary(exc))
                 continue
             # 04 series doc 262 A2: the same journal filter as the startup scan, through the same helper (read once per engine): a wait of a
             # session this app's journal does not hold as interrupted is never scheduled - one warning per such cache, nothing written.
@@ -102,9 +103,13 @@ class SupplyWaiter:
                     continue   # a human stop / an open question, no wait, a suspended or expired wait: nothing to probe (spec §1.7)
                 if not engine_hooks.journal_session_matches(sessions, row.get("session_id"), row.get("user_id")):
                     self.log.warning("supply waiter: cache %s (session %s) is waiting for its supply but %s; not scheduled (doc 262 A2)",
-                                     Path(row["cache_dir"]).name, row.get("session_id"),
+                                     Path(row["cache_dir"]).name, opaque_runtime_ref(row.get("session_id")),
                                      "this app has no session journal to check it against" if sessions is None
                                      else "its session is not a journal-interrupted session of this app")
+                    continue
+                reason = await asyncio.to_thread(engine_hooks.recovery_block_reason, Path(row["cache_dir"]), row.get("session_id"))
+                if reason:
+                    self.log.warning("supply waiter: cache %s not scheduled: %s", Path(row["cache_dir"]).name, reason)
                     continue
                 self.schedule(app_name, Path(row["cache_dir"]))
 
@@ -147,7 +152,7 @@ class SupplyWaiter:
             try:
                 await asyncio.gather(*(e["task"] for e in entries), return_exceptions=True)
             except Exception as exc:  # noqa: BLE001
-                self.log.warning("supply waiter shutdown: %s", exc)
+                self.log.warning("supply waiter shutdown: %s", public_exception_summary(exc))
 
     def snapshot(self) -> dict:
         """{"waiting": [{"app_name", "cache_name", "next_at", "probing"}]} for logs / tests (live tasks only)."""
@@ -163,7 +168,7 @@ class SupplyWaiter:
             supply_flow = importlib.import_module("lib.supply_flow")
             stop_state = importlib.import_module("lib.stop_state")
         except ImportError as exc:
-            self.log.warning("supply waiter: cache %s cannot be probed - engine modules missing (%s)", cache_dir.name, exc)
+            self.log.warning("supply waiter: cache %s cannot be probed - engine modules missing (%s)", cache_dir.name, public_exception_summary(exc))
             return
         booked_stale = False
         unaccounted = 0   # probe runs in a row that ended without the engine touching the record
@@ -196,7 +201,7 @@ class SupplyWaiter:
                 # 4. sleep in slices until next_at; a wake-up re-reads, it never probes early
                 remaining = _seconds_until(probe.get("next_at"))
                 if remaining is None:
-                    self.log.warning("supply waiter: cache %s has an unreadable probe time %r", cache_dir.name, probe.get("next_at"))
+                    self.log.warning("supply waiter: cache %s has an unreadable probe time", cache_dir.name)
                     return
                 if remaining > 0:
                     await self._sleep_slice(entry["wake"], min(remaining, self.poll_seconds))
@@ -211,6 +216,11 @@ class SupplyWaiter:
                     continue
                 # 6. the probe is the engine's own recovery prompt (spec §0.3)
                 from .engine_paths import program_directory
+                from .engine_hooks import recovery_block_reason
+                reason = await asyncio.to_thread(recovery_block_reason, cache_dir, index["session_id"])
+                if reason:
+                    self.log.warning("supply waiter: cache %s not probed: %s", cache_dir.name, reason)
+                    return
                 prompt = prepare.resume_prompt_for(cache_dir, program_directory(engine_dir), error_code="SUPPLY_PROBE")
                 if not prompt:
                     return
@@ -222,7 +232,7 @@ class SupplyWaiter:
                 try:
                     record = await self.run_manager.start_run(
                         runner=self.runtime.get_runner(app_name), key=key, message=prompt, source_channel="supply_probe",
-                        run_config=RunConfig(streaming=True, context={"channel": "web", "user_id": user_id, "type": "supply_probe"}),
+                        run_config=_engine_reentry_run_config("supply_probe", user_id=user_id),
                     )
                 except ActiveRunError:
                     await self._sleep_slice(entry["wake"], self.poll_seconds)
@@ -263,7 +273,7 @@ class SupplyWaiter:
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - one wait never takes the process down; the next schedule / restart derives the state again
-            self.log.warning("supply waiter: cache %s loop ended: %s", cache_dir.name, exc)
+            self.log.warning("supply waiter: cache %s loop ended: %s", cache_dir.name, public_exception_summary(exc))
 
     async def _sleep_slice(self, wake: asyncio.Event, seconds: float) -> None:
         wake.clear()
@@ -311,7 +321,7 @@ class SupplyWaiter:
                 mark_background_menu_delivered(cache_dir, str(text), event,
                     session_id=str(index.get("session_id")), trace_id=index.get("trace_id"))
         except Exception as exc:  # noqa: BLE001
-            self.log.warning("supply waiter: notice for cache %s could not be posted: %s", cache_dir.name, exc)
+            self.log.warning("supply waiter: notice for cache %s could not be posted: %s", cache_dir.name, public_exception_summary(exc))
 
 
 def _read_index(cache_dir: Path) -> dict | None:

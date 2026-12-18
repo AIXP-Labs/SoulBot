@@ -6,7 +6,7 @@ pull-request CI exclude all ``live`` tests; an operator must explicitly run::
     pytest -m live_codex tests/e2e/test_e2e_codex_live.py -v
 
 Prerequisites:
-    npm install -g "@agentclientprotocol/codex-acp@>=2.8.0"
+    npm install -g "@agentclientprotocol/codex-acp@>=2.16.1"
     codex-acp cli login
 
 The tests issue read-only prompts and preserve Codex's configured approval
@@ -34,7 +34,7 @@ pytestmark = [
     pytest.mark.skipif(
         find_codex_binary() is None,
         reason=(
-            'codex-acp not found (install: npm i -g "@agentclientprotocol/codex-acp@>=2.8.0" '
+            'codex-acp not found (install: npm i -g "@agentclientprotocol/codex-acp@>=2.16.1" '
             '&& codex-acp cli login)'
         ),
     ),

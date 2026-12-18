@@ -1,6 +1,8 @@
 """Acceptance copies cannot inherit production caches or unsafe paths."""
 import json
 from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
@@ -63,6 +65,79 @@ def test_evolution_state_is_copied_only_on_request(source, tmp_path):
     assert marker['include_evolution_state'] is True and '.version_history' not in marker['excludes']
 
 
+@pytest.mark.parametrize('keep_evolution', [False, True])
+def test_private_files_never_copied_or_inventoried(source, tmp_path, keep_evolution):
+    private = [
+        '.env', 'aiap/demo/.env.production', '..env.synthetic.tmp', 'aiap/demo/settings.json.bak',
+        'aiap/demo/.claude/settings.local.json', 'aiap/demo/.codex/auth.json',
+        'aiap/demo/.version_history/old/.env', 'aiap/demo/.evolution_snapshot/before/credentials.json',
+        'aiap/soulbot_stock_analyzer_aiap/claim_ledger/ABC_2026-12-12_01-02-03.json',
+        'aiap/soulbot_yijing_divination_aiap/_tmp_record_example.json',
+    ]
+    public = ['.env.example', 'aiap/demo/.env.template', 'aisp/demo/.env.sample',
+              'aiap/demo/data/lookup.json', 'aiap/demo/stock_reports/README.md']
+    for rel in private + public:
+        path = source / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b'SYNTHETIC_PRIVATE' if rel in private else b'public template')
+    work = tmp_path / 'copy'
+    result = prepare_workspace(source, work, include_evolution_state=keep_evolution)
+    agent = Path(result['agent_dir'])
+    rows = {row['path'] for row in json.loads((work / MARKER).read_bytes())['files']}
+    assert not rows.intersection(private)
+    assert all(not (agent / rel).exists() for rel in private)
+    assert rows.issuperset(public)
+    assert all((agent / rel).read_bytes() == b'public template' for rel in public)
+
+
+def test_private_inventory_refused_before_read(source, tmp_path):
+    work = tmp_path / 'copy'
+    prepare_workspace(source, work)
+    marker = work / MARKER
+    value = json.loads(marker.read_bytes())
+    value['files'].append({'path': '.env', 'sha256': '0' * 64})
+    marker.write_text(json.dumps(value))
+    with pytest.raises(ValueError, match='inventory'):
+        verify_workspace(work)
+
+
+@pytest.mark.parametrize('rel, content', [
+    ('.env.example', b'OPENAI_API_KEY=synthetic_private_value'),
+    ('aiap/demo/.evolution_snapshot/default.env.example', b'TELEGRAM_BOT_TOKEN=synthetic_private_value'),
+    ('aiap/demo/config.json', b'{"web":{"client_id":"demo","token_uri":"demo","client_secret":"synthetic_private_value"}}'),
+])
+def test_private_payload_in_public_filename_never_copied(source, tmp_path, rel, content):
+    private = source / rel
+    private.parent.mkdir(parents=True, exist_ok=True)
+    private.write_bytes(content)
+    workspace = tmp_path / 'copy'
+    with pytest.raises(ValueError, match='Private workspace content') as raised:
+        prepare_workspace(source, workspace, include_evolution_state=True)
+    assert 'synthetic_private_value' not in str(raised.value)
+    assert not (workspace / 'agents' / source.name / rel).exists()
+    assert not (workspace / MARKER).exists()
+    assert private.read_bytes() == content
+
+
+def test_private_filename_does_not_bypass_link_check(source, tmp_path, monkeypatch):
+    private = source / '.env'
+    private.write_bytes(b'SYNTHETIC_PRIVATE')
+    original = Path.is_symlink
+    monkeypatch.setattr(Path, 'is_symlink', lambda p: p == private or original(p))
+    with pytest.raises(ValueError, match='Link/reparse'):
+        prepare_workspace(source, tmp_path / 'copy')
+
+
+def test_script_mode_without_repo_on_import_path(source, tmp_path):
+    script = Path(__file__).resolve().parents[2] / 'tools/web_acceptance_workspace.py'
+    (source / '.env').write_bytes(b'SYNTHETIC_PRIVATE')
+    result = subprocess.run(
+        [sys.executable, '-I', '-B', str(script), '--source', str(source), '--workspace', str(tmp_path / 'copy')],
+        check=True, cwd=tmp_path, capture_output=True,
+    )
+    assert not (Path(json.loads(result.stdout)['agent_dir']) / '.env').exists()
+
+
 def test_reuse_refused(source, tmp_path):
     work = tmp_path / 'copy'
     prepare_workspace(source, work)
@@ -101,12 +176,13 @@ def test_soulrun_run_data_is_not_copied(source, tmp_path):
     assert result['status'] == 'READY' and not (Path(result['agent_dir']) / '.soulrun_cache').exists()
 
 
-def test_inventory_escape_refused(source, tmp_path):
+@pytest.mark.parametrize('invalid', ['../outside', ''])
+def test_inventory_escape_refused(source, tmp_path, invalid):
     work = tmp_path / 'copy'
     prepare_workspace(source, work)
     marker = work / MARKER
     value = json.loads(marker.read_bytes())
-    value['files'][0]['path'] = '../outside'
+    value['files'][0]['path'] = invalid
     marker.write_text(json.dumps(value))
     with pytest.raises(ValueError, match='inventory'):
         verify_workspace(work)

@@ -32,31 +32,37 @@ _TOOLS_DIR = Path(__file__).parent
 # PII redaction structlog processor
 # ---------------------------------------------------------------------------
 
+_PRIVATE_LOG_FIELDS = frozenset({
+    "password", "token", "secret", "authorization",
+    "from", "to", "from_address", "to_address", "address", "sender", "recipient",
+    "cc", "bcc", "subject", "body", "body_preview", "agent",
+    "uid", "message_id", "gmail_id", "thread_id",
+    "path", "source", "dest", "error", "exception", "exc_info", "stack_info", "traceback",
+})
+
+
 def redact_pii(
     logger: structlog.types.WrappedLogger,
     method_name: str,
     event_dict: structlog.types.EventDict,
 ) -> structlog.types.EventDict:
-    """structlog processor: auto-redact PII (passwords/tokens/body/addresses)"""
-
-    # 1. Never log passwords/tokens
-    for key in ("password", "token", "secret", "authorization"):
-        if key in event_dict:
+    """Hide mail, identities and diagnostic details before rendering either log sink."""
+    for key, value in event_dict.items():
+        if key.casefold() in _PRIVATE_LOG_FIELDS:
             event_dict[key] = "***REDACTED***"
-
-    # 2. Truncate email body (keep first 50 chars)
-    if "body" in event_dict:
-        body = str(event_dict["body"])
-        event_dict["body"] = body[:50] + "..." if len(body) > 50 else body
-
-    # 3. Partially mask email addresses "alice@gmail.com" -> "a***e@gmail.com"
-    for addr_key in ("from_address", "to_address", "address"):
-        if addr_key in event_dict:
-            addr = str(event_dict[addr_key])
-            if "@" in addr:
-                local, domain = addr.split("@", 1)
-                if len(local) > 2:
-                    event_dict[addr_key] = f"{local[0]}***{local[-1]}@{domain}"
+        elif key.casefold() == "checks":
+            # Health checks carry raw exceptions. Keep only metrics in a fresh
+            # mapping so the caller's health response remains unchanged.
+            safe_checks = {}
+            if isinstance(value, dict):
+                for name, check in value.items():
+                    if name not in {"config", "sqlite", "imap", "smtp"} or not isinstance(check, dict):
+                        continue
+                    if isinstance(check.get("healthy"), bool):
+                        safe_checks[name] = {"healthy": check["healthy"]}
+                        if isinstance(check.get("latency_ms"), (int, float)):
+                            safe_checks[name]["latency_ms"] = check["latency_ms"]
+            event_dict[key] = safe_checks
 
     return event_dict
 

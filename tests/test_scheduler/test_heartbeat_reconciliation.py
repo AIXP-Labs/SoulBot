@@ -135,6 +135,22 @@ def test_reconciliation_failure_preserves_previous_durable_seed(service):
     assert asdict(service._store.get_entry('hb_worker')) == before
 
 
+def test_heartbeat_rollback_redacts_both_errors_and_preserves_first_failure(service, caplog):
+    worker = agent()
+    register_heartbeats({'worker': worker}, service)
+    before = asdict(service._entries['hb_worker'])
+    worker.heartbeat['cron'] = '0 8 * * *'
+    first = RuntimeError("SYNTHETIC_PRIVATE_INSTALL")
+    service._cron.add_job.side_effect = [first, RuntimeError("SYNTHETIC_PRIVATE_ROLLBACK")]
+    with pytest.raises(RuntimeError) as raised:
+        register_heartbeats({'worker': worker}, service)
+    assert raised.value is first
+    assert asdict(service._store.get_entry('hb_worker')) == before
+    records = [r for r in caplog.records if "Failed to restore heartbeat Cron state" in r.getMessage()]
+    assert len(records) == 1 and records[0].exc_info is None
+    assert "SYNTHETIC_PRIVATE_" not in caplog.text
+
+
 def test_invalid_new_configuration_does_not_leave_the_old_seed_running(service):
     worker = agent()
     register_heartbeats({'worker': worker}, service)

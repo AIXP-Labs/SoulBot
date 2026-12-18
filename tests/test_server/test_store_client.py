@@ -550,6 +550,81 @@ def test_local_package_copy_is_atomic_bounded_and_validated(tmp_path):
     assert (dest / "main.aisop.json").is_file()
 
 
+@pytest.mark.parametrize("relative, payload", [
+    (".env", b"synthetic_private_value"),
+    ("..env.synthetic.tmp", b"synthetic_private_value"),
+    ("python_tools/token.json", b"{}"),
+    ("python_tools/.env.example", b"AIBP_EMAIL_PASSWORD=synthetic_private_value"),
+    ("python_tools/config.json", b'{"installed":{"token_uri":"test","client_id":"test","client_secret":"synthetic_private_value"}}'),
+    (".codex/auth.json", b"{}"),
+])
+def test_local_package_refuses_credentials_before_copy(tmp_path, relative, payload):
+    source = tmp_path / "library" / "soulbot_aibp_bot_aiap"
+    private = source / relative
+    private.parent.mkdir(parents=True)
+    private.write_bytes(payload)
+    (source / "main.aisop.json").write_text('[{"content":{"name":"demo"}}]', encoding="utf-8")
+    dest = tmp_path / "agent" / "aiap" / source.name
+    with pytest.raises(StoreClientError, match="private credentials") as error:
+        copy_local_package_dir(source, dest, allowed_source_root=source.parent, allowed_dest_root=dest.parent)
+    assert not dest.parent.exists()
+    assert private.read_bytes() == payload
+    assert "synthetic_private_value" not in str(error.value)
+    assert str(private) not in str(error.value)
+
+
+@pytest.mark.parametrize("package, relative", [
+    ("soulbot_aibp_bot_aiap", "data/aibp.db"),
+    ("soulbot_yijing_divination_aiap", "_tmp_record_demo.json"),
+    ("soulbot_stock_analyzer_aiap", "stock_reports/demo_2026-12-12.md"),
+])
+def test_private_package_state_stays_with_original_agent(tmp_path, package, relative):
+    source = tmp_path / "library" / package
+    private = source / relative
+    private.parent.mkdir(parents=True)
+    private.write_bytes(b"synthetic")
+    (source / "main.aisop.json").write_text('[{"content":{"name":"demo"}}]', encoding="utf-8")
+    dest = tmp_path / "agent" / "aiap" / package
+    with pytest.raises(StoreClientError, match="private runtime state"):
+        copy_local_package_dir(source, dest, allowed_source_root=source.parent, allowed_dest_root=dest.parent)
+    assert not dest.parent.exists()
+    assert private.read_bytes() == b"synthetic"
+
+
+def test_local_package_rechecks_private_file_in_temporary_copy(tmp_path, monkeypatch):
+    source = tmp_path / "library" / "soulbot_aibp_bot_aiap"
+    (source / "python_tools").mkdir(parents=True)
+    (source / "main.aisop.json").write_text('[{"content":{"name":"demo"}}]', encoding="utf-8")
+    dest = tmp_path / "agent" / "aiap" / source.name
+    original = store_client.shutil.copytree
+
+    def copied_tree(source_path, target_path, *args, **kwargs):
+        result = original(source_path, target_path, *args, **kwargs)
+        if source_path == source:
+            (target_path / "python_tools/token.json").write_bytes(b"{}")
+        return result
+
+    monkeypatch.setattr(store_client.shutil, "copytree", copied_tree)
+    with pytest.raises(StoreClientError, match="private credentials"):
+        copy_local_package_dir(source, dest, allowed_source_root=source.parent, allowed_dest_root=dest.parent)
+    assert list(dest.parent.iterdir()) == []
+    assert not (source / "python_tools/token.json").exists()
+
+
+def test_local_package_keeps_public_examples_and_unrelated_token_schema(tmp_path):
+    source = tmp_path / "library" / "demo_aiap"
+    (source / "python_tools").mkdir(parents=True)
+    (source / "main.aisop.json").write_text('[{"content":{"name":"demo"}}]', encoding="utf-8")
+    (source / "python_tools/token.json").write_bytes(b'{"type":"string"}')
+    (source / ".env.example").write_bytes(b"AIBP_EMAIL_PASSWORD=xxxx xxxx xxxx xxxx")
+    dest = tmp_path / "agent" / "aiap" / source.name
+    (source / "data").mkdir()
+    (source / "data/lookup.json").write_bytes(b'{"schema": "public"}')
+    assert copy_local_package_dir(source, dest, allowed_source_root=source.parent, allowed_dest_root=dest.parent) == 4
+    for item in ("python_tools/token.json", ".env.example", "data/lookup.json"):
+        assert (source / item).read_bytes() == (dest / item).read_bytes()
+
+
 def test_local_package_copy_rejects_nonstandard_json_without_partial_dest(tmp_path):
     source_root = tmp_path / "library"
     source = source_root / "demo_aiap"

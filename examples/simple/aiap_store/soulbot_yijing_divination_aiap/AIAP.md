@@ -7,7 +7,7 @@ axiom_0: Human_Sovereignty_and_Wellbeing
 governance_mode: NORMAL
 
 name: yijing_divination
-version: "1.24.4"
+version: "1.24.5"
 pattern: A
 flow_format: "mermaid"
 summary: "基于易经六十四卦的 AI 占卜文化学习助手。三枚铜钱法由 tool_dirs/cast_hexagram.py（Python secrets 密码学安全 CSPRNG，纯 stdlib）真随机起卦并确定性识别卦象；主流程解卦全覆盖本卦/变卦/互卦/综卦/错卦五卦，每卦给出卦象结构、推导方式、卦辞义理与所问之事映射，变卦含动爻爻辞逐爻解读，末以五卦占断角色合参出综合结论。另支持变卦分析、五卦联网权威释义详解（web_search/web_fetch）、历史记录与情景记忆、重复占卜防护、留存政策用户可见告知。仅供文化学习与娱乐体验。"
@@ -85,7 +85,7 @@ tool_dirs:
     rationale: "A1 v1.22.0. Before this cycle the bundled executable surface existed only in prose, so the Code Trust Gate — a control that fires on a structured declaration — could never fire on cast_hexagram.py. A security control you bypass by not declaring is not a control."
     pattern_note: "The program remains Pattern A. This declaration makes an existing executable surface auditable; it adds no MCP server, no A2A endpoint and no sub-programs, and none is claimed. mcp_tools/ holds a hash manifest only (server_enabled: false)."
 
-governance_hash: "fbd1cea5b6d29bb41e3997e102c71a796883b40e9e09706a45adee0139d57ff6"
+governance_hash: "f19eb525a2a6a40118b02313fd8a65067b25eed1a670958599e08a366d50166f"
 governance_hash_canonical_version: "1.0"
 quality:
   weighted_score: 4.5455
@@ -172,6 +172,10 @@ identity:
   verified_on: "2026-09-17"
   evolution_iteration: 22
 ---
+
+## v1.24.5 首次并发保存（2026-12-12）
+
+首次保存时，写入器取得包锁后才初始化锁文件，避免多个进程同时写入首字节。未取得锁时保留原有等待和超时行为。同一请求仍只保存一次，历史和记忆格式不变。
 
 ## v1.24.4 业务闭环与清空门维护（2026-11-05）
 

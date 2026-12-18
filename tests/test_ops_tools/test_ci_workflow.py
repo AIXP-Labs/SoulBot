@@ -110,6 +110,12 @@ def test_package_contract_verifies_thin_soulrun_entry_and_installed_engine():
     assert "assert aisp_index not in packaged" in commands
     assert 'json.loads((agent / "aiap/aiap_list.json").read_text())["packages"] == []' in commands
     assert 'json.loads((agent / "aisp/aisp_list.json").read_text())["skills"] == []' in commands
+    assert "python -m twine check --strict dist/*" in commands
+    assert "git diff --quiet HEAD -- src/soulbot/server/static" in commands
+    assert "git ls-files --others -- src/soulbot/server/static" in commands
+    assert ".wheel-smoke/bin/python -m pip check" in commands
+    assert 'sys.executable, "-I", "-B"' in commands
+    assert 'soulbot.__version__ == importlib.metadata.version("soulbot")' in commands
     assert "assert expected" not in commands
     assert 'str(engine / "python_tools/execute_engine_report.py")' not in commands
 
@@ -120,6 +126,17 @@ def test_ci_keeps_main_push_without_restoring_the_deleted_acceptance_branch():
     assert triggers["push"]["branches"] == ["main"]
     assert "pull_request" in triggers and "workflow_dispatch" in triggers
     assert workflow["permissions"] == {"contents": "read"}
+
+
+def test_jobs_use_pinned_actions_without_persisting_checkout_credentials():
+    import re
+
+    for job in _workflow()["jobs"].values():
+        for step in job["steps"]:
+            if action := step.get("uses"):
+                assert re.fullmatch(r"[^@]+@[a-f0-9]{40}", action)
+                if action.startswith("actions/checkout@"):
+                    assert step["with"]["persist-credentials"] is False
 
 
 @pytest.mark.parametrize("job_id", ["windows-smoke", "windows-native-symlinks"])

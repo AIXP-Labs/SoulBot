@@ -1,26 +1,19 @@
 # SoulBot Dependency Policy and Verified Baseline
 
-Root Python declarations and development lock reconciled on 2026-12-02.
-Earlier CI, registry and execution observations retain their stated dates and scope.
-
-Tables distinguish declared floors and CI targets from dated qualification.
-They do not claim that this day's candidate passed every matrix cell. Earlier
-component checks retain their original scope; see [CHANGELOG.md](CHANGELOG.md).
-
-This document is the authoritative dependency inventory for the SoulBot repository. It
-records direct dependency policy, declared and locked versions, lock-file ownership,
-upgrade exceptions, and the commands required to reproduce checks.
+For this checkout, read Python requirements from `pyproject.toml`, the resolved
+development graph from `uv.lock`, and CI targets from the workflow. The tables
+below distinguish those three sources from dated checks in the
+[changelog](CHANGELOG.md). A matrix entry describes a target. Use the run
+for the exact commit to determine what passed.
 
 For the Chinese version, see [DEPENDENCIES_CN.md](DEPENDENCIES_CN.md).
 
 ## 1. Version Policy
 
-- SoulBot is a Python library and CLI. Root Python dependencies therefore use a verified
-  minimum plus the next breaking-major upper bound, rather than a platform-specific lock,
-  except for SoulACP, SoulRun, certifi, and Windows-only tzdata, which specify only
-  minimum versions.
-  This lets downstream applications resolve security and patch updates within the tested
-  compatibility range.
+- Most root Python dependencies declare a floor and a major-version ceiling.
+  Ruff uses a narrower minor-version range. SoulACP, SoulRun, certifi and
+  Windows-only tzdata declare only a minimum. An installation can therefore
+  resolve versions newer than those tested in this checkout.
 - The frontend is an application artifact. `frontend/package-lock.json` is authoritative
   and must be updated with `frontend/package.json`.
 - The standalone AIBP email tools support Python 3.11+ and use a universal lock at
@@ -40,9 +33,9 @@ For the Chinese version, see [DEPENDENCIES_CN.md](DEPENDENCIES_CN.md).
 |---|---|---|
 | SoulBot Python | >=3.11 | 3.11, 3.12, 3.13, 3.14, 3.15 |
 | Frontend Node.js | `^22.18.0 \|\| ^24.11.0 \|\| ^26.0.0` | 22.23.1, 24.18.0, 26.5.0 |
-| AIBP tools Python | 3.11+ | Historical separate-package checks: 3.10.18, 3.14.6 |
+| AIBP tools Python | 3.11+ | Ubuntu CI on 3.11 and 3.14 |
 | Matrix CI host | Ubuntu latest | Python and Node matrices above |
-| Windows matrix | Windows latest | Python 3.11, 3.12, 3.13, 3.14, 3.15 |
+| Windows matrix | Windows latest | Non-live suite and separate native symlink jobs on Python 3.11–3.15 |
 
 The Windows 3.15 CI cell sets `PYYAML_FORCE_LIBYAML=0`, PyYAML's supported
 pure-Python build option. PyYAML 6.0.3 has no cp315 Windows wheel, and its default
@@ -57,9 +50,9 @@ checks remain historical results, not current support. SoulBot's own Python 3.11
 
 ### External Codex ACP CLI
 
-SoulACP 0.2.7 recommends installing the separate npm package
-`@agentclientprotocol/codex-acp>=2.13.0` for the Codex backend.
-Install or upgrade it with `npm install -g "@agentclientprotocol/codex-acp@>=2.13.0"`.
+SoulBot recommends installing the separate npm package
+`@agentclientprotocol/codex-acp>=2.16.1` for the Codex backend.
+Install or upgrade it with `npm install -g "@agentclientprotocol/codex-acp@>=2.16.1"`.
 The adapter bundles its compatible `@openai/codex`; updating a separate global
 Codex CLI does not update the adapter. This is not a Python `soulacp` version
 constraint. Record the resolved adapter and bundled Codex versions after installation,
@@ -69,8 +62,8 @@ and wait for active tasks to finish before upgrading or restarting the host.
 
 The Claude ACP adapter selects its bundled Claude Code by default. An operator
 can set `CLAUDE_CODE_EXECUTABLE` to a separately managed executable. For the
-normal SDK initialization path of [Claude Agent ACP 0.114.0](https://github.com/agentclientprotocol/claude-agent-acp/blob/v0.114.0/src/claude-cli.ts),
-use Claude Code 2.1.328 or later when setting that override.
+normal SDK initialization path of [Claude Agent ACP 0.118.1](https://github.com/agentclientprotocol/claude-agent-acp/blob/v0.118.1/src/claude-cli.ts),
+use Claude Code 2.1.327 or later when setting that override.
 Authenticate the selected CLI with `claude-agent-acp --cli auth login`.
 Check the adapter's actual version and the account's advertised model
 before relying on an explicit selector. Scaffold defaults come from the
@@ -78,14 +71,12 @@ generated environment template.
 
 ### External Claude ACP adapter
 
-The Claude backend uses the separate npm package
-`@agentclientprotocol/claude-agent-acp>=0.114.0` recommended by SoulACP 0.2.7.
-Install or upgrade it with `npm install -g "@agentclientprotocol/claude-agent-acp@>=0.114.0"`.
-The adapter bundles its own Claude Code through `@anthropic-ai/claude-agent-sdk`
-(0.109.0 bundles 2.1.328) and runs that bundled binary by default, so updating the
-global Claude Code CLI does not update the adapter. Adapter 0.59.0 bundled 2.1.207,
-which rejects Opus 5.5 with HTTP 400 (2.1.280 or newer required). This is not a
-Python `soulacp` version constraint. Verify the resolved version with
+The Claude backend requires Node.js 22 or later and the separate npm package
+`@agentclientprotocol/claude-agent-acp>=0.118.1`.
+Install or upgrade it with `npm install -g "@agentclientprotocol/claude-agent-acp@>=0.118.1"`.
+The adapter uses Claude Code bundled through `@anthropic-ai/claude-agent-sdk`
+by default. Upgrade the adapter separately from any global Claude Code CLI.
+The npm range is independent of the Python `soulacp` requirement. Verify the resolved version with
 `claude-agent-acp --version`, and wait for active tasks to finish before upgrading or
 restarting the host.
 
@@ -96,7 +87,7 @@ restarting the host.
 | Package | Constraint | Declared floor |
 |---|---|---|
 | soulacp | `>=0.2.7` | 0.2.7 |
-| soulrun | `>=1.0.1` | 1.0.1 |
+| soulrun | `>=1.0.4` | 1.0.4 |
 | mcp | `>=1.30.0,<2` | 1.30.0 |
 | certifi | `>=2026.10.18` | 2026.10.18 |
 | cryptography | `>=50.0.0,<51` | 50.0.0 |
@@ -104,6 +95,7 @@ restarting the host.
 | python-multipart | `>=0.0.32,<1` | 0.0.32 |
 | pydantic | `>=2.13.4,<3` | 2.13.4 |
 | fastapi | `>=0.139.2,<1` | 0.139.2 |
+| opentelemetry-api | `>=1.45.2,<2` | 1.45.2 |
 | uvicorn | `>=0.51.0,<1` | 0.51.0 |
 | click | `>=8.4.2,<9` | 8.4.2 |
 | python-dotenv | `>=1.2.2,<2` | 1.2.2 |
@@ -116,9 +108,13 @@ allows `CronTrigger` to resolve names such as `UTC` and `America/New_York`, incl
 daylight-saving transitions, in a clean Python installation. Ubuntu uses its system
 zoneinfo database; the Windows marker does not add this package on Linux.
 
-The SoulACP and SoulRun requirements are `soulacp>=0.2.7` and `soulrun>=1.0.1`.
-The root development lock resolves the public SoulACP 0.2.7 and SoulRun 1.0.1
+The SoulACP and SoulRun requirements are `soulacp>=0.2.7` and `soulrun>=1.0.4`.
+The root development lock resolves the public SoulACP 0.2.7 and SoulRun 1.0.4
 releases. Compatibility with later major versions needs its own qualification.
+
+For unfinished runs, keep the original SoulRun environment and cache root.
+Install the upgrade in a separate environment. If the engine build differs,
+use the original environment to resume or cancel those runs.
 
 The MCP authentication/HTTP dependency closure also has explicit security floors for
 `certifi`, `cryptography`, `PyJWT` and `python-multipart`. References include the
@@ -139,8 +135,9 @@ The 1.30.0 floor includes the upstream GET/SSE stream-ownership cleanup fix:
 both channel ends are closed on normal return, error and cancellation. See the
 [versioned transport implementation](https://github.com/modelcontextprotocol/python-sdk/blob/v1.30.0/src/mcp/server/streamable_http.py).
 
-SoulRun carries the Execute Engine (`soulrun_aiap`). Agents that declare
-`engine_backend='soulrun'` delegate ordinary turns to `soulrun(...)`. The Host
+SoulRun carries the Execute Engine (`soulrun_aiap`). The basic template and
+the example Agent use `engine_backend='soulrun'` and delegate ordinary turns
+to `soulrun.run(...)`. The Host
 heartbeat branch bypasses that call. SoulBot owns the Host and dependency policy,
 SoulRun owns execution, and SoulACP owns provider connections.
 
@@ -169,24 +166,24 @@ The 2026-11-12 production qualification used SoulBot 1.0.0 with the local
 SoulACP `0.2.6+codex259` wheel and official pip SoulRun 1.0.1. That combination
 has its own exact artifact hashes and qualification record. Those tests
 apply to the recorded historical combination. The production qualification
-on 2026-12-02 uses SoulBot 1.0.0, public SoulACP 0.2.7 and public SoulRun 1.0.1.
-Verify its installed Runtime against the active release proof and use the
+on 2026-12-02 used SoulBot 1.0.0, public SoulACP 0.2.7 and public SoulRun 1.0.1.
+For current operations, verify the installed runtime against the active release proof and use the
 corresponding recovery artifacts and operations record. The npm adapter
 versions follow their own published recommendations and production records.
 Keep local paths and unpublished artifacts out of the root lock.
 
 ### Optional runtime groups
 
-Core dependencies such as FastAPI may install `opentelemetry-api` transitively.
-The `observability` extra supplies the SDK and exporters. A wheel installed without
-that extra must work without the SDK/exporters; API namespace presence alone does
-not mean that the extra was installed or that telemetry export is enabled.
+Core installs include `opentelemetry-api` with the patched floor for both direct and
+transitive use through FastAPI. The `observability` extra supplies the SDK and exporters.
+The API package alone does not enable telemetry export.
+[OpenTelemetry security advisory](https://github.com/advisories/GHSA-mf5v-w3w3-f6cg)
 
 | Extra | Package | Constraint / declared floor |
 |---|---|---|
 | `telegram` | python-telegram-bot | `>=22.8,<23` / 22.8 |
 | `sqlite` | aiosqlite | `>=0.22.1,<1` / 0.22.1 |
-| `observability` | OpenTelemetry API, SDK, OTLP HTTP, OTLP gRPC | `>=1.45.1,<2` / 1.45.1 |
+| `observability` | OpenTelemetry SDK, OTLP HTTP, OTLP gRPC | `>=1.45.1,<2` / 1.45.1 |
 
 The standard `run`, `web`, `api-server` and `telegram` commands construct
 `DatabaseSessionService`, so their installation needs `.[sqlite]`; Telegram also
@@ -205,6 +202,7 @@ default persistent CLI backend optional at runtime.
 | `dev` | psutil | `>=7.2.2,<8` / 7.2.2 |
 | `dev` | pathspec | `>=1.1.1,<2` / 1.1.1; direct import in repository privacy tests |
 | `dev` | hatchling | `>=1.31.0,<2`; direct wheel/sdist privacy regression tests, separate from the isolated PEP 517 backend |
+| `dev` | build | `>=1.5.0,<2` / 1.5.0 |
 | `dev` | httpx2 | `>=2.12.0,<3` / 2.12.0 |
 | `dev` | ruff | `>=0.16.0,<0.17` / 0.16.0 |
 | `security` | bandit | `>=1.9.4,<2` / 1.9.4 |
@@ -212,19 +210,21 @@ default persistent CLI backend optional at runtime.
 | `release` | build | `>=1.5.0,<2` / 1.5.0 |
 | `release` | twine | `>=7.0.0,<8` / 7.0.0 |
 
-The floor is raised only after compatibility verification, but a normal install may select
-newer releases within the declared range. Install and validate the full
-development/runtime matrix with:
+A normal install can select newer releases within the declared ranges. To prepare
+one local environment for section 7, install all extras from the repository root.
+The `dev` extra alone omits the SQLite driver, Telegram library and OpenTelemetry
+SDK needed by the non-live suite.
 
 ```bash
 python -m pip install -e ".[dev,telegram,sqlite,observability,security,release]"
 python -m pip check
 ```
 
-SoulBot's ASGI tests import `httpx2` directly. This is the Pydantic-maintained successor
-used by current Starlette releases. The declared development floor is `httpx2>=2.12.0`.
-The root lock resolves `httpx2` and its transport dependency `httpcore2` to 2.17.1.
-Keep test imports on `httpx2` in clean environments.
+The ASGI tests use two HTTP clients. The `dev` extra declares `httpx2>=2.12.0,<3`.
+The root lock resolves `httpx2` and `httpcore2` to 2.17.1. Other tests import
+`httpx` directly, including the Host authority and SSE cursor tests. The root
+lock includes `httpx` 0.28.1 through MCP. When updating the lock, check both
+sets of tests in a clean environment.
 
 Redis and PostgreSQL packages are intentionally not declared as extras. SoulBot does not
 currently ship Redis/PostgreSQL runtime backends, and installable dependencies must not be
@@ -236,8 +236,10 @@ contract, migrations, and live integration tests before package metadata adverti
 `frontend/package-lock.json` is the exact reproducibility boundary. The table
 records its resolved direct versions. The Node engine floors are 22.18.0,
 24.11.0, and 26.0.0. The CI matrix targets 22.23.1, 24.18.0, and 26.5.0.
-Use run results to confirm which versions were exercised. Normal Web/API startup
-serves the packaged static bundle and does not require npm installation.
+Use run results to confirm which versions were exercised. `soulbot web` serves
+the packaged UI at `/dev-ui/` by default. `soulbot api-server` serves the API
+without mounting that UI. Neither mode needs the frontend npm dependencies.
+Provider adapters have their own installation requirements.
 
 | Type | Package | Locked version |
 |---|---|---|
@@ -251,7 +253,7 @@ serves the packaged static bundle and does not require npm installation.
 | development | @vue/tsconfig | 0.9.1 |
 | development | jsdom | 29.1.1 |
 | development | typescript | 6.0.3 |
-| development | vite | 8.1.6 |
+| development | vite | 8.1.7 |
 | development | vitest | 4.1.12 |
 | development | vue-tsc | 3.3.7 |
 
@@ -276,49 +278,67 @@ to 0.16.0, and future Ruff default changes can no longer silently redefine CI po
 
 AIBP 0.2.0 has its own `pyproject.toml` because it is executable independently of SoulBot.
 Its `uv.lock` is the authoritative uv development/test lock; `requirements.lock` remains the
-portable pip lock used by the Python 3.11/3.14 CI matrix. Both must be regenerated when the
-package metadata changes. A root-suite metadata test compares every declared direct
+portable pip lock used by the Python 3.11/3.14 CI matrix. Check both after changes to package
+metadata. Update the uv lock for dependency changes and recompile the portable
+lock when the runtime requirements change. A root-suite metadata test compares every declared direct
 dependency specifier with the AIBP `uv.lock`, so a half-updated lint or test dependency fails
 normal CI even when the `uv` executable is unavailable there.
 
 The package declares runtime security floors `certifi>=2026.10.18`,
-`dnspython>=2.9.2,<3`, `filelock>=4.2.1,<5`, `oauthlib>=4.0.1,<5`,
+`dnspython>=2.9.2,<3`, `filelock>=4.3.0,<5`, `oauthlib>=4.0.1,<5`,
 `pyasn1>=0.6.5,<0.7` and `urllib3>=2.8.0,<3`; the `outlook` extra declares
 `PyJWT>=2.15.0,<3`. These are AIBP requirements, not additions to SoulBot core.
 Validate filelock and oauthlib major upgrades and any Python floor changes with
 standalone AIBP unit tests and dependency audits.
 
-| Group | Direct packages and locked versions |
+| Group | Direct packages in the AIBP uv lock |
 |---|---|
-| runtime | imap-tools 1.13.0; email-validator 2.3.0; pydantic 2.13.4; pydantic-settings 2.14.2; google-auth-oauthlib 1.4.0; google-api-python-client 2.198.0; myl-discovery 0.6.4; tenacity 9.1.4; keyring 25.7.0; filelock 4.2.1; structlog 26.1.0; charset-normalizer 3.4.9; pybreaker 1.4.1; requests 2.34.2; certifi 2026.10.18; dnspython 2.9.2; oauthlib 4.0.1; pyasn1 0.6.5; urllib3 2.8.0 |
+| runtime | imap-tools 1.13.0; email-validator 2.3.0; pydantic 2.13.4; pydantic-settings 2.14.2; google-auth-oauthlib 1.4.0; google-api-python-client 2.198.0; myl-discovery 0.6.4; tenacity 9.1.4; keyring 25.7.0; filelock 4.3.3; structlog 26.1.0; charset-normalizer 3.4.9; pybreaker 1.4.1; requests 2.34.2; certifi 2026.10.18; dnspython 2.9.2; oauthlib 4.0.1; pyasn1 0.6.5; urllib3 2.8.0 |
 | `outlook` | msal 1.37.0; PyJWT 2.15.0 |
 | `parser` | mail-parser-reply 1.36 |
 | `test` | pytest 9.1.1; pytest-mock 3.15.1; ruff 0.16.0 |
-| build | setuptools 83.0.0 |
 
-Install AIBP in its own environment and activate it for the `python -m pip` commands
-below. On Windows, SoulBot requires `tzdata>=2026.6` and the AIBP portability lock
-selects `tzdata==2026.3`, so the two cannot share an environment installed from
-that lock. The AIBP lock and its optional features stay within the AIBP project.
+The build system requires `setuptools>=83.0.0`. The pip CI job updates any
+preinstalled setuptools to at least 84.1.0 before installing AIBP.
 
-Regenerate the universal lock from the package's Python 3.11 floor:
+Keep AIBP separate from the SoulBot environment. On Windows, SoulBot requires
+`tzdata>=2026.6` while the AIBP portability lock pins `tzdata==2026.3`.
+
+**Verify the uv lock** from the repository root. The following commands use
+the AIBP project environment and may install dependencies without updating the lock.
 
 ```bash
 cd examples/simple/aiap_store/soulbot_aibp_bot_aiap/python_tools
-uv lock
 uv lock --check
 uv run --locked --extra test pytest -q
 uv run --locked --extra test ruff check .
-uv pip compile pyproject.toml --universal --python-version 3.11 --strip-extras --output-file requirements.lock
-python -m pip install -r requirements.lock
-python -m pip install ".[test,outlook,parser]"
+```
+
+**Verify the pip lock** in the same subdirectory. Activate a fresh AIBP virtual
+environment separate from the uv project environment. This checks the portable
+runtime pins together with the extras installed by the AIBP CI jobs.
+
+```bash
+python -m pip install -r requirements.lock ".[test,outlook,parser]"
 python -m pip check
+python -m ruff check .
+python -m pytest -q
+```
+
+**Only for dependency updates**, regenerate both locks in that subdirectory. Review the diff and repeat verification in a fresh environment. Start section 7 from the repository root, outside the AIBP environment.
+
+```bash
+uv lock
+uv pip compile pyproject.toml --universal --python-version 3.11 --strip-extras --output-file requirements.lock --no-config --no-python-downloads
 ```
 
 The portable `requirements.lock` pins runtime versions with OS and Python-version
-markers and omits artifact hashes. The standalone AIBP pip jobs on Ubuntu
-exercise compatibility under Python 3.11 and 3.14. The locked audit instead
-checks AIBP's own `uv.lock` with its declared extras in a separate environment.
+markers and omits artifact hashes. The standalone AIBP CI jobs on Ubuntu
+install the runtime lock and the three extras together under Python 3.11 and
+3.14. The versions pip selects for extras can differ from `uv.lock`.
+After `pip check`, pip-audit runs in a separate environment and audits the
+actual installed dependencies, including extras. The security job also audits
+the dependency versions exported from AIBP's `uv.lock` for these extras.
 
 ## 6. GitHub Actions
 
@@ -334,14 +354,21 @@ compatibility.
 
 ## 7. Required Verification
 
-Run this recipe in a separate development or packaging checkout. Vite clears and rebuilds that checkout's `src/soulbot/server/static/`. A fresh package output directory keeps each run's artifacts separate from earlier builds. The managed runtime uses its issued static manifest to retain compatible assets.
+The workflow defines 22 jobs: five non-live suites per OS (Ubuntu and Windows), five Windows native symlink checks, three frontend jobs, two AIBP jobs, one security job and one package job. Both Windows matrices set `PYYAML_FORCE_LIBYAML=0` during dependency installation only on Python 3.15. These are targets, not results. The local recipe checks one environment; dependency audits require network access.
+
+From the root of a separate development or packaging checkout, activate the
+SoulBot environment prepared in section 3 with all extras, including `security`
+and `release`. Vite clears its output directory before building. Reserve
+`build/web-ui-check/` for disposable output and keep `--outDir` in the command
+to preserve `src/soulbot/server/static/`. The managed runtime uses its issued
+static manifest to retain compatible assets.
 
 ```bash
 # Python
 python -m ruff check src tests tools start.py
 python -m tools.check_docs
-python -m tools.repo_size_report --tracked-only --check
-python -m pytest -q -m "not live" --timeout=120
+soulrun --verify-engine
+python -m pytest -q -m "not live"
 python -m bandit -r src/soulbot examples/simple/aiap_store/soulbot_aibp_bot_aiap/python_tools -x src/soulbot/templates,examples/simple/aiap_store/soulbot_aibp_bot_aiap/python_tools/tests -ll
 python -m pip_audit --local
 
@@ -354,19 +381,23 @@ npm run build -- --outDir ../build/web-ui-check
 
 # Package from the checkout with its reviewed active and compatibility assets
 cd ..
+python -B -m tools.check_release_privacy --tree HEAD
 test ! -e dist/review-new || exit 1
 python -m build --outdir dist/review-new
-python -m twine check dist/review-new/soulbot-1.0.0-py3-none-any.whl dist/review-new/soulbot-1.0.0.tar.gz
+python -m twine check --strict dist/review-new/*.whl dist/review-new/*.tar.gz
 ```
 
-Choose a fresh dedicated output name for each build; the example must not exist.
-On PowerShell use `if (Test-Path -LiteralPath dist/review-new) { throw "Output exists" }`
-instead of `test ! -e`. Retain previous archives. CI expects one wheel and one
-sdist in the selected clean output directory, not a mixture of older builds.
+The Git privacy check reads the committed tree. Build from a clean checkout of
+that same commit and inspect the resulting archives. The local pip audit checks
+the active environment. CI separately audits the root and AIBP lock exports.
 
-Run package builds in a clean or temporary output directory during development. The
-repository ignores `dist/`, but ignored output is still local disk usage and must not be
-mistaken for source size.
+Choose a fresh dedicated output name for each build. The example must not exist.
+On PowerShell use `if (Test-Path -LiteralPath dist/review-new) { throw "Output exists" }`
+instead of `test ! -e`. Retain previous archives. Verify that the fresh output
+contains exactly one wheel and one sdist for the version declared in the
+checkout. See [INSTALL.md](INSTALL.md) for exact path and hash checks.
+`python -m tools.repo_size_report --tracked-only` is an optional local size
+report. Package validation in CI checks archive contents and installation.
 
 ## 8. Upgrade Checklist
 
